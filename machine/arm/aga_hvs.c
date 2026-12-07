@@ -2470,7 +2470,10 @@ int aga_osd_key(int code, int up)
     case 0x4F: osd_lr(-1); break;                                /* Left */
     case 0x4E: osd_lr(+1); break;                                /* Right */
     case 0x44: case 0x43: case 0x40: osd_enter(); break;         /* Return, Enter, Space */
-    case 0x45: osd_set_open(0); break;                           /* Esc: close */
+    case 0x45:                                                   /* Esc: one step back, closes at the top */
+        if (osd_direct == 1) flp_back();
+        else osd_back();
+        break;
     case 0x41: if (osd_direct == 1) flp_back(); else osd_back(); break;   /* Backspace: back */
     case 0x01: case 0x02: case 0x03: case 0x04:               /* F12: 1-4 = DF0-DF3 */
         if (osd_direct == 1 && code - 1 < FT_RESET) { flp_drive = code - 1; flp_open(); }
@@ -2853,7 +2856,7 @@ static void pick_draw(const struct osd_fb *f)
     if (first + visible < n) osd_text(f, x + w - 22, y + 4 + (visible + 1) * OSD_CH, ">", orange);
     int by = y + 4 + (visible + 2) * OSD_CH;
     osd_fill(f, x + 8, by + 2, w - 16, 1, dim);
-    osd_text(f, x + 10, by + 6, en ? "ENTER TAKE  BKSP BACK" : "ENTER UEBERNEHMEN  BKSP ZURUECK", dim);
+    osd_text(f, x + 10, by + 6, en ? "ENTER TAKE   ESC BACK" : "ENTER UEBERNEHMEN   ESC ZURUECK", dim);
 }
 
 static void osd_draw(const struct osd_fb *f)
@@ -2906,7 +2909,7 @@ static void osd_draw(const struct osd_fb *f)
     else if (osd_direct == 2)
         hl = osd_en() ? "<> MODEL   ENTER RESTART" : "<> MODELL   ENTER NEUSTART";
     else
-        hl = osd_en() ? "<> CHANGE  BKSP BACK  ESC CLOSE" : "<> AENDERN  BKSP ZURUECK  ESC ZU";
+        hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
     osd_text(f, x + 10, by + 6, hl, dim);
 }
 

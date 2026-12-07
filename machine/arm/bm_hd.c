@@ -20,7 +20,7 @@
 
 extern void *tlsf;
 
-#define RUN_MAX 1024
+#define RUN_MAX 16384           /* a big image copied to a used card can be in many pieces */
 
 struct unit {
     char      file[96];       /* "amiga/hdf/work.hdf", or the folder "amiga/hdd/Work" */
