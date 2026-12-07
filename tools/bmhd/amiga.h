@@ -245,7 +245,7 @@ static inline APTR FindName(APTR list, const char *name)
 #define LVO_LockDosList   (-654)
 #define LVO_UnLockDosList (-660)
 #define LVO_AddDosEntry   (-678)
-#define LVO_MakeDosEntry  (-702)
+#define LVO_MakeDosEntry  (-696)   /* -702 is FreeDosEntry! */
 
 /* expansion.library */
 static inline struct DeviceNode *MakeDosNode(struct Library *eb, APTR parm)
