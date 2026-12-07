@@ -519,6 +519,41 @@ static int load_rom(int k)
     return 0;
 }
 
+/* HDMI refresh follows the video standard: PAL 50 Hz, NTSC 60 Hz. The Pi
+   firmware sets the mode from config.txt (boot partition) before the kernel
+   runs, so the line is rewritten there. Only CEA modes the image uses:
+   1080p 31 <-> 16, 720p 19 <-> 4. Returns 1 when config.txt was changed.
+   Leaves partition 2 mounted again. */
+static int sync_hdmi(int ntsc)
+{
+    int changed = 0;
+    bm_file_t f;
+    if (bm_fat_mount(1) == 0 && bm_fat_find("config.txt", &f) == 0 && f.size < 12000u) {
+        uint32_t cap = f.size + 512u, len = f.size;
+        char *t = bm_alloc(cap);
+        if (t && bm_fat_read(&f, t, f.size) == (int)f.size) {
+            t[len] = 0;
+            int grp = kv_int(t, "hdmi_group", 0), mode = kv_int(t, "hdmi_mode", 0), want = mode;
+            if (grp == 1) {
+                if (ntsc)  want = mode == 31 ? 16 : mode == 19 ? 4 : mode;
+                else       want = mode == 16 ? 31 : mode == 4 ? 19 : mode;
+            }
+            if (want != mode) {
+                char b[12];
+                itoa_s(b, want);
+                kv_set(t, &len, cap, "hdmi_mode", b);
+                if (bm_fat_rewrite(&f, t, len) == 0) {
+                    changed = 1;
+                    kprintf("[BM-CFG] config.txt: hdmi_mode %d -> %d (%s)\n", mode, want, ntsc ? "NTSC 60 Hz" : "PAL 50 Hz");
+                }
+            }
+        }
+        if (t) bm_free(t);
+    }
+    bm_fat_mount(2);
+    return changed;
+}
+
 void bm_cfg_boot(void)
 {
     /* the built-in models are always there */
@@ -568,6 +603,10 @@ void bm_cfg_boot(void)
     if (cur_cfg < 0) cur_cfg = 0;
     sel_cfg = cur_cfg;
     sys_from_text(&msys, cfgs[cur_cfg].text);
+    if (sd_ok && sync_hdmi(msys.ntsc)) {
+        kprintf("[BM-CFG] HDMI refresh changed for %s - restarting\n", msys.ntsc ? "NTSC" : "PAL");
+        bm_pi_reboot();
+    }
 
     bm_boot_chip_bytes = (uint32_t)msys.chip_kb << 10;
     bm_boot_ntsc = msys.ntsc;
@@ -730,6 +769,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     if (bm_fat_rewrite(&f, c->text, c->len)) return -5;
     if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -6;
     if (bm_fat_rewrite(&f, ini_text, ini_len)) return -7;
+    sync_hdmi(msys.ntsc);                       /* 50 Hz PAL / 60 Hz NTSC */
     kprintf("[BM-CFG] saved %s, restarting\n", c->file);
     bm_pi_reboot();
 }

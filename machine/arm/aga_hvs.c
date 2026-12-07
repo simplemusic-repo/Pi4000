@@ -624,6 +624,7 @@ void aga_video_guest_pal_reset_request(void)
 #define FB_BYTES   (AGA_OUT_W * AGA_OUT_H * 4)
 static inline int fb_next_page(int p) { return p >= 2 ? 0 : p + 1; }
 
+static uint32_t phys_w, phys_h;   /* screen size in cm from EDID, see fit() */
 int aga_video_init_at(uint8_t *fbmem_va, uintptr_t fbmem_phys)
 {
     fb_va = fbmem_va;
@@ -752,8 +753,7 @@ static void set_source(void);
    1080p50 so PAL runs at its own 50 Hz; a 5:4 or 4:3 monitor then squeezes
    that 16:9 signal onto its panel. With the real shape known the picture is
    drawn wider in signal pixels and comes out 4:3 on the glass again. 0 =
-   unknown or square pixels: nothing changes. */
-static uint32_t phys_w, phys_h;
+   unknown or square pixels: nothing changes. (phys_w/phys_h: above) */
 static void fit(void)
 {
     uint32_t aw = disp_w - disp_w * (uint32_t)border_x / 100, ah = disp_h - disp_h * (uint32_t)border_y / 100;
