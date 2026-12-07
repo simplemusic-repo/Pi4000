@@ -15,3 +15,6 @@ out/
 *.a
 *.elf
 .DS_Store
+
+# Lokale Build-Artefakte und Testdaten
+work/
