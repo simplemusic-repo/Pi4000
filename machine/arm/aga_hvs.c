@@ -2768,6 +2768,32 @@ static void hud_draw(const struct osd_fb *f)
     osd_text(f, x, y, t, col);
 }
 
+/* Pi4000 keyboard diagnosis, always at the top left of the screen, menu or
+   not: the worst values since boot (ms) - K key USB->menu, U USB loop round,
+   C pause of the keyboard service, H longest cursor key hold reported by
+   the keyboard - and the counters T (key changes) / M (taken by the menu). */
+static volatile int diag_on = 1;
+static void diag_draw(const struct osd_fb *f)
+{
+    extern volatile uint32_t bm_key_latency_max_us, bm_usb_loop_max_us,
+                             bm_vcia_gap_max_us, bm_kbd_hold_max_us;
+    extern void frf_native_usb_keyboard_stats(uint32_t out[5]) __attribute__((weak));
+    extern volatile uint32_t frf_osd_input_drained;
+    uint32_t k[5] = { 0 };
+    if (frf_native_usb_keyboard_stats) frf_native_usb_keyboard_stats(k);
+    char t[64], *p = t;
+    *p++ = 'K'; p = osd_num(p, (int)(bm_key_latency_max_us / 1000u % 10000u)); *p++ = ' ';
+    *p++ = 'U'; p = osd_num(p, (int)(bm_usb_loop_max_us / 1000u % 10000u)); *p++ = ' ';
+    *p++ = 'C'; p = osd_num(p, (int)(bm_vcia_gap_max_us / 1000u % 10000u)); *p++ = ' ';
+    *p++ = 'H'; p = osd_num(p, (int)(bm_kbd_hold_max_us / 1000u % 10000u)); *p++ = ' ';
+    *p++ = 'T'; p = osd_num(p, (int)(k[1] % 10000u)); *p++ = ' ';
+    *p++ = 'M'; p = osd_num(p, (int)(frf_osd_input_drained % 10000u));
+    *p = 0;
+    int w = osd_len(t) * OSD_CW, x = f->x0 + 10, y = f->y0 + 4;
+    osd_fill(f, x - 4, y - 2, w + 6, OSD_CH + 2, 0xFF000000u);
+    osd_text(f, x, y, t, 0xFFFFD040u);
+}
+
 static uint32_t osd_fps, osd_fps_n;    /* menu frames per second (diagnosis) */
 static uint64_t osd_fps_t;
 __attribute__((unused)) static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
@@ -2974,7 +3000,7 @@ static void osd_draw(const struct osd_fb *f)
 static int osd_enabled(void)
 {
     return __atomic_load_n(&osd_open,__ATOMIC_ACQUIRE) ||
-           __atomic_load_n(&hud_on,__ATOMIC_ACQUIRE) || toast_on();
+           __atomic_load_n(&hud_on,__ATOMIC_ACQUIRE) || toast_on() || diag_on;
 }
 /* aga_video_present, core 3: menu i monitor preko ovog framea */
 /* what the menu layer shows: the menu, else the toast */
@@ -3094,12 +3120,13 @@ static void osd_render(uint32_t *dst, int woven)
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
     int menu = !osd_plane_ok() && (osd_open || toast_on());
-    if (!hud_on && !menu) return;
+    if (!hud_on && !menu && !diag_on) return;
     struct osd_fb f = { 0 };
     f.d = dst; f.pitch = AGA_OUT_W; f.sx = 1; f.sy = woven ? 2 : 1;
     f.bw = AGA_OUT_W; f.bh = woven ? 2 * AGA_OUT_H : AGA_OUT_H;
     osd_fb_view(&f);
     if (hud_on) hud_draw(&f);
+    if (diag_on) diag_draw(&f);
     if (menu) osd_paint(&f);
 }
 
