@@ -1,0 +1,17 @@
+; BM-Amiga S:User-Startup
+; Wird von S:Startup-Sequence am Ende des AmigaOS-Starts aufgerufen.
+;
+; Laedt ADF-Dateien von DATA:amiga/adf/ in die vier OSD-Slots 1–4.
+; Das OSD wird mit Ctrl+Alt+F12 geoeffnet; dort DF0 INSERT waehlen.
+
+; DATA: assign setzen falls noch nicht vorhanden (exFAT Partition)
+IF NOT EXISTS DATA:
+  Assign DATA: BM-Amiga: 2>NIL:
+ENDIF
+
+; ADF-Slots laden (BMAadfload scannt DATA:amiga/adf automatisch)
+IF EXISTS C:BMAadfload
+  C:BMAadfload DATA:amiga/adf
+ELSE
+  ECHO "BM-Amiga: BMAadfload fehlt in C: — ADFs nicht geladen"
+ENDIF
