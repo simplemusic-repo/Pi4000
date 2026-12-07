@@ -19,8 +19,11 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
 - Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   Erkennung auch am Inhalt
-- Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
-- Einstellungsmenü **F11**: System, Speicher, Display, Speichern
+- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
+- Bis zu 4 Festplatten DH0–DH3: `.hdf`-Images aus `amiga/hdf` (auch mit RDB,
+  PFS3/SFS aus dem Image) und Unterordner von `amiga/hdd`; DH0 bootet
+- Ton über Klinke (Standard) oder HDMI, Tastatur-Joystick (Pfeile + linke Strg u. a.)
+- Einstellungsmenü **F11**: System, Speicher, Display, Laufwerke, Menü, Speichern
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
 - PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der Einstellung
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
@@ -48,8 +51,8 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/rom` | Kickstart-ROMs, am besten benannt als `kick13.rom`, `kick20.rom`, `kick30.rom`, `kick31.rom`; AROS als `aros.rom` |
 | `amiga/adf` | Disketten-Images (`.adf`), gern in Unterordnern |
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
-| `amiga/hdf` | Festplatten-Images (`.hdf`) – *in Arbeit* |
-| `amiga/hdd` | Ordner, die der Amiga als Festplatte sieht – *in Arbeit* |
+| `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
+| `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (vorerst nur lesend) |
 | `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
 
 Die SD-Karte gehört allein BM-Amiga. Der Amiga selbst hat keinen direkten
@@ -60,7 +63,8 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 | Taste | Funktion |
 |---|---|
 | **F11** | Einstellungen |
-| **F12** | Diskettenmenü |
+| **F12** | Diskettenmenü (Tasten 1–4 = DF0–DF3) |
+| **Esc** | im Menü einen Schritt zurück |
 | **Ctrl + linke Alt + F11** | Amiga-Reset |
 | **Ctrl + linke Shift + F11** | Pi komplett neu starten |
 
