@@ -133,6 +133,17 @@ static inline void putByte(void *io_base, char chr)
 
 volatile unsigned char print_lock = 0;
 
+/* Pi4000: everything printed is also kept for amiga/log.txt (bm_log.c) -
+   the first 64 KB since boot, then the last 64 KB. Under print_lock. */
+char bm_klog_head[65536], bm_klog_tail[65536];
+volatile uint32_t bm_klog_head_n, bm_klog_tail_n;
+static void putByteLog(void *io_base, char chr)
+{
+    if (bm_klog_head_n < sizeof bm_klog_head) bm_klog_head[bm_klog_head_n++] = chr;
+    else { bm_klog_tail[bm_klog_tail_n & 65535u] = chr; bm_klog_tail_n++; }
+    putByte(io_base, chr);
+}
+
 void __printf_chk(int, const char *restrict format, ...)
 {
     va_list v;
@@ -141,7 +152,7 @@ void __printf_chk(int, const char *restrict format, ...)
     while (__atomic_test_and_set(&print_lock, __ATOMIC_ACQUIRE))
         __asm__ volatile("yield");
 
-    vkprintf_pc(putByte, (void *)ARM_PERIIOBASE, format, v);
+    vkprintf_pc(putByteLog, (void *)ARM_PERIIOBASE, format, v);
 
     __atomic_clear(&print_lock, __ATOMIC_RELEASE);
 
@@ -155,7 +166,7 @@ void kprintf(const char * restrict format, ...)
 
     while(__atomic_test_and_set(&print_lock, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
 
-    vkprintf_pc(putByte, (void*)ARM_PERIIOBASE, format, v);
+    vkprintf_pc(putByteLog, (void*)ARM_PERIIOBASE, format, v);
 
     __atomic_clear(&print_lock, __ATOMIC_RELEASE);
 
@@ -166,7 +177,7 @@ void vkprintf(const char * restrict format, va_list args)
 {
     while(__atomic_test_and_set(&print_lock, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
 
-    vkprintf_pc(putByte, (void*)ARM_PERIIOBASE, format, args);
+    vkprintf_pc(putByteLog, (void*)ARM_PERIIOBASE, format, args);
 
     __atomic_clear(&print_lock, __ATOMIC_RELEASE);
 }

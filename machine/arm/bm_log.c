@@ -205,6 +205,30 @@ static void second_line(void)
     put(l);
 }
 
+/* the events, then what the kernel printed (support_rpi.c keeps it):
+   where a start stops is in there */
+extern char bm_klog_head[65536], bm_klog_tail[65536];
+extern volatile uint32_t bm_klog_head_n, bm_klog_tail_n;
+static char *out;
+static uint32_t with_kernel(void)
+{
+    if (!out) out = tlsf_malloc(tlsf, TXT_CAP + 2u * 65536u + 256u);
+    if (!out) return 0;
+    uint32_t n = txt_len;
+    memcpy(out, txt, n);
+    static const char h1[] = "\r\n--- Kernel-Meldungen (Start) ---\r\n";
+    memcpy(out + n, h1, sizeof h1 - 1); n += sizeof h1 - 1;
+    uint32_t hn = bm_klog_head_n, tn = bm_klog_tail_n;
+    memcpy(out + n, bm_klog_head, hn); n += hn;
+    if (tn) {
+        static const char h2[] = "\r\n--- Kernel-Meldungen (zuletzt) ---\r\n";
+        memcpy(out + n, h2, sizeof h2 - 1); n += sizeof h2 - 1;
+        uint32_t k = tn > 65536u ? 65536u : tn;
+        for (uint32_t i = tn - k; i != tn; i++) out[n++] = bm_klog_tail[i & 65535u];
+    }
+    return n;
+}
+
 /* core 2, every round */
 void bm_log_service(void)
 {
@@ -234,6 +258,7 @@ void bm_log_service(void)
     if (t >= next_write) {
         next_write = t + hz * 5u;
         drain();
-        if (bm_fat_rewrite(&f, txt, txt_len) != 0) state = -1;
+        uint32_t n = with_kernel();
+        if (bm_fat_rewrite(&f, out ? out : txt, out ? n : txt_len) != 0) state = -1;
     }
 }

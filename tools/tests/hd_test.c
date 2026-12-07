@@ -1,0 +1,165 @@
+/* host test for folder drives (bm_hd.c): plays the 68k handler's requests
+ *   hd_test fill IMG MANIFEST DIR   create MANIFEST's tree (D/F, size, path) under DIR
+ *   hd_test walk IMG UAEFILE        boot the drives of the .uae, then browse
+ *                                   every folder unit like Workbench + read all files
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#include "../../machine/arm/bm_fat.h"
+#include "../../machine/arm/bm_hd.h"
+extern FILE *sd_img;
+void *tlsf;
+
+static volatile struct bmhd_shared *pg;
+static unsigned long nreq;
+static const char *cur_what = "";
+
+static void on_alarm(int s) { (void)s; printf("HANG in request %lu (%s)\n", nreq, cur_what); fflush(stdout); _exit(3); }
+
+static int32_t req(uint32_t cmd, uint32_t unit, uint32_t lba, uint32_t count, uint32_t arg, const char *name)
+{
+    pg->cmd = cmd; pg->unit = unit; pg->lba = lba; pg->count = count; pg->arg = arg;
+    if (name) { size_t n = strlen(name); memcpy((void *)pg->data, name, n + 1); }
+    pg->seq++;
+    pg->state = BMHD_REQ;
+    nreq++;
+    alarm(5);
+    bm_hd_service();
+    alarm(0);
+    if (pg->state != BMHD_DONE && pg->state != BMHD_ERROR) { printf("no answer, state %u\n", pg->state); exit(4); }
+    return (int32_t)pg->result;
+}
+
+static unsigned long nfiles, ndirs, nbytes;
+static uint8_t rbuf[BMHD_BUF];
+
+static void walk(uint32_t unit, uint32_t key, const char *path, int depth)
+{
+    struct { char name[108]; uint32_t type, size; } ents[1200];
+    int n = 0;
+    for (uint32_t i = 0;; i++) {
+        cur_what = path;
+        int32_t r = req(BMHD_FS_NEXT, unit, key, i, 0, NULL);
+        if (r < 0) break;
+        volatile struct bmhd_fsinfo *fi = (void *)pg->data;
+        if (n < 1200) { strcpy(ents[n].name, (const char *)fi->name); ents[n].type = fi->type; ents[n].size = fi->size; n++; }
+    }
+    for (int i = 0; i < n; i++) {
+        char p[600];
+        snprintf(p, sizeof p, "%s/%s", path, ents[i].name);
+        cur_what = p;
+        int32_t k = req(BMHD_FS_LOOKUP, unit, key, 0, 0, ents[i].name);
+        if (k <= 0) { printf("lookup %s -> %d\n", p, k); continue; }
+        req(BMHD_FS_EXAMINE, unit, (uint32_t)k, 0, 0, NULL);
+        int32_t par = req(BMHD_FS_PARENT, unit, (uint32_t)k, 0, 0, NULL);
+        if (par != (int32_t)key) printf("parent of %s: %d, not %u\n", p, par, key);
+        if (ents[i].type == 1) { ndirs++; walk(unit, (uint32_t)k, p, depth + 1); }
+        else {
+            nfiles++;
+            uint32_t off = 0;
+            while (off < ents[i].size) {
+                uint32_t want = ents[i].size - off > 65536 ? 65536 : ents[i].size - off;
+                int32_t g = req(BMHD_FS_READ, unit, (uint32_t)k, want, off, NULL);
+                if (g <= 0) { printf("read %s @%u -> %d\n", p, off, g); break; }
+                memcpy(rbuf, (const void *)pg->data, (size_t)g);
+                off += (uint32_t)g; nbytes += (uint32_t)g;
+            }
+        }
+    }
+}
+
+static uint8_t fillbuf[1 << 20];
+static int fill(const char *man, const char *base)
+{
+    FILE *m = fopen(man, "r");
+    if (!m) return 2;
+    char line[1024];
+    int pass;
+    for (pass = 0; pass < 2; pass++) {             /* directories first, then files */
+        rewind(m);
+        for (int depth = 0; depth < 12; depth++) {
+            rewind(m);
+            while (fgets(line, sizeof line, m)) {
+                line[strcspn(line, "\n")] = 0;
+                char *t1 = strchr(line, '\t'); if (!t1) continue;
+                char *t2 = strchr(t1 + 1, '\t'); if (!t2) continue;
+                char typ = line[0];
+                unsigned long size = strtoul(t1 + 1, NULL, 10);
+                char *rel = t2 + 1;
+                int d = 0; for (char *q = rel; *q; q++) d += *q == '/';
+                if (d != depth || (pass == 0) != (typ == 'D')) continue;
+                char dir[900], *slash = strrchr(rel, '/');
+                if (slash) { *slash = 0; snprintf(dir, sizeof dir, "%s/%s", base, rel); *slash = '/'; }
+                else snprintf(dir, sizeof dir, "%s", base);
+                const char *leaf = slash ? slash + 1 : rel;
+                bm_file_t f;
+                int rc = bm_fat_create(dir, leaf, typ == 'D', &f);
+                if (rc) { printf("create %s/%s: %d\n", dir, leaf, rc); continue; }
+                for (unsigned long o = 0; typ == 'F' && o < size; ) {
+                    unsigned long n = size - o > sizeof fillbuf ? sizeof fillbuf : size - o;
+                    for (unsigned long i = 0; i < n; i++) fillbuf[i] = (uint8_t)((o + i) * 13 + 7);
+                    if (bm_fat_write_at(&f, o, fillbuf, (uint32_t)n)) { printf("write %s failed\n", leaf); break; }
+                    o += n;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) return 2;
+    sd_img = fopen(argv[2], "r+b");
+    if (!sd_img || bm_fat_mount(1)) { puts("mount failed"); return 2; }
+    if (!strcmp(argv[1], "fill")) return fill(argv[3], argv[4]);
+    FILE *u = fopen(argv[3], "r");
+    static char uae[65536];
+    size_t n = fread(uae, 1, sizeof uae - 1, u); uae[n] = 0;
+    signal(SIGALRM, on_alarm);
+    bm_hd_boot(uae);
+    uint32_t a = bm_hd_map(0, 0);
+    extern volatile struct bmhd_shared *bm_hd_test_page(void);
+    pg = bm_hd_test_page();
+    printf("page %x, %u unit(s)\n", a, pg->units);
+    for (uint32_t un = 0; un < pg->units; un++) {
+        volatile struct bmhd_unit *ui = &pg->unit_info[un];
+        if (!(ui->flags & BMHD_UF_FOLDER)) { printf("unit %u: image %s\n", un, (const char *)ui->dosname); continue; }
+        int32_t root = req(BMHD_FS_LOOKUP, un, 0, 0, 0, "");
+        req(BMHD_FS_INFO, un, 0, 0, 0, NULL);
+        printf("unit %u: folder %s (%s:) root key %d\n", un, (const char *)ui->dosname, (const char *)ui->volname, root);
+        nfiles = ndirs = nbytes = 0;
+        walk(un, (uint32_t)root, (const char *)ui->volname, 0);
+        printf("  %lu dirs, %lu files, %lu bytes, %lu requests\n", ndirs, nfiles, nbytes, nreq);
+        if (getenv("HD_WRITE")) {                    /* writing, as Workbench and copies do */
+            char nm[64];
+            for (int i = 0; i < 150; i++) {
+                snprintf(nm, sizeof nm, "Neue Datei %03d.info", i);
+                cur_what = nm;
+                int32_t k = req(BMHD_FS_CREATE, un, (uint32_t)root, 0, 0, nm);
+                if (k <= 0) { printf("create %s -> %d\n", nm, k); break; }
+                memset((void *)pg->data, i, 3000);
+                int32_t w = req(BMHD_FS_WRITE, un, (uint32_t)k, 3000, 0, NULL);
+                if (w != 3000) printf("write %s -> %d\n", nm, w);
+            }
+            int32_t d = req(BMHD_FS_MKDIR, un, (uint32_t)root, 0, 0, "Neuer Ordner");
+            int32_t sub = req(BMHD_FS_LOOKUP, un, (uint32_t)root, 0, 0, "Dune2");
+            if (sub > 0) {
+                int32_t k = req(BMHD_FS_CREATE, un, (uint32_t)sub, 0, 0, "save.dat");
+                memset((void *)pg->data, 0x55, 70000);
+                printf("  sub write %d\n", req(BMHD_FS_WRITE, un, (uint32_t)k, 70000, 0, NULL));
+            }
+            char two[64]; memcpy(two, "Neue Datei 001.info\0Umbenannt.info", 35);
+            memcpy((void *)pg->data, two, 35);
+            pg->cmd = BMHD_FS_RENAME; 
+            int32_t r = req(BMHD_FS_RENAME, un, (uint32_t)root, 0, (uint32_t)d, NULL);
+            int32_t del = req(BMHD_FS_DELETE, un, (uint32_t)root, 0, 0, "Neue Datei 002.info");
+            printf("  write phase: mkdir %d rename %d delete %d\n", d, r, del);
+        }
+    }
+    puts("walk OK");
+    return 0;
+}

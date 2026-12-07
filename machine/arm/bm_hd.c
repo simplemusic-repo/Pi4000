@@ -702,6 +702,14 @@ void bm_hd_service(void)
     int32_t res;
     volatile struct bmhd_fsinfo *fi = (volatile struct bmhd_fsinfo *)s->data;
     if (un < (uint32_t)nunits && units[un].folder) {
+        char lnm[48];                            /* the name, for the log */
+        {
+            int i = 0;
+            if (cmd == BMHD_FS_LOOKUP || cmd == BMHD_FS_CREATE || cmd == BMHD_FS_MKDIR ||
+                cmd == BMHD_FS_DELETE || cmd == BMHD_FS_RENAME)
+                for (; i < 47 && s->data[i]; i++) lnm[i] = (char)s->data[i];
+            lnm[i] = 0;
+        }
         switch (cmd) {
         case BMHD_FS_LOOKUP: {
             char nm[256];
@@ -757,6 +765,19 @@ void bm_hd_service(void)
             break;
         }
         default:             res = -9; break;
+        }
+        {   /* amiga/log.txt: what the Amiga asked of its folders - the first
+               ones, then only slow ones */
+            static uint32_t nlog;
+            uint64_t t1 = 0, fq = 0;
+            __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t1));
+            __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(fq));
+            uint32_t us = fq ? (uint32_t)((t1 - bm_hd_last_req) * 1000000u / fq) : 0;
+            if (nlog < 300 || us > 20000) {
+                nlog++;
+                kprintf("[BM-HD] Einheit %u: Befehl %u Schluessel %u Wert %u \"%s\" -> %d (%u us)\n",
+                        un, cmd, lba, n, lnm, res, us);
+            }
         }
         s->result = (uint32_t)res;
         s->completed = seq;
@@ -814,3 +835,7 @@ void bm_hd_status(char *buf, int n, int en)
     for (; t[i] && i < n - 1; i++) buf[i] = t[i];
     buf[i] = 0;
 }
+
+#ifdef BM_FAT_HOST_TEST
+volatile struct bmhd_shared *bm_hd_test_page(void) { return page; }
+#endif

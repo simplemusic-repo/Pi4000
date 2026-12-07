@@ -525,11 +525,16 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     dbg("[BMHD] folder handler up\n");
     DOS3(fs->dos, LVO_ReplyPkt, pk, DOSTRUE, 0);
 
+    ULONG npk = 0;
     for (;;) {
         WaitPort(fs->port);
         while ((msg = GetMsg(fs->port))) {
             pk = (struct DosPacket *)msg->mn_Node.ln_Name;
             LONG r1 = 0, r2 = 0;
+            if (npk < 400) {                         /* amiga/log.txt: what DOS asked */
+                npk++;
+                dbg("[BMHD] Einheit "); dbg_char((char)('0' + unit)); dbg(" Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
+            }
             switch (pk->dp_Type) {
             case 8: {                                         /* LOCATE_OBJECT */
                 char nm[256];
@@ -712,6 +717,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
                 r1 = DOSTRUE;
                 break;
             default:
+                dbg("[BMHD] unbekanntes Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
                 r1 = 0; r2 = ERR_UNKNOWN;
                 break;
             }
