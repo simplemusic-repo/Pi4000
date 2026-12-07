@@ -851,8 +851,30 @@ static APTR boot_board(struct Library *eb)
     return cd;
 }
 
+/* Pi4000: VideoCore.card (RTG) asks unicam.resource things while it sets up
+   and does not check that it found one. Here the Framethrower is switched
+   off, so the real resource never comes up: a stand-in whose every call
+   answers 0 ("nothing to do") keeps the card from jumping through a null
+   pointer (Software Failure 80000004). */
+static ULONG uc_zero(void) { return 0; }
+static void unicam_standin(void)
+{
+    if (OpenResource("unicam.resource")) return;
+    APTR v[33];
+    for (int i = 0; i < 32; i++) v[i] = (APTR)uc_zero;
+    v[32] = (APTR)-1;
+    struct Library *r = MakeLibrary((const APTR *)v, sizeof(struct Library));
+    if (!r) return;
+    r->lib_Node.ln_Type = 8;                     /* NT_RESOURCE */
+    r->lib_Node.ln_Name = "unicam.resource";
+    r->lib_IdString = "unicam.resource (Pi4000 stand-in)";
+    AddResource(r);
+    dbg("[BMHD] unicam.resource fehlt - Ersatz fuer VideoCore.card angelegt\n");
+}
+
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
 {
+    unicam_standin();
     d->seg = seg;
     d->lib.lib_Node.ln_Type = NT_DEVICE;
     d->lib.lib_Node.ln_Name = NAME;

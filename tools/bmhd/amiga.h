@@ -234,6 +234,23 @@ static inline APTR FindName(APTR list, const char *name)
     return r;
 }
 
+static inline struct Library *MakeLibrary(const APTR *vectors, ULONG dataSize)
+{
+    register struct Library *r __asm__("d0"); register const APTR *a0 __asm__("a0") = vectors;
+    register APTR a1 __asm__("a1") = 0; register APTR a2 __asm__("a2") = 0;
+    register ULONG d0 __asm__("d0") = dataSize; register ULONG d1 __asm__("d1") = 0;
+    APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -84(%%a6)\n\tmove.l (%%sp)+,%%a6"
+                     : "=r"(r), "+r"(a0), "+r"(a1), "+r"(d1) : "0"(d0), "r"(a2), [lbase] "a"(a6) : "cc", "memory");
+    return r;
+}
+static inline void AddResource(APTR res)
+{
+    register APTR a1 __asm__("a1") = res; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -486(%%a6)\n\tmove.l (%%sp)+,%%a6"
+                     : "+r"(a1) : [lbase] "a"(a6) : "d0", "d1", "a0", "cc", "memory");
+}
+
 /* dos.library: arguments in d1, d2, d3 */
 #define DOS3(dos, off, a, b, c) ({ \
     register LONG _r __asm__("d0"); register LONG _d1 __asm__("d1") = (LONG)(a); \
