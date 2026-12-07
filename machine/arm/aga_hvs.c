@@ -1452,6 +1452,7 @@ int aga_osd_keyboard_active(void)
    page is not being scanned, and immediately before queuing the alternate
    display list for the next HDMI frame boundary. */
 static void ovl_draw(uint32_t *dst);
+static volatile int ovl_on;              /* defined with the overlay, below */
 static void osd_render(uint32_t *dst, int woven);
 static int osd_enabled(void);
 static void hud_compose(uintptr_t frame_phys)
@@ -1461,7 +1462,7 @@ static void hud_compose(uintptr_t frame_phys)
     if (off % FB_BYTES) return;
     uint32_t *dst=(uint32_t *)(fb_va + off);
     osd_render(dst,frame_woven);
-    if(!frame_woven)ovl_draw(dst);
+    if(!frame_woven && ovl_on)ovl_draw(dst);   /* the diagnostic digits only when asked for */
 }
 
 static void show_frame(uintptr_t frame_phys, int compose_hud)
@@ -1946,7 +1947,13 @@ static void osd_value_text(int item, char *buf)
     case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
     case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
     case OI_ACT_SAVE:
-        if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD" : "KEINE SD";
+        if (!bm_osd_sd_ok()) {                    /* with the error, for the diagnosis */
+            const char *e = osd_en() ? "NO SD " : "KEINE SD ";
+            char *p = buf;
+            while (*e) *p++ = *e++;
+            osd_num(p, bm_osd_sd_err());
+            return;
+        }
         else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
         else if (osd_act_result == 2) s = osd_en() ? "SAVED" : "GESPEICHERT";
         else if (osd_confirm == OI_ACT_SAVE) s = osd_en() ? "ENTER = YES" : "ENTER = JA";
@@ -2318,9 +2325,11 @@ static int osd_flick;                          /* fire držan: Up Down Up Down d
 static uint64_t osd_flick_from;
 
 extern void frf_osd_set_cpu_pause(int on);
+extern void aga_dim(int on);
 static void osd_set_open(int on)
 {
     if (on && !osd_open) { osd_direct = 0; osd_show(0, 0, 0); }
+    if (!on != !osd_open) aga_dim(on);           /* the Amiga picture darker behind the menu */
     osd_open = on;
     if (on) {
         osd_saved=0;osd_ss_unavailable=0;osd_adf_result=0;

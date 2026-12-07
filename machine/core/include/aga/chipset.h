@@ -68,6 +68,8 @@ typedef struct aga_config {
     int weave;              /* 1 = interlaced frames woven, both fields at once (aga_set_weave) */
     int bright;             /* the picture's brightness in percent; 0 or 100 = the palette's own */
     int gamma;              /* the picture's gamma: 0 Exact (the palette's own), 1 CRT, 2 Lighter */
+    int dim;                /* BM-Amiga: darken the picture to this percent while a menu is
+                               open; 0 or 100 = off */
 } aga_config_t;
 
 /* ---- životni ciklus ------------------------------------------------------- */
@@ -118,6 +120,7 @@ int      aga_frame_woven(const aga_t *a, int *row);
    the picture. The palette the game reads back is not touched. Survives
    aga_reset(). */
 void     aga_set_brightness(aga_t *a, int percent);
+void     aga_set_dim(aga_t *a, int percent);   /* BM-Amiga: menu open */
 /* 0 Exact, 1 CRT (the 1084S's darker mid-tones), 2 Lighter: see aga_tone_build.
    Survives aga_reset() too. */
 void     aga_set_gamma(aga_t *a, int gamma);

@@ -526,6 +526,17 @@ static void tone_apply(void)
     aga_set_gamma(aga, tone_gamma_sel);
     unlock();
 }
+/* BM-Amiga: the picture darker while a menu is open (the menu is drawn over
+   the finished frame, so it stays bright). Through the brightness table:
+   no extra pass over the frame. */
+void aga_dim(int on)
+{
+    if (!aga) return;
+    lock();
+    aga_set_dim(aga, on ? 45 : 0);
+    unlock();
+}
+
 void aga_brightness(int level)
 {
     static const int pct[5] = { 100, 110, 120, 135, 150 };

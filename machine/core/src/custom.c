@@ -179,6 +179,10 @@ int aga_tone_build(uint8_t lut[256], int percent, int gamma)
 static void bright_build(aga_t *a)
 {
     a->tone_on = aga_tone_build(a->bright_lut, a->cfg.bright, a->cfg.gamma);
+    if (a->cfg.dim > 0 && a->cfg.dim < 100) {    /* BM-Amiga: darker behind a menu */
+        for (int v = 0; v < 256; v++) a->bright_lut[v] = (uint8_t)(a->bright_lut[v] * a->cfg.dim / 100);
+        a->tone_on = 1;
+    }
     a->bright_dirty = 1;
 }
 
@@ -1095,6 +1099,12 @@ int aga_frame_woven(const aga_t *a, int *row)
     if (row) *row = a->weave_done_row;
     return a->weave_done;
 }
+void aga_set_dim(aga_t *a, int percent)
+{
+    a->cfg.dim = percent;
+    bright_build(a);
+}
+
 void aga_set_brightness(aga_t *a, int percent)
 {
     a->cfg.bright = percent < 100 ? 100 : percent > 200 ? 200 : percent;
