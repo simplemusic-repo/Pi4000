@@ -2180,6 +2180,19 @@ void boot(void *dtree)
         tlsf_free(tlsf, initramfs_loc);
     }
 
+#ifdef FRF_VIRTUAL_AGA
+    /* Scan the PC-writable data partition (FAT32 #2) for ADFs and pre-load
+     * them into the OSD swap slots.  This runs after the initramfs ROM and
+     * optional boot-ADF have already been installed so slot 0 / DF0 is only
+     * overridden when no boot-ADF was supplied via the initramfs.             */
+    {
+        extern int frf_data_part_scan(void);
+        kprintf("[BOOT] BM-Amiga: scanning data partition for ADFs ...\n");
+        int n = frf_data_part_scan();
+        kprintf("[BOOT] BM-Amiga: data partition scan done (%d ADF(s))\n", n);
+    }
+#endif
+
     /* AGA-STORM: bus prozor iz ROM kopije - nemapiran, 68kovi
        pristupi tamo idu na Amiga sabirnicu, kao s ROM-om od 512K */
     if (bus_window_size != 0)

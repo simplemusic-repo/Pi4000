@@ -49,10 +49,14 @@ CMAKE_BUILD="$BUILD_DIR/cmake-build"
 mkdir -p "$CMAKE_BUILD"
 
 # CMake konfigurieren
+# AGA_PISTORM    = virtueller AGA-Chipsatz (Emu68-AGA-STORM)
+# FRF_VIRTUAL_AGA= Disk-/OSD-Integration + FAT32-Daten-Partition-Scanner
 cmake -S "$SRC_DIR" -B "$CMAKE_BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$SRC_DIR/aarch64-toolchain.cmake" \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
     -DTARGET_RPI=3 \
+    -DAGA_PISTORM="$SRC_DIR" \
+    -DFRF_VIRTUAL_AGA=ON \
     2>&1 | tail -5
 
 # Bauen

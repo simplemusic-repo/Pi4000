@@ -3753,6 +3753,20 @@ static int slot_insert(int n)
     return aga_disk_slot_insert(0,n)==1;
 }
 
+/* Pre-load an ADF image into a swap slot from ARM init code (before M68k
+ * starts).  Called by frf_data_part.c via the weak-symbol declaration there.
+ * slot 0 is handled by aga_boot_insert_adf(); slots 1..DSK_SLOTS-1 here.    */
+void aga_preload_slot(int slot, const uint8_t *buf, uint32_t size)
+{
+    if (slot < 0 || slot >= DSK_SLOTS || !buf || !size) return;
+    if (size != 901120u && size != 1802240u) return;
+    if (!dsk_slot[slot]) dsk_slot[slot] = calloc(1, 1802240u);
+    if (!dsk_slot[slot]) { kprintf("[AGA] aga_preload_slot(%d): alloc failed\n", slot); return; }
+    memcpy(dsk_slot[slot], buf, size);
+    dsk_slot_size[slot] = size;
+    kprintf("[AGA] swap slot %d pre-loaded (%u KB)\n", slot, size >> 10);
+}
+
 /* RGB2HDMI-SEL (1.121): HDMI switch vođen SEL linijom paralelnog porta -
    CIA-B PRA bit 2 na $BFD000, smjer u DDRA bit 2 na $BFD200 - kako ga vozi
    VC4 monitorov VC4_SWITCH_METHOD SEL, između RGB2HDMI (Amigine vlastite

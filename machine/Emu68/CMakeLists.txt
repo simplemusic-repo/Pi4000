@@ -574,6 +574,24 @@ if(AGA_PISTORM)
     endif()
     set_source_files_properties(${AGA_CORE_SRC} ${AGA_PISTORM}/arm/aga_glue.c ${AGA_PISTORM}/arm/aga_hvs.c ${AGA_PISTORM}/arm/aga_audio.c ${AGA_PISTORM}/arm/aga_diag.c ${AGA_PISTORM}/arm/aga_rgbout.c ${AGA_PISTORM}/arm/aga_hdmi.c
         PROPERTIES COMPILE_FLAGS "-Wno-error -Wno-unused-parameter -Wno-unused-function")
+
+    # BM-Amiga: FAT32 data-partition scanner — pre-loads ADFs from the PC-
+    # writable data partition into OSD swap slots at ARM boot time.
+    if(FRF_VIRTUAL_AGA)
+        target_sources(Emu68.elf PRIVATE
+            ${AGA_PISTORM}/arm/frf_data_part.c
+            ${AGA_PISTORM}/arm/fatfs/bcm_emmc.c
+            ${AGA_PISTORM}/arm/fatfs/fat32.c
+            ${AGA_PISTORM}/arm/fatfs/mbr.c
+        )
+        target_include_directories(Emu68.elf PRIVATE ${AGA_PISTORM}/arm/fatfs)
+        set_source_files_properties(
+            ${AGA_PISTORM}/arm/frf_data_part.c
+            ${AGA_PISTORM}/arm/fatfs/bcm_emmc.c
+            ${AGA_PISTORM}/arm/fatfs/fat32.c
+            ${AGA_PISTORM}/arm/fatfs/mbr.c
+            PROPERTIES COMPILE_FLAGS "-Wno-error -Wno-unused-parameter")
+    endif()
 endif()
 
 add_subdirectory(external)
