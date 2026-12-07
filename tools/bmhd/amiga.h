@@ -129,8 +129,8 @@ static inline struct Library *sysbase(void)
 #define SysBase sysbase()
 
 #define LP0(off, rt, base) ({ \
-    register rt _r __asm__("d0"); register APTR _a6 __asm__("a6") = (base); \
-    __asm__ volatile("jsr %c1(%%a6)" : "=r"(_r) : "i"(off), "r"(_a6) : "d1", "a0", "a1", "cc", "memory"); _r; })
+    register rt _r __asm__("d0"); APTR _a6 = (base); \
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr %c1(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(_r) : "i"(off), [lbase] "a"(_a6) : "d1", "a0", "a1", "cc", "memory"); _r; })
 
 static inline void Forbid(void) { (void)LP0(-132, ULONG, SysBase); }
 static inline void Permit(void) { (void)LP0(-138, ULONG, SysBase); }
@@ -138,99 +138,99 @@ static inline void Permit(void) { (void)LP0(-138, ULONG, SysBase); }
 static inline APTR AllocMem(ULONG size, ULONG req)
 {
     register APTR r __asm__("d0"); register ULONG d0 __asm__("d0") = size; register ULONG d1 __asm__("d1") = req;
-    register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -198(%%a6)" : "=r"(r), "+r"(d1) : "0"(d0), "r"(a6) : "a0", "a1", "cc", "memory");
+    APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -198(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(d1) : "0"(d0), [lbase] "a"(a6) : "a0", "a1", "cc", "memory");
     return r;
 }
 static inline void FreeMem(APTR p, ULONG size)
 {
     register APTR a1 __asm__("a1") = p; register ULONG d0 __asm__("d0") = size;
-    register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -210(%%a6)" : "+r"(a1), "+r"(d0) : "r"(a6) : "d1", "a0", "cc", "memory");
+    APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -210(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a1), "+r"(d0) : [lbase] "a"(a6) : "d1", "a0", "cc", "memory");
 }
 static inline void ReplyMsg(APTR msg)
 {
-    register APTR a1 __asm__("a1") = msg; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -378(%%a6)" : "+r"(a1) : "r"(a6) : "d0", "d1", "a0", "cc", "memory");
+    register APTR a1 __asm__("a1") = msg; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -378(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a1) : [lbase] "a"(a6) : "d0", "d1", "a0", "cc", "memory");
 }
 static inline struct Library *OpenLibrary(const char *name, ULONG ver)
 {
     register struct Library *r __asm__("d0"); register const char *a1 __asm__("a1") = name;
-    register ULONG d0 __asm__("d0") = ver; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -552(%%a6)" : "=r"(r), "+r"(a1) : "0"(d0), "r"(a6) : "d1", "a0", "cc", "memory");
+    register ULONG d0 __asm__("d0") = ver; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -552(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a1) : "0"(d0), [lbase] "a"(a6) : "d1", "a0", "cc", "memory");
     return r;
 }
 static inline void CloseLibrary(struct Library *lib)
 {
-    register APTR a1 __asm__("a1") = lib; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -414(%%a6)" : "+r"(a1) : "r"(a6) : "d0", "d1", "a0", "cc", "memory");
+    register APTR a1 __asm__("a1") = lib; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -414(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a1) : [lbase] "a"(a6) : "d0", "d1", "a0", "cc", "memory");
 }
 static inline APTR OpenResource(const char *name)
 {
     register APTR r __asm__("d0"); register const char *a1 __asm__("a1") = name;
-    register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -498(%%a6)" : "=r"(r), "+r"(a1) : "r"(a6) : "d1", "a0", "cc", "memory");
+    APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -498(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a1) : [lbase] "a"(a6) : "d1", "a0", "cc", "memory");
     return r;
 }
 static inline void CopyMem(const void *src, void *dst, ULONG size)
 {
     register const void *a0 __asm__("a0") = src; register void *a1 __asm__("a1") = dst;
-    register ULONG d0 __asm__("d0") = size; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -624(%%a6)" : "+r"(a0), "+r"(a1), "+r"(d0) : "r"(a6) : "d1", "cc", "memory");
+    register ULONG d0 __asm__("d0") = size; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -624(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0), "+r"(a1), "+r"(d0) : [lbase] "a"(a6) : "d1", "cc", "memory");
 }
 static inline void InitSemaphore(struct SignalSemaphore *s)
 {
-    register APTR a0 __asm__("a0") = s; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -558(%%a6)" : "+r"(a0) : "r"(a6) : "d0", "d1", "a1", "cc", "memory");
+    register APTR a0 __asm__("a0") = s; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -558(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0) : [lbase] "a"(a6) : "d0", "d1", "a1", "cc", "memory");
 }
 static inline void ObtainSemaphore(struct SignalSemaphore *s)
 {
-    register APTR a0 __asm__("a0") = s; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -564(%%a6)" : "+r"(a0) : "r"(a6) : "d0", "d1", "a1", "cc", "memory");
+    register APTR a0 __asm__("a0") = s; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -564(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0) : [lbase] "a"(a6) : "d0", "d1", "a1", "cc", "memory");
 }
 static inline void ReleaseSemaphore(struct SignalSemaphore *s)
 {
-    register APTR a0 __asm__("a0") = s; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -570(%%a6)" : "+r"(a0) : "r"(a6) : "d0", "d1", "a1", "cc", "memory");
+    register APTR a0 __asm__("a0") = s; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -570(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0) : [lbase] "a"(a6) : "d0", "d1", "a1", "cc", "memory");
 }
 
 static inline void AddHead(struct List *l, struct Node *n)
 {
-    register APTR a0 __asm__("a0") = l; register APTR a1 __asm__("a1") = n; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -240(%%a6)" : "+r"(a0), "+r"(a1) : "r"(a6) : "d0", "d1", "cc", "memory");
+    register APTR a0 __asm__("a0") = l; register APTR a1 __asm__("a1") = n; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -240(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0), "+r"(a1) : [lbase] "a"(a6) : "d0", "d1", "cc", "memory");
 }
 static inline void CacheClearU(void) { (void)LP0(-636, ULONG, SysBase); }
 #define MEMF_CHIP 2
 
 static inline APTR FindTask(APTR name)
 {
-    register APTR r __asm__("d0"); register APTR a1 __asm__("a1") = name; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -294(%%a6)" : "=r"(r), "+r"(a1) : "r"(a6) : "d1", "a0", "cc", "memory");
+    register APTR r __asm__("d0"); register APTR a1 __asm__("a1") = name; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -294(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a1) : [lbase] "a"(a6) : "d1", "a0", "cc", "memory");
     return r;
 }
 static inline APTR WaitPort(APTR port)
 {
-    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -384(%%a6)" : "=r"(r), "+r"(a0) : "r"(a6) : "d1", "a1", "cc", "memory");
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -384(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a0) : [lbase] "a"(a6) : "d1", "a1", "cc", "memory");
     return r;
 }
 static inline APTR GetMsg(APTR port)
 {
-    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -372(%%a6)" : "=r"(r), "+r"(a0) : "r"(a6) : "d1", "a1", "cc", "memory");
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -372(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a0) : [lbase] "a"(a6) : "d1", "a1", "cc", "memory");
     return r;
 }
 
 static inline void PutMsg(APTR port, APTR msg)
 {
-    register APTR a0 __asm__("a0") = port; register APTR a1 __asm__("a1") = msg; register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -366(%%a6)" : "+r"(a0), "+r"(a1) : "r"(a6) : "d0", "d1", "cc", "memory");
+    register APTR a0 __asm__("a0") = port; register APTR a1 __asm__("a1") = msg; APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -366(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0), "+r"(a1) : [lbase] "a"(a6) : "d0", "d1", "cc", "memory");
 }
 static inline APTR FindName(APTR list, const char *name)
 {
     register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = list; register const char *a1 __asm__("a1") = name;
-    register APTR a6 __asm__("a6") = SysBase;
-    __asm__ volatile("jsr -276(%%a6)" : "=r"(r), "+r"(a0), "+r"(a1) : "r"(a6) : "d1", "cc", "memory");
+    APTR a6 = SysBase;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -276(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a0), "+r"(a1) : [lbase] "a"(a6) : "d1", "cc", "memory");
     return r;
 }
 
@@ -238,8 +238,8 @@ static inline APTR FindName(APTR list, const char *name)
 #define DOS3(dos, off, a, b, c) ({ \
     register LONG _r __asm__("d0"); register LONG _d1 __asm__("d1") = (LONG)(a); \
     register LONG _d2 __asm__("d2") = (LONG)(b); register LONG _d3 __asm__("d3") = (LONG)(c); \
-    register APTR _a6 __asm__("a6") = (dos); \
-    __asm__ volatile("jsr %c5(%%a6)" : "=r"(_r), "+r"(_d1), "+r"(_d2), "+r"(_d3) : "r"(_a6), "i"(off) \
+    APTR _a6 = (dos); \
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr %c5(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(_r), "+r"(_d1), "+r"(_d2), "+r"(_d3) : [lbase] "a"(_a6), "i"(off) \
                      : "a0", "a1", "cc", "memory"); _r; })
 #define LVO_ReplyPkt      (-258)
 #define LVO_LockDosList   (-654)
@@ -250,33 +250,33 @@ static inline APTR FindName(APTR list, const char *name)
 /* expansion.library */
 static inline struct DeviceNode *MakeDosNode(struct Library *eb, APTR parm)
 {
-    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = parm; register APTR a6 __asm__("a6") = eb;
-    __asm__ volatile("jsr -144(%%a6)" : "=r"(r), "+r"(a0) : "r"(a6) : "d1", "a1", "cc", "memory");
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = parm; APTR a6 = eb;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -144(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a0) : [lbase] "a"(a6) : "d1", "a1", "cc", "memory");
     return r;
 }
 static inline LONG AddBootNode(struct Library *eb, LONG pri, ULONG flags, struct DeviceNode *dn, APTR cd)
 {
     register LONG r __asm__("d0"); register LONG d0 __asm__("d0") = pri; register ULONG d1 __asm__("d1") = flags;
-    register APTR a0 __asm__("a0") = dn; register APTR a1 __asm__("a1") = cd; register APTR a6 __asm__("a6") = eb;
-    __asm__ volatile("jsr -36(%%a6)" : "=r"(r), "+r"(d1), "+r"(a0), "+r"(a1) : "0"(d0), "r"(a6) : "cc", "memory");
+    register APTR a0 __asm__("a0") = dn; register APTR a1 __asm__("a1") = cd; APTR a6 = eb;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -36(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(d1), "+r"(a0), "+r"(a1) : "0"(d0), [lbase] "a"(a6) : "cc", "memory");
     return r;
 }
 static inline APTR AllocConfigDev(struct Library *eb)
 {
-    register APTR r __asm__("d0"); register APTR a6 __asm__("a6") = eb;
-    __asm__ volatile("jsr -48(%%a6)" : "=r"(r) : "r"(a6) : "d1", "a0", "a1", "cc", "memory");
+    register APTR r __asm__("d0"); APTR a6 = eb;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -48(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r) : [lbase] "a"(a6) : "d1", "a0", "a1", "cc", "memory");
     return r;
 }
 static inline void AddConfigDev(struct Library *eb, APTR cd)
 {
-    register APTR a0 __asm__("a0") = cd; register APTR a6 __asm__("a6") = eb;
-    __asm__ volatile("jsr -30(%%a6)" : "+r"(a0) : "r"(a6) : "d0", "d1", "a1", "cc", "memory");
+    register APTR a0 __asm__("a0") = cd; APTR a6 = eb;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -30(%%a6)\n\tmove.l (%%sp)+,%%a6" : "+r"(a0) : [lbase] "a"(a6) : "d0", "d1", "a1", "cc", "memory");
 }
 static inline APTR FindConfigDev(struct Library *eb, APTR old, LONG manuf, LONG prod)
 {
     register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = old; register LONG d0 __asm__("d0") = manuf;
-    register LONG d1 __asm__("d1") = prod; register APTR a6 __asm__("a6") = eb;
-    __asm__ volatile("jsr -72(%%a6)" : "=r"(r), "+r"(a0), "+r"(d1) : "0"(d0), "r"(a6) : "a1", "cc", "memory");
+    register LONG d1 __asm__("d1") = prod; APTR a6 = eb;
+    __asm__ volatile("move.l %%a6,-(%%sp)\n\tmove.l %[lbase],%%a6\n\tjsr -72(%%a6)\n\tmove.l (%%sp)+,%%a6" : "=r"(r), "+r"(a0), "+r"(d1) : "0"(d0), [lbase] "a"(a6) : "a1", "cc", "memory");
     return r;
 }
 
