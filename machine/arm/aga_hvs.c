@@ -1845,7 +1845,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO, OI_KBTIME };
+static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
@@ -2774,7 +2774,7 @@ static void hud_draw(const struct osd_fb *f)
    not: the worst values since boot (ms) - K key USB->menu, U USB loop round,
    C pause of the keyboard service, H longest cursor key hold reported by
    the keyboard - and the counters T (key changes) / M (taken by the menu). */
-static volatile int diag_on = 1;
+static volatile int diag_on = 0;   /* 1: diagnosis line on screen (keyboard hunt, v0.20-v0.24) */
 static void diag_draw(const struct osd_fb *f)
 {
     extern volatile uint32_t bm_key_latency_max_us, bm_usb_loop_max_us,

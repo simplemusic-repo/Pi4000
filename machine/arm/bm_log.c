@@ -3,8 +3,8 @@
  * Diagnosis for "the menu sticks / keys get lost". Every core drops small
  * binary events into a lock-free ring (bm_log_ev); core 2 turns them into
  * text once a second, adds that second's worst timings, and every 5 s
- * rewrites amiga/log.txt with everything since boot. The file must exist
- * (make-image.sh creates it); without it nothing is written.
+ * rewrites amiga/log.txt with everything since boot. Off unless the file
+ * exists: create an empty amiga/log.txt on the card to switch it on.
  *
  * Times are ms since boot, with three decimals.
  */
