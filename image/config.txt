@@ -25,9 +25,9 @@ hdmi_mode=31
 # Pfad: work/build/initramfs (wird von make-image.sh als initramfs kopiert)
 initramfs initramfs
 
-# FRF: SD-Karte dem Emu68 ROM-Board-Treiber zugänglich machen.
-# 0x76-MBR-Partitionen erscheinen als Amiga-Festplatteneinheiten.
-dtoverlay=sdhc
+# Kein dtoverlay=sdhc: der Amiga bekommt keinen direkten Zugriff auf die
+# SD-Karte. Disketten/Festplatten liefert der BM-Amiga-Kernel aus amiga/.
+
 
 # DF0 Auswahl (wird in make-image.sh aus image/floppy.txt generiert)
 include floppy.txt

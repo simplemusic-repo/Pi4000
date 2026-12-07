@@ -72,7 +72,7 @@ static cfg_t  cfgs[CFG_MAX];
 static int    ncfg, cur_cfg = -1, sel_cfg = -1;
 static rom_t  roms[ROM_MAX];
 static int    nrom, aros_idx = -1, aros_pair_ext = -1;
-static msys_t  msys;
+static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
 static int    sd_ok;
 static char  *ini_text;
@@ -577,6 +577,7 @@ void bm_cfg_boot(void)
     if (cur_cfg < 0) cur_cfg = 0;
     sel_cfg = cur_cfg;
     sys_from_text(&msys, cfgs[cur_cfg].text);
+    msys_boot = msys;
     if (sd_ok && sync_hdmi(msys.ntsc)) {
         kprintf("[BM-CFG] HDMI refresh changed for %s - restarting\n", msys.ntsc ? "NTSC" : "PAL");
         bm_pi_reboot();
@@ -640,10 +641,7 @@ int bm_flp_list(void)
 {
     if (!sd_ok || !flp) return -1;
     nflp = 0;
-    bm_sd_set_shared(1);
-    bm_fat_invalidate();
     int rc = bm_fat_list(flp_dir, flp_cb, NULL);
-    bm_sd_set_shared(0);
     if (rc < 0) return rc;
     for (int i = 1; i < nflp; i++) {                         /* insertion sort */
         flp_ent_t e = flp[i];
@@ -682,11 +680,9 @@ static int load_adf(const char *path, int drive, int shared)
     extern int aga_boot_insert_adf(int, const uint8_t *, uint32_t, int);
     bm_file_t f;
     if (!flp_buf) return -1;
-    if (shared) { bm_sd_set_shared(1); bm_fat_invalidate(); }
     int rc = bm_fat_find(path, &f);
     if (rc == 0 && (f.is_dir || (f.size != 901120u && f.size != 1802240u))) rc = -2;
     if (rc == 0 && bm_fat_read(&f, flp_buf, f.size) != (int)f.size) rc = -3;
-    if (shared) bm_sd_set_shared(0);
     if (rc) return rc;
     rc = shared ? aga_disk_insert_image(drive, flp_buf, f.size)
                 : (aga_boot_insert_adf(drive, flp_buf, f.size, 1) == 0 ? 1 : 0);
@@ -765,6 +761,11 @@ const char *bm_osd_model_name(int i)
 }
 int  bm_osd_model(void) { return sel_cfg; }
 int  bm_osd_model_changed(void) { return sel_cfg != cur_cfg; }
+int  bm_osd_needs_restart(void)
+{
+    return sel_cfg != cur_cfg || msys.kick != msys_boot.kick || msys.ecs != msys_boot.ecs ||
+           msys.ntsc != msys_boot.ntsc || msys.chip_kb != msys_boot.chip_kb || msys.z3_mb != msys_boot.z3_mb;
+}
 void bm_osd_model_set(int i)
 {
     if (i < 0 || i >= ncfg) return;
@@ -859,9 +860,8 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "config", c->file);
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
 
-    /* the Amiga's driver owned the card until now: start over */
-    bm_sd_set_shared(0);
-    if (bm_sd_init() || bm_fat_mount(2)) return -3;
+    /* the card belongs to the kernel alone (no Amiga SD driver) */
+    bm_fat_invalidate();
     char p[96];
     bm_file_t f;
     path2(p, sizeof p, "amiga/config/", c->file);
@@ -870,6 +870,10 @@ int bm_osd_save_restart(const int disp[BMD_N])
     if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -6;
     if (bm_fat_rewrite(&f, ini_text, ini_len)) return -7;
     sync_hdmi(msys.ntsc);                       /* 50 Hz PAL / 60 Hz NTSC */
+    if (!bm_osd_needs_restart()) {
+        kprintf("[BM-CFG] saved %s\n", c->file);
+        return 0;
+    }
     kprintf("[BM-CFG] saved %s, restarting\n", c->file);
     bm_pi_reboot();
 }

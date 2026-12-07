@@ -5,9 +5,9 @@
  *   amiga/rom/           kick13.rom, kick20.rom, kick31.rom ..., aros.rom
  *   amiga/adf/           floppy images, loaded into RAM at boot
  *
- * Everything is read once at boot, before the 68k starts.  The card is only
- * written again from the F11 menu ("Speichern"), followed by a Pi restart,
- * because the Amiga's own SD driver owns the controller while it runs.
+ * The SD card belongs to the kernel alone - the Amiga has no SD driver
+ * (no dtoverlay=sdhc) and only gets what the kernel hands it: floppies,
+ * later hard disk images and folders.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -45,6 +45,7 @@ const char *bm_osd_model_name(int i);     /* "A1200" (file name w/o .uae) */
 int         bm_osd_model(void);           /* selected model                */
 void        bm_osd_model_set(int i);      /* loads that model's values     */
 int         bm_osd_model_changed(void);   /* selected != running model     */
+int         bm_osd_needs_restart(void);   /* model or system values changed */
 
 void bm_osd_kick_text(char *buf, int n);  /* "AUTO (KICK31.ROM)" ...       */
 void bm_osd_kick_step(int dir);
@@ -69,8 +70,8 @@ void        bm_flp_eject(int drive);
 const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
 
 void bm_osd_defaults(void);                /* built-in values of the model */
-/* Writes ini + .uae (system + display values), then restarts the Pi.
- * Returns only on error (<0). */
+/* Writes ini + .uae (system, display, floppies). Restarts the Pi when the
+ * system values changed (bm_osd_needs_restart), else returns 0; <0 error. */
 int  bm_osd_save_restart(const int disp[BMD_N]);
 void bm_osd_restart(void) __attribute__((noreturn));
 

@@ -3,13 +3,10 @@
 #
 # Partitionslayout:
 #   Partition 1: FAT32  256 MB   BMAMIGA-BOO  — Pi-Firmware, Emu68, Kickstart initramfs
-#   Partition 2: FAT32  256 MB   BM-AMIGA     — amiga/rom|adf|config|hdf|hdd/
-#                                               (PC-lesbar, kein AmigaOS-Zugriff)
-#   Partition 3: 0x76   Rest     (leer)        — Emu68 Virtual: AmigaOS sieht dies als
-#                                               SCSI-Festplatte (brcm-emmc.device)
+#   Partition 2: FAT32  Rest     BM-AMIGA     — amiga/rom|adf|config|hdf|hdd/ (PC-lesbar)
 #
-# AmigaOS formatiert Partition 3 beim ersten Start selbst als AmigaDOS-Datenträger.
-# Partition 2 ist NUR vom PC aus lesbar — AmigaOS kann FAT32 nicht nativ lesen.
+# Der Amiga hat KEINEN direkten Zugriff auf die SD-Karte: nur der Kernel liest
+# und schreibt sie und gibt dem Amiga ADFs (und künftig HDFs / Ordner) weiter.
 #
 # Verwendung:
 #   scripts/make-image.sh                    # Standard: 2 GB
@@ -32,8 +29,7 @@ SIZE_MB=${SIZE_MB:-2048}
 IMG="$OUT/bm-amiga-${SIZE_MB}mb-$VERSION.img"
 
 BOOT_MB=256
-DATA_MB=256    # FAT32-Daten-Partition (PC-lesbar)
-# Partition 3 bekommt den Rest
+DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest
 
 FW=${FW:-$REPO_ROOT/work/firmware}
 KERNEL=${KERNEL:-$REPO_ROOT/work/build/Emu68-pi3.img}
@@ -46,7 +42,7 @@ info()  { echo -e "${GRN}→${NC} $*"; }
 warn()  { echo -e "${YLW}⚠${NC} $*"; }
 error() { echo -e "${RED}✗${NC} $*" >&2; exit 1; }
 
-HDD_MB=$(( SIZE_MB - BOOT_MB - DATA_MB ))
+HDD_MB=0   # keine Amiga-Partition (0x76) mehr
 
 echo "========================================"
 echo " BM-Amiga SD-Image Builder"
@@ -270,9 +266,6 @@ echo " Auf SD-Karte schreiben:"
 echo "   Linux : sudo dd if=$IMG of=/dev/sdX bs=4M status=progress"
 echo "   macOS : sudo dd if=$IMG of=/dev/rdiskN bs=4m"
 echo "   Windows: balenaEtcher"
-echo ""
-echo " Nach dem ersten Start (AmigaOS):"
-echo "   HDToolBox → 'DH0' (Partition 3) als AmigaDOS formatieren"
 echo ""
 echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/kick31.rom"
 echo " ADFs ablegen:  Laufwerk BM-AMIGA → amiga/adf/*.adf"

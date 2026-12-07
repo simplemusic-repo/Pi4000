@@ -1771,7 +1771,7 @@ static const char *const osd_label[OI_N] = {
     "DF0 INSERT", "DF0 EJECT", "DF1 INSERT", "DF1 EJECT",
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE",
-    "SAVE + RESTART", "DEFAULTS", "RESTART",
+    "SAVE", "DEFAULTS", "RESTART",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU",
 };
 static const char *const osd_label_de[OI_N] = {
@@ -1781,7 +1781,7 @@ static const char *const osd_label_de[OI_N] = {
     "DF0 EINLEGEN", "DF0 AUSWERFEN", "DF1 EINLEGEN", "DF1 AUSWERFEN",
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE",
-    "SPEICHERN + NEUSTART", "STANDARD", "NEUSTART",
+    "SPEICHERN", "STANDARD", "NEUSTART",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
@@ -1943,7 +1943,9 @@ static void osd_value_text(int item, char *buf)
     case OI_ACT_SAVE:
         if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD" : "KEINE SD";
         else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
-        else s = osd_confirm == OI_ACT_SAVE ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : "";
+        else if (osd_act_result == 2) s = osd_en() ? "SAVED" : "GESPEICHERT";
+        else if (osd_confirm == OI_ACT_SAVE) s = osd_en() ? "ENTER = YES" : "ENTER = JA";
+        else s = bm_osd_needs_restart() ? (osd_en() ? "+ RESTART" : "+ NEUSTART") : "";
         break;
     case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
@@ -2174,7 +2176,8 @@ static void osd_action(int item)
     if (item == OI_ACT_SAVE) {
         int d[BMD_N];
         osd_disp_gather(d);
-        osd_act_result = bm_osd_save_restart(d);              /* returns only on error */
+        int rc = bm_osd_save_restart(d);          /* restarts when the system changed */
+        osd_act_result = rc == 0 ? 2 : rc;
     }
 }
 
@@ -2220,7 +2223,7 @@ static void osd_move(int d)
         return;
     }
     osd_reset_confirm = 0; osd_adf_result = 0; osd_confirm = 0;
-    if (osd_act_result == 1) osd_act_result = 0;
+    if (osd_act_result >= 1) osd_act_result = 0;
     osd_row = (osd_row + osd_list_n + d) % osd_list_n;
 }
 
