@@ -1175,6 +1175,15 @@ void bm_off_service(void)
     if (sd_ok) bm_rtc_save();
     off_state = 2;
     kprintf("[BM-CFG] safe to switch off\n");
+    {   /* the log (if on) gets its last lines, then the Pi stops for real */
+        extern void bm_log_flush(void) __attribute__((weak));
+        if (bm_log_flush) bm_log_flush();
+        extern void bm_pi_poweroff(void);
+        uint64_t t0, f2, t2;
+        __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f2));
+        do __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t2)); while (t2 - t0 < f2);   /* "JETZT AUSSCHALTEN" a second on screen */
+        bm_pi_poweroff();
+    }
 }
 
 void bm_osd_restart(void)

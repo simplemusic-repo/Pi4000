@@ -240,6 +240,11 @@ static uint32_t with_kernel(void)
     return n;
 }
 
+static int log_force;
+void bm_log_service(void);
+/* core 2, before switching off: write the file now */
+void bm_log_flush(void) { log_force = 1; bm_log_service(); }
+
 /* core 2, every round */
 void bm_log_service(void)
 {
@@ -266,7 +271,8 @@ void bm_log_service(void)
         drain();
         second_line();
     }
-    if (t >= next_write) {
+    if (t >= next_write || log_force) {
+        log_force = 0;
         next_write = t + hz * 5u;
         drain();
         uint32_t n = with_kernel();

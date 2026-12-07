@@ -422,3 +422,20 @@ void bm_pi_reboot(void)
     *rstc = SW(0x5a000000u | (r & ~0x30u) | 0x20u);
     for (;;) __asm__ volatile("wfi");
 }
+
+/* Pi4000: switch off - as Linux's "poweroff" on a Pi (bcm2835_power_off):
+   a watchdog restart into partition 63, which the firmware takes as "halt".
+   The Pi then stays stopped (HDMI off) until it is unplugged and plugged in,
+   or GPIO3 is pulled to ground. Card writes are done before this is called. */
+void bm_pi_poweroff(void)
+{
+    volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
+    volatile uint32_t *rsts = (volatile uint32_t *)(PM_BASE + 0x20);
+    volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);
+    uint32_t v = SW(*rsts);
+    *rsts = SW(0x5a000000u | (v & 0xfffu) | 0x555u);      /* partition 63: halt */
+    uint32_t r = SW(*rstc);
+    *wdog = SW(0x5a000000u | 10u);
+    *rstc = SW(0x5a000000u | (r & ~0x30u) | 0x20u);
+    for (;;) __asm__ volatile("wfi");
+}
