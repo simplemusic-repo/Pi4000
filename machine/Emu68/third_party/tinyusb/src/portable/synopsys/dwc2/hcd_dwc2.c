@@ -715,6 +715,12 @@ bool hcd_edpt_open(uint8_t rhport, uint8_t dev_addr, const tusb_desc_endpoint_t*
       } else {
         edpt->uframe_interval = desc_ep->bInterval << 3;
       }
+#ifdef FRF_USB_TINYUSB
+      // Pi4000: poll interrupt endpoints at most every 8 ms (125 Hz). The Amiga reads mouse and joystick once per
+      // frame (50/60 Hz); a 1000 Hz gaming mouse otherwise floods the Pi 3's DWC2 and starves the keyboard for
+      // seconds. Relative mouse motion accumulates in the device, so nothing is lost. Slower endpoints stay as they are.
+      if (edpt->uframe_interval < 64u) edpt->uframe_interval = 64u;
+#endif
       break;
 
     default:
