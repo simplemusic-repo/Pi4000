@@ -856,12 +856,28 @@ static APTR boot_board(struct Library *eb)
    off, so the real resource never comes up: a stand-in whose every call
    answers 0 ("nothing to do") keeps the card from jumping through a null
    pointer (Software Failure 80000004). */
+/* answers like an idle Framethrower with a 720x576 16-bit picture and 1:1
+   aspect: VideoCore.card computes its (unused) capture display list from
+   these and divides by some of them - zeros gave a division by zero
+   (Software Failure 80000005). LVOs from unicam_lib.sfd. */
 static ULONG uc_zero(void) { return 0; }
+static ULONG uc_size(void) { return (720u << 16) | 576u; }          /* GetCropSize, GetSize */
+static ULONG uc_fbsize(void) { return 720u * 576u * 2u; }           /* GetFramebufferSize */
+static ULONG uc_mode(void) { return (1000u << 16) | 16u; }          /* GetMode: aspect 1000, 16 bpp */
+static ULONG uc_aspect(void) { return 1000u; }                      /* GetAspect */
+extern void uc_keep_d0(void);                                       /* ConstructDL: offset unchanged */
+__asm__(".text\n\t.globl uc_keep_d0\nuc_keep_d0:\n\trts\n");
 static void unicam_standin(void)
 {
     if (OpenResource("unicam.resource")) return;
     APTR v[33];
     for (int i = 0; i < 32; i++) v[i] = (APTR)uc_zero;
+    v[3] = (APTR)uc_fbsize;      /* -24 */
+    v[4] = (APTR)uc_size;        /* -30 GetCropSize */
+    v[8] = (APTR)uc_size;        /* -54 GetSize */
+    v[9] = (APTR)uc_mode;        /* -60 */
+    v[10] = (APTR)uc_keep_d0;    /* -66 ConstructDL */
+    v[15] = (APTR)uc_aspect;     /* -96 */
     v[32] = (APTR)-1;
     struct Library *r = MakeLibrary((const APTR *)v, sizeof(struct Library));
     if (!r) return;
