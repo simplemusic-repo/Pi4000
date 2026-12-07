@@ -32,6 +32,10 @@ int bm_fat_read(const bm_file_t *f, void *buf, uint32_t max);
  * chain and updates the size in the directory entry. 0 = ok. */
 int bm_fat_rewrite(bm_file_t *f, const void *data, uint32_t len);
 
+/* The file's sectors on the card as runs of consecutive LBAs: start[i],
+ * count[i], at most max of them. Returns the number of runs or <0. */
+int bm_fat_runs(const bm_file_t *f, uint32_t *start, uint32_t *count, int max);
+
 /* Forget the cached sector (before reading at run time). */
 void bm_fat_invalidate(void);
 

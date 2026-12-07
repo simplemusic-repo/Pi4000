@@ -71,6 +71,9 @@ int         bm_flp_up(void);                /* one folder up                 */
 int         bm_flp_insert(int i, int drive);/* 1 ok, -2 dirty, <0 error      */
 void        bm_flp_eject(int drive);
 const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
+void        bm_flp_root(int hdf);           /* browse amiga/adf (0) or amiga/hdf (1) */
+const char *bm_hdf_drive_name(int unit);    /* DH0/DH1 image from the .uae, "" = none */
+int         bm_hdf_set(int unit, int i);    /* entry i (-1 none): save + restart; <0 error */
 
 void bm_osd_defaults(void);                /* built-in values of the model */
 /* Writes ini + .uae (system, display, floppies). Restarts the Pi when the

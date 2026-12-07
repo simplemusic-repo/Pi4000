@@ -534,9 +534,11 @@ void secondary_boot(void)
            core's timer event stream ends each wfe within ~7 us (aga_glue.h),
            far more often than the HDMI sound ring needs feeding. */
         aga_evstream_on();
+        extern void bm_hd_service(void);
         for (;;) {
             aga_hvs_service();
             aga_hdmi_service();
+            bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
             aga_nap();
         }
     }

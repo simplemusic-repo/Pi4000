@@ -77,6 +77,18 @@ void frf_native_usb_keyboard_force_release(void)
     static const uint8_t all_up[8]={0};
     frf_native_keyboard_report(&native_keyboard,all_up,native_key_emit,0);
 }
+/* BM-Amiga: is the cursor key with this Amiga code held right now, by the
+   keyboard's last report? The OSD's key repeat asks, so a lost key-up can
+   never leave it running. */
+int frf_usb_arrow_held(int amiga_code)
+{
+    uint8_t usage = amiga_code == 0x4C ? 0x52 : amiga_code == 0x4D ? 0x51 :
+                    amiga_code == 0x4E ? 0x4F : amiga_code == 0x4F ? 0x50 : 0;
+    if (!usage) return 1;
+    for (unsigned i = 0; i < 6; i++)
+        if (native_keyboard.keys[i] == usage) return 1;
+    return 0;
+}
 void frf_native_usb_keyboard_stats(uint32_t out[5])
 {
     if(!out) return;

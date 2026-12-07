@@ -18,3 +18,4 @@ out/
 
 # Lokale Build-Artefakte und Testdaten
 work/
+tools/bmhd/build/

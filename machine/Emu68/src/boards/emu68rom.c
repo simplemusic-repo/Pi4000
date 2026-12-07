@@ -20,13 +20,15 @@ __attribute__((aligned(4096)))
 #include "./emu68rom.h"
 #include "./devicetree.resource.h"
 #include "./unicam.resource.h"
-#include "./brcm-sdhc.device.h"
-#include "./brcm-emmc.device.h"
 #include "./68040.library.h"
 #include "./mailbox.resource.h"
 #include "./powerpc.library.h"
 #include "./gic400.library.h"
 #include "./cma.resource.h"
+#ifdef FRF_VIRTUAL_AGA
+#include "./bmhd.device.h"      /* BM-Amiga hard disk images, tools/bmhd */
+#include "../../../arm/bm_hd.h"
+#endif
 
 static struct { 
     void *rom_base;
@@ -35,13 +37,18 @@ static struct {
 } roms[] = {
     { devicetree_resource, sizeof(devicetree_resource), 0},
     { unicam_resource, sizeof(unicam_resource), 0 },
-    { brcm_sdhc_device, sizeof(brcm_sdhc_device), 0 },
-    { brcm_emmc_device, sizeof(brcm_emmc_device), 0 },
+    /* BM-Amiga: no SD card drivers for the Amiga. The card belongs to the
+       kernel; the Amiga only sees the floppy images, hardfiles and folders
+       chosen for it (bmhd.device). brcm-sdhc.device / brcm-emmc.device
+       stay out of the ROM. */
     { __68040_library, sizeof(__68040_library), 0 },
     { mailbox_resource, sizeof(mailbox_resource), 0},
     { powerpc_library, sizeof(powerpc_library), 0 },
     { gic400_library, sizeof(gic400_library), 0 },
     { cma_resource, sizeof(cma_resource), 0 },
+#ifdef FRF_VIRTUAL_AGA
+    { bmhd_device, sizeof(bmhd_device), 0 },
+#endif
     { NULL, 0, 0 }
 };
 
@@ -236,6 +243,20 @@ static void map(struct ExpansionBoard *board)
 
         LoadHunkFile(roms[i].rom_base, rom_modules, virt_base);
         kprintf("[BOARD] Loaded module to %08lx...%08lx\n", virt_base, virt_base + roms[i].load_size - 1);
+#ifdef FRF_VIRTUAL_AGA
+        if (roms[i].rom_base == bmhd_device) {
+            /* its shared page, high in this board's 8 MB (the modules fill
+               the bottom), and the device told where it is */
+            uint32_t pg = bm_hd_map(board->map_base, 0x700000u);
+            uint8_t *p = rom_modules;
+            for (uint32_t k = 0; pg && k + 4 <= roms[i].load_size; k += 2) {
+                uint32_t v;
+                memcpy(&v, p + k, 4);
+                if (v == BMHD_PLACEHOLDER) memcpy(p + k, &pg, 4);
+            }
+            arm_flush_cache((uintptr_t)rom_modules, roms[i].load_size);
+        }
+#endif
 
         rom_modules = (void*)((uintptr_t)rom_modules + roms[i].load_size);
         virt_base = (void*)((uintptr_t)virt_base + roms[i].load_size);

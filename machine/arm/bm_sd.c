@@ -217,7 +217,7 @@ static int wait_fsm_idle(int is_read)
     }
 }
 
-int bm_sd_init(void)
+static int sd_init(void)
 {
     s_ready = 0;
     if (!PERI) return -1;
@@ -350,29 +350,39 @@ static int xfer(uint32_t lba, uint32_t count, uint8_t *buf, int is_read)
 
 void bm_sd_set_shared(int on) { s_shared = !!on; }
 
+/* The card has several users on different cores: settings and floppies
+   (core 0 at boot, the OSD later) and the hardfiles (core 2, bm_hd.c).
+   One command sequence at a time. */
+static volatile uint32_t sd_lock_word;
+static void sd_lock(void)
+{
+    while (__atomic_exchange_n(&sd_lock_word, 1u, __ATOMIC_ACQUIRE))
+        __asm__ volatile("yield");
+}
+static void sd_unlock(void) { __atomic_store_n(&sd_lock_word, 0u, __ATOMIC_RELEASE); }
+
+int bm_sd_init(void)
+{
+    sd_lock();
+    int rc = sd_init();
+    sd_unlock();
+    return rc;
+}
+
 int bm_sd_read(uint32_t lba, uint32_t count, void *buf)
 {
-    if (!s_shared) return xfer(lba, count, (uint8_t *)buf, 1);
-    /* the Amiga driver's controller state, to be put back as it was */
-    uint64_t t0 = now_us();
-    for (;;) {
-        uint32_t f = EDM_FSM(rd(SDEDM));
-        if (!(rd(SDCMD) & CMD_NEW) && (f == FSM_DATA || f == FSM_IDENT)) break;
-        if (now_us() - t0 > 200000) return -20;          /* busy: try later */
-    }
-    uint32_t hcfg = rd(SDHCFG), cdiv = rd(SDCDIV), tout = rd(SDTOUT);
-    uint32_t hbct = rd(SDHBCT), hblc = rd(SDHBLC), arg = rd(SDARG);
+    sd_lock();
     int rc = xfer(lba, count, (uint8_t *)buf, 1);
-    wr(SDHSTS, 0x7f8);
-    wr(SDHCFG, hcfg); wr(SDCDIV, cdiv); wr(SDTOUT, tout);
-    wr(SDHBCT, hbct); wr(SDHBLC, hblc); wr(SDARG, arg);
+    sd_unlock();
     return rc;
 }
 
 int bm_sd_write(uint32_t lba, uint32_t count, const void *buf)
 {
-    if (s_shared) return -21;
-    return xfer(lba, count, (uint8_t *)(uintptr_t)buf, 0);
+    sd_lock();
+    int rc = xfer(lba, count, (uint8_t *)(uintptr_t)buf, 0);
+    sd_unlock();
+    return rc;
 }
 
 void bm_pi_reboot(void)

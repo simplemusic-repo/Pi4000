@@ -2159,15 +2159,24 @@ static int toast_on(void)
     return 0;
 }
 
-/* ---- F12: floppy browser like BMCA's ------------------------------------
-   Tabs DF0 / DF1 / RESET (Left/Right), list: eject, "..", folders, ADFs
-   (Up/Down), Enter inserts / opens, Backspace one folder up. Files are read
-   from amiga/adf when inserted, while the 68k is paused. */
+/* ---- F12: drives, BMCA's floppy browser ---------------------------------
+   Tabs DF0 / DF1 / DH0 / DH1 / RESET (Left/Right), list: eject, "..",
+   folders, images (Up/Down), Enter inserts / opens, Backspace one folder up.
+   Floppies come from amiga/adf and go in at once; a hard disk image from
+   amiga/hdf is written into the .uae and the Pi restarts with it. */
 static int flp_drive, flp_row, flp_msg;
 enum { FLP_EJECT = -3, FLP_UP = -2 };
+enum { FT_DH0 = 2, FT_RESET = 4, FT_N = 5 };
+static int flp_is_dh(void) { return flp_drive == 2 || flp_drive == 3; }
+static const char *flp_in(void)               /* what is in the selected drive */
+{
+    if (flp_drive < 2) return bm_flp_drive_name(flp_drive);
+    if (flp_is_dh()) return bm_hdf_drive_name(flp_drive - FT_DH0);
+    return "";
+}
 static int flp_n(void)
 {
-    if (flp_drive == 2) return 1;
+    if (flp_drive == FT_RESET) return 1;
     return 1 + (bm_flp_at_root() ? 0 : 1) + bm_flp_count();
 }
 static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list index */
@@ -2180,9 +2189,10 @@ static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list in
 static void flp_open(void)
 {
     flp_row = 0;
+    bm_flp_root(flp_is_dh());
     flp_msg = bm_flp_list() < 0 ? -20 : 0;
     /* like BMCA: start on the disk that is in the drive */
-    const char *in = bm_flp_drive_name(flp_drive < 2 ? flp_drive : 0);
+    const char *in = flp_in();
     if (in[0])
         for (int r = 0; r < flp_n(); r++) {
             int e = flp_entry(r);
@@ -2196,13 +2206,19 @@ static void flp_open(void)
 static void flp_enter(void)
 {
     static const char *const df[2] = { "DF0: ", "DF1: " };
-    if (flp_drive == 2) {                        /* RESET: one Enter, like BMCA */
+    if (flp_drive == FT_RESET) {                 /* RESET: one Enter, like BMCA */
         osd_set_open(0);
         frf_vcia_guest_soft_reset_request();
         toast("RESET", 0);
         return;
     }
     int e = flp_entry(flp_row);
+    if (flp_is_dh() && (e == FLP_EJECT || (e >= 0 && !bm_flp_is_dir(e)))) {
+        /* a hard disk image: into the .uae, then the Pi restarts with it */
+        int rc = bm_hdf_set(flp_drive - FT_DH0, e == FLP_EJECT ? -1 : e);
+        flp_msg = rc < 0 ? -3 : 0;
+        return;
+    }
     if (e == FLP_EJECT) {
         if (aga_disk_drive_dirty(flp_drive)) { flp_msg = -2; return; }
         bm_flp_eject(flp_drive);
@@ -2324,7 +2340,10 @@ static void osd_move(int d)
 static void osd_lr(int d)
 {
     if (osd_direct == 1) {
-        flp_drive = (flp_drive + 3 + d) % 3;
+        int was_dh = flp_is_dh();
+        flp_drive = (flp_drive + FT_N + d) % FT_N;
+        if (flp_drive != FT_RESET && (flp_is_dh() != was_dh || flp_drive == 0 || flp_drive == 1))
+            flp_open();                          /* other folder, or the other drive's disk */
         if (flp_row >= flp_n()) flp_row = 0;
         if (flp_msg != -20) flp_msg = 0;
         return;
@@ -2345,6 +2364,10 @@ void aga_osd_tick(void)
 {
     if (!osd_open) { osd_rep_code = 0; return; }
     if (!osd_rep_code || osd_now() < osd_rep_at) return;
+    {   /* the key-up may have been lost: repeat only what is really held */
+        extern int frf_usb_arrow_held(int amiga_code) __attribute__((weak));
+        if (frf_usb_arrow_held && !frf_usb_arrow_held(osd_rep_code)) { osd_rep_code = 0; return; }
+    }
     osd_rep_at = osd_now() + osd_hz() * 3 / 25;   /* every 0.12 s */
     switch (osd_rep_code) {
     case 0x4C: osd_move(-1); break;
@@ -2657,7 +2680,7 @@ static void flp_draw(const struct osd_fb *f)
     int en = osd_en();
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
     osd_fill(f, x, y, w, h, back);
-    osd_text(f, x + 10, y + 4, en ? "FLOPPY DISKS" : "DISKETTEN", white);
+    osd_text(f, x + 10, y + 4, en ? "DRIVES" : "LAUFWERKE", white);
     {   /* folder, right-aligned, its end if too long */
         const char *d = bm_flp_dir();
         int l = osd_len(d);
@@ -2666,21 +2689,22 @@ static void flp_draw(const struct osd_fb *f)
     }
     osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
     /* tabs */
-    static const char *const tabs[3] = { "DF0", "DF1", "RESET" };
+    static const char *const tabs[FT_N] = { "DF0", "DF1", "DH0", "DH1", "RESET" };
     int tx = x + 10, ty = y + 4 + 2 * OSD_CH;
-    for (int t = 0; t < 3; t++) {
+    for (int t = 0; t < FT_N; t++) {
         int tw = osd_len(tabs[t]) * OSD_CW;
         if (t == flp_drive) osd_fill(f, tx - 4, ty - 1, tw + 8, OSD_CH, white);
         osd_text(f, tx, ty, tabs[t], t == flp_drive ? blue : white);
-        tx += tw + 3 * OSD_CW;
+        tx += tw + 2 * OSD_CW;
     }
     /* what is in the drive */
     char info[48]; int k = 0;
-    if (flp_drive < 2) {
-        const char *in = bm_flp_drive_name(flp_drive);
-        const char *pre = in[0] ? (en ? "IN DF" : "IN DF") : "DF";
+    if (flp_drive < FT_RESET) {
+        const char *in = flp_in();
+        const char *pre = flp_is_dh() ? (in[0] ? "IN DH" : "DH") : (in[0] ? "IN DF" : "DF");
         for (; *pre; pre++) info[k++] = *pre;
-        info[k++] = (char)('0' + flp_drive); info[k++] = ':'; info[k++] = ' ';
+        info[k++] = (char)('0' + (flp_is_dh() ? flp_drive - FT_DH0 : flp_drive));
+        info[k++] = ':'; info[k++] = ' ';
         const char *v = in[0] ? in : (en ? "EMPTY" : "LEER");
         for (int i = 0; v[i] && k < cols - 1; i++) info[k++] = v[i];
     } else {
@@ -2694,24 +2718,26 @@ static void flp_draw(const struct osd_fb *f)
     for (int j = 0; j < visible; j++) {
         int r = first + j, ly = ly0 + j * OSD_CH;
         char t[48]; int m = 0;
-        if (flp_drive == 2) {
+        if (flp_drive == FT_RESET) {
             const char *v = flp_msg == 3 ? (en ? "ENTER AGAIN = RESET" : "NOCHMAL ENTER = RESET")
                                          : (en ? "ENTER = RESET" : "ENTER = RESET");
             for (; *v; v++) t[m++] = *v;
         } else {
             int e = flp_entry(r);
-            const char *v = e == FLP_EJECT ? (en ? "( EJECT )" : "( AUSWERFEN )") : e == FLP_UP ? "( .. )" : bm_flp_name(e);
+            const char *v = e == FLP_EJECT ? (flp_is_dh() ? (en ? "( REMOVE )" : "( ENTFERNEN )")
+                                                          : (en ? "( EJECT )" : "( AUSWERFEN )"))
+                          : e == FLP_UP ? "( .. )" : bm_flp_name(e);
             int dir = e >= 0 && bm_flp_is_dir(e);
             if (dir) t[m++] = '/';
             int l = osd_len(v);
-            if (e >= 0 && !dir && l > 4) l -= 4;                    /* no ".adf" */
+            if (e >= 0 && !dir && l > 4) l -= 4;                    /* no ".adf" / ".hdf" */
             for (int i = 0; i < l && m < cols - 2; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
         }
         t[m] = 0;
         int sel = r == flp_row;
         if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
-        int e = flp_drive < 2 ? flp_entry(r) : 0;
-        osd_text(f, x + 10, ly, t, sel ? blue : (e < 0 ? dim : (e >= 0 && flp_drive < 2 && bm_flp_is_dir(e)) ? orange : white));
+        int e = flp_drive < FT_RESET ? flp_entry(r) : 0;
+        osd_text(f, x + 10, ly, t, sel ? blue : (e < 0 ? dim : (e >= 0 && flp_drive < FT_RESET && bm_flp_is_dir(e)) ? orange : white));
     }
     if (first > 0) osd_text(f, x + w - 22, ly0, "<", orange);
     if (first + visible < n) osd_text(f, x + w - 22, ly0 + (visible - 1) * OSD_CH, ">", orange);
@@ -2722,7 +2748,9 @@ static void flp_draw(const struct osd_fb *f)
         flp_msg == 2  ? (en ? "EJECTED" : "AUSGEWORFEN") :
         flp_msg == -2 ? (en ? "DISK WAS WRITTEN - KEPT" : "DISKETTE BESCHRIEBEN - BLEIBT") :
         flp_msg == -20? (en ? "SD BUSY - PRESS F12 AGAIN" : "SD BELEGT - F12 NOCHMAL") :
-        flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") : NULL;
+        flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") :
+        flp_msg == -3 ? (en ? "COULD NOT SAVE" : "KONNTE NICHT SPEICHERN") :
+        flp_is_dh()   ? (en ? "ENTER: TAKE IT AND RESTART" : "ENTER: UEBERNEHMEN + NEUSTART") : NULL;
     if (msg) osd_text(f, x + 10, by + 6, msg, orange);
     else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
 }

@@ -1,8 +1,13 @@
 # Bekannte Einschränkungen
 
-- **Festplatten:** `.hdf`-Images und Festplatten-Ordner (`amiga/hdf`,
-  `amiga/hdd`) werden noch nicht eingebunden. Dafür entsteht ein eigener
-  Amiga-Gerätetreiber.
+- **Festplatten:** `.hdf`-Images aus `amiga/hdf` werden über F12 → DH0/DH1
+  eingebunden (neu in v0.06, noch wenig getestet). Festplatten-Ordner
+  (`amiga/hdd`) kommen noch.
+- **Ton:** bisher nur über HDMI; die Klinke folgt.
+- **Pi-Register:** die Hardware des Pi ist für den Amiga weiter erreichbar
+  (wie bei Emu68 üblich). Einen SD-Karten-Treiber hat der Amiga nicht mehr,
+  ein Programm, das die Register gezielt anspricht, käme aber noch an die
+  Karte.
 - **Raspberry Pi 4:** startet, aber ohne USB (Tastatur/Maus) und ohne Zugriff
   auf die SD-Karte – Einstellungen und Disketten stehen dort noch nicht zur
   Verfügung.
