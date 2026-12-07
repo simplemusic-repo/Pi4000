@@ -135,6 +135,10 @@ static void mount(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG unit, co
     pp[3] = 0;
     ULONG ts = env[0] < 19 ? env[0] : 19;
     for (ULONG k = 0; k <= ts; k++) pp[4 + k] = env[k];
+    /* de_BootBlocks 0: Kickstart's strap then boots the drive through the
+       board's BootPoint (dos.library straight away) instead of looking for
+       a boot block - a hard disk partition has none (strap 40.1, $F8463E) */
+    if (ts >= 19) pp[4 + 19] = 0;
     struct DeviceNode *dn = MakeDosNode(eb, pp);
     if (!dn) { dbg("[BMHD] MakeDosNode failed\n"); return; }
     patch_fs(dn, ts >= 16 ? env[16] : 0x444F5300u);
@@ -335,7 +339,7 @@ static void mount_unit(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u, 
     env[14] = 0x7ffffffeu;          /* de_Mask        */
     env[15] = (ULONG)ui->bootpri;   /* de_BootPri     */
     env[16] = dostype;              /* de_DosType     */
-    env[19] = 2;                    /* de_BootBlocks  */
+    env[19] = 0;                    /* de_BootBlocks: none, DOS boots it */
     char nm[32];
     for (int k = 0; k < 31; k++) { nm[k] = ui->dosname[k]; if (!nm[k]) break; }
     nm[31] = 0;

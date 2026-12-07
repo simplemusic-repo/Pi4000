@@ -2989,8 +2989,11 @@ static void osd_plane_update(void)
     int sx = (int)((dst_w + crop_w / 2) / crop_w), sy = (int)((dst_h + crop_h / 2) / crop_h);
     if (sx < 1) sx = 1;
     if (sy < 1) sy = 1;
-    while (sx > 1 && lw * sx > (int)disp_w) sx--;
-    while (sy > 1 && lh * sy > (int)disp_h) sy--;
+    /* inside the Amiga picture (a 4:3 monitor may not show the display's
+       sides), and never larger than the display */
+    int aw = (int)(dst_w < disp_w ? dst_w : disp_w), ah = (int)(dst_h < disp_h ? dst_h : disp_h);
+    while (sx > 1 && lw * sx > aw) sx--;
+    while (sy > 1 && lh * sy > ah) sy--;
     for (;;) {
         uint32_t pitch = ((uint32_t)(lw * sx) + 3u) & ~3u;
         if (pitch * (uint32_t)(lh * sy) * 4u <= OSD_BUF_BYTES) break;
@@ -3001,6 +3004,11 @@ static void osd_plane_update(void)
     int cx = (int)dst_x + (int)((int64_t)((m.x0 + m.x1) / 2 - (int)crop_x) * (int)dst_w / (int)crop_w);
     int cy = (int)dst_y + (int)((int64_t)((m.y0 + m.y1) / 2 - (int)crop_y) * (int)dst_h / (int)crop_h);
     int px = cx - (int)bw / 2, py = cy - (int)bh / 2;
+    int x0 = (int)dst_x, y0 = (int)dst_y, x1 = x0 + aw, y1 = y0 + ah;
+    if (px + (int)bw > x1) px = x1 - (int)bw;
+    if (py + (int)bh > y1) py = y1 - (int)bh;
+    if (px < x0) px = x0;
+    if (py < y0) py = y0;
     if (px + (int)bw > (int)disp_w) px = (int)disp_w - (int)bw;
     if (py + (int)bh > (int)disp_h) py = (int)disp_h - (int)bh;
     if (px < 0) px = 0;
