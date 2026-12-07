@@ -223,7 +223,7 @@ extern volatile uint32_t bm_klog_head_n, bm_klog_tail_n;
 static char *out;
 static uint32_t with_kernel(void)
 {
-    if (!out) out = tlsf_malloc(tlsf, TXT_CAP + 2u * 65536u + 256u);
+    if (!out) out = tlsf_malloc(tlsf, TXT_CAP + 2u * 65536u + 16384u + 512u);
     if (!out) return 0;
     uint32_t n = txt_len;
     memcpy(out, txt, n);
@@ -236,6 +236,12 @@ static uint32_t with_kernel(void)
         memcpy(out + n, h2, sizeof h2 - 1); n += sizeof h2 - 1;
         uint32_t k = tn > 65536u ? 65536u : tn;
         for (uint32_t i = tn - k; i != tn; i++) out[n++] = bm_klog_tail[i & 65535u];
+    }
+    {   /* the video side's own notes: RTG handover, HVS lists */
+        extern uint32_t aga_diag_copy(char *out, uint32_t max);
+        static const char h3[] = "\r\n--- Bild/RTG-Meldungen ---\r\n";
+        memcpy(out + n, h3, sizeof h3 - 1); n += sizeof h3 - 1;
+        n += aga_diag_copy(out + n, 16384u);
     }
     return n;
 }

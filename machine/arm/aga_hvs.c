@@ -3741,6 +3741,21 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
                 return;
             }
         }
+        {   /* Pi4000: every change of who owns HDMI, for amiga/log.txt */
+            static int p_ext=-1,p_own=-1,p_rtg=-1,p_claim=-1,p_nat=-1; static uint32_t p_live;
+            if(external!=p_ext||own!=p_own||rtg!=p_rtg||claim!=p_claim||native_active!=p_nat||(external&&live!=p_live)){
+                char b[120],*q=b; const char *t="[RTG] live=";
+                while(*t)*q++=*t++;
+                for(int i=12;i>=0;i-=4)*q++="0123456789abcdef"[(live>>i)&15];
+                const char *f[]={" ext"," own"," desk"," rtg"," claim"," native"," pal"," was"};
+                int v[]={external,own,desktop,rtg,claim,native_active,pal_gate,(int)was};
+                for(int i=0;i<8;i++){ t=f[i]; while(*t)*q++=*t++; *q++='='; *q++=(char)('0'+(v[i]?1:0)); }
+                t=" lines="; while(*t)*q++=*t++;
+                for(int i=12;i>=0;i-=4)*q++="0123456789abcdef"[((uint32_t)display_lines>>i)&15];
+                *q=0; aga_diag_log(b);
+                p_ext=external;p_own=own;p_rtg=rtg;p_claim=claim;p_nat=native_active;p_live=live;
+            }
+        }
         if(rtg) {
             if(!was && external)saved_list=live;
             if(cur_list)hide();

@@ -81,7 +81,7 @@ void aga_diag_irq(int level, int from_virtual)
    Only my own [AGA] messages go in here, and they are rare (init, mode
    changes, faults), so the cost is nil. It exists so a machine that shows
    damn all can still tell how far it got. */
-#define LOG_SIZE 4096
+#define LOG_SIZE 16384
 static char     log_buf[LOG_SIZE];
 static uint32_t log_head;            /* next write position, wraps */
 static int      log_wrapped;
@@ -105,6 +105,18 @@ void aga_diag_log(const char *s)
     if (h + need >= LOG_SIZE) log_wrapped = 1;
     for (uint32_t i = 0; i < len; i++) log_buf[(h + i) % LOG_SIZE] = s[i];
     log_buf[(h + len) % LOG_SIZE] = '\n';
+}
+
+/* Pi4000: the ring in order, oldest first, for amiga/log.txt (bm_log.c) */
+uint32_t aga_diag_copy(char *out, uint32_t max)
+{
+    uint32_t h = __atomic_load_n(&log_head, __ATOMIC_ACQUIRE), n = 0;
+    uint32_t start = log_wrapped ? h : 0, len = log_wrapped ? LOG_SIZE : h;
+    for (uint32_t i = 0; i < len && n < max; i++) {
+        char c = log_buf[(start + i) % LOG_SIZE];
+        if (c) out[n++] = c;
+    }
+    return n;
 }
 
 /* A core that saw Ctrl-Amiga-Amiga while the housekeeper did not take it
