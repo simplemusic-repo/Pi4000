@@ -53,6 +53,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (vorerst nur lesend) |
+| `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
 
 Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten

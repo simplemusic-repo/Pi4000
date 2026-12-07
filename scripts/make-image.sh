@@ -208,7 +208,7 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
 
     info "Erstelle Verzeichnisstruktur auf Daten-Partition..."
     mmd -i "$P2" ::amiga 2>/dev/null || true
-    for subdir in rom adf config hdf hdd; do
+    for subdir in rom adf config hdf hdd startbild; do
         mmd -i "$P2" "::amiga/$subdir" 2>/dev/null || true
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
@@ -218,7 +218,8 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     printf 'A4000.uae: die Einstellungen des Amiga (68040, AGA).\r\nEine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hierher.\r\n' > "$TMPI/config.txt"
     printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
     printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
-    for subdir in rom adf config hdf hdd; do
+    printf 'Eigenes Startbild: start.png oder start.jpg hier ablegen.\r\nEs ersetzt beim Start das eingebaute Bild und wird passend\r\nauf den Bildschirm skaliert (ohne Verzerren). Bild loeschen = wieder\r\ndas eingebaute Startbild. Hoechstens 16 Megapixel.\r\n' > "$TMPI/startbild.txt"
+    for subdir in rom adf config hdf hdd startbild; do
         mcopy -i "$P2" "$TMPI/$subdir.txt" "::amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"

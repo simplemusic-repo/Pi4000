@@ -102,3 +102,9 @@ Stand 13.10.2026), übernommen aus dem Amiberry-Repository
 (`roms/aros-rom.bin`, `roms/aros-ext.bin`). Lizenz: AROS Public License
 (APL, auf der Mozilla Public License 1.1 basierend), https://aros.sourceforge.io/license.html.
 Pi4000 startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.
+
+## stb_image (`machine/arm/ext/stb_image.h`)
+
+PNG-/JPEG-Decoder von Sean Barrett, Version 2.34, für das eigene Startbild
+(`amiga/startbild`). Lizenz: wahlweise Public Domain (Unlicense) oder MIT,
+https://github.com/nothings/stb. Unverändert übernommen.

@@ -1071,6 +1071,8 @@ void frf_boot_stage(unsigned stage)
     }
 }
 
+static int user_splash;     /* Pi4000: amiga/startbild/ is on screen */
+
 void display_logo()
 {
     uint16_t *fb;
@@ -1199,6 +1201,19 @@ void display_logo()
                 if (a * 100 < b * 96 || a * 100 > b * 104) { par_n = b; par_d = a; }
             }
         }
+#ifdef FRF_VIRTUAL_AGA
+        /* Pi4000: the user's own picture from amiga/startbild/ instead */
+        {
+            extern int bm_splash_user(uint16_t *fb, uint32_t W, uint32_t H, uint32_t pitch,
+                                      uint64_t par_n, uint64_t par_d);
+            if (bm_splash_user(fb, sz.width, sz.height, pitch, par_n, par_d) == 0) {
+                user_splash = 1;
+            }
+        }
+        if (!user_splash) {
+#else
+        {
+#endif
         uint32_t sw = (uint32_t)((sz.width * 3 / 4) * par_d / par_n / LOGO_AGA_RGB_WIDTH);
         uint32_t sh = (sz.height * 3 / 4) / LOGO_AGA_RGB_HEIGHT;
         uint32_t sc = sw < sh ? sw : sh;
@@ -1216,6 +1231,7 @@ void display_logo()
         pb_y = ly + lh + sz.height / 30u;
         if (pb_y + pb_h + 4u > sz.height) pb_y = sz.height - pb_h - 4u;
         pb_draw();
+        }
         tlsf_free(tlsf, emu68logo);
 #if defined(PISTORM_ANY_MODEL)
         tlsf_free(tlsf, pistormlogo);
@@ -1254,8 +1270,9 @@ void display_logo()
     /* Tester splash: label printed below instead. */
 #endif
 #endif
-    /* Print EMu68 version number and git sha. */
-    kprintf_pc(__putc, NULL, FRF_PI3_RELEASE_TITLE);
+    /* Print EMu68 version number and git sha (not over the user's own picture). */
+    if (!user_splash)
+        kprintf_pc(__putc, NULL, FRF_PI3_RELEASE_TITLE);
     
     /* Reset test coordinates for further text printing (e.g. buptest) */
     text_x = 0;
