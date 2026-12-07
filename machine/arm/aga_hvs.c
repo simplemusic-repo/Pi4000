@@ -1800,25 +1800,28 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_DF1_INSERT, OI_DF1_EJECT, OI_AMIGA_RESET, OI_SOFT_H, OI_SOFT_V, OI_CLOSE,
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
+       OI_AUDIO_OUT, OI_KBJOY,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_N };
 static const char *const osd_label[OI_N] = {
     "SCANLINES", "SHAPE", "CRT MASK", "LOOK", "SIZE", "SCALE", "BRIGHTNESS", "GAMMA",
     "FLICKER FIXER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
-    "LOAD STATE", "HDMI VOLUME", "DISPLAY DETAIL", "DISK",
+    "LOAD STATE", "VOLUME", "DISPLAY DETAIL", "DISK",
     "DF0 INSERT", "DF0 EJECT", "DF1 INSERT", "DF1 EJECT",
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
+    "SOUND OUTPUT", "KEYBOARD JOYSTICK",
     "SAVE", "DEFAULTS", "RESTART",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU",
 };
 static const char *const osd_label_de[OI_N] = {
     "SCANLINES", "FORM", "CRT-MASKE", "LOOK", "GROESSE", "SKALIERUNG", "HELLIGKEIT", "GAMMA",
     "FLIMMERFILTER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
-    "LOAD STATE", "HDMI-LAUTSTAERKE", "DETAIL", "DISKETTE",
+    "LOAD STATE", "LAUTSTAERKE", "DETAIL", "DISKETTE",
     "DF0 EINLEGEN", "DF0 AUSWERFEN", "DF1 EINLEGEN", "DF1 AUSWERFEN",
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
+    "TON-AUSGANG", "TASTATUR-JOYSTICK",
     "SPEICHERN", "STANDARD", "NEUSTART",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE",
 };
@@ -1828,11 +1831,11 @@ static const char *const osd_label_de[OI_N] = {
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
                                         OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
-                                           OI_AMIGA_RESET };   /* one machine: no model row */
+                                           OI_KBJOY, OI_AMIGA_RESET };   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
-                                            OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_HUD };
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
@@ -1978,6 +1981,13 @@ static void osd_value_text(int item, char *buf)
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
         return;
     case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
+    case OI_AUDIO_OUT: s = bm_osd_audio_jack() ? (osd_en() ? "JACK" : "KLINKE") : "HDMI"; break;
+    case OI_KBJOY: {
+        static const char *const de[4] = { "AUS", "PFEILE+STRG", "ZIFFERNBL.+0", "WASD+ALT" };
+        static const char *const en[4] = { "OFF", "ARROWS+CTRL", "KEYPAD+0", "WASD+ALT" };
+        s = (osd_en() ? en : de)[bm_osd_kbjoy() & 3];
+        break;
+    }
     case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
     case OI_ACT_SAVE:
         if (!bm_osd_sd_ok()) {                    /* with the error, for the diagnosis */
@@ -2069,6 +2079,8 @@ static void osd_change(int item, int dir)
     case OI_CHIPRAM: bm_osd_chip_step(dir); return;
     case OI_FASTRAM: bm_osd_z3_step(dir); return;
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
+    case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
+    case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
         frf_osd_set_cpu_pause(bm_osd_pause() && osd_open);

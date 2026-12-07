@@ -996,6 +996,10 @@ static volatile int32_t hdmi_gain16 = 2 << 16;
 /* FRF OSD volume: same HDMI gain as agaboot SOUND VOLUME, with -1=mute.
  * Native Paula output on a physical Amiga is intentionally unaffected. */
 static volatile int hdmi_volume_step = 2;
+/* BM-Amiga: sound on the headphone jack instead (aga_pwm.c) - HDMI silent */
+static volatile int hdmi_muted;
+void aga_hdmi_mute(int on) { __atomic_store_n(&hdmi_muted, on ? 1 : 0, __ATOMIC_RELEASE); }
+int32_t aga_hdmi_gain16(void) { return __atomic_load_n(&hdmi_gain16, __ATOMIC_ACQUIRE); }
 int aga_hdmi_volume_get(void)
 {
     return __atomic_load_n(&hdmi_volume_step, __ATOMIC_ACQUIRE);
@@ -1467,8 +1471,8 @@ static int feed_begin(struct feed *f)
     f->fm = filt_mode;
     f->fl = filt_led;
     f->fk = hf_k[f->ri];
-    f->gain16 = hdmi_gain16;
-    f->ahi_g = __atomic_load_n(&hifi_gain16, __ATOMIC_ACQUIRE);
+    f->gain16 = hdmi_muted ? 0 : hdmi_gain16;
+    f->ahi_g = hdmi_muted ? 0 : __atomic_load_n(&hifi_gain16, __ATOMIC_ACQUIRE);
     /* efekti: izračunati ponovno kad se postavka ili rate promijenio */
     uint32_t fq = __atomic_load_n(&fx_seq, __ATOMIC_ACQUIRE);
     if (fq != fx_seen || f->ri != fx_ri) {

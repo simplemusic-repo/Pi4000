@@ -138,4 +138,28 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     s->modifiers=modifiers;
     memcpy(s->keys,keys,6);
     s->reports++;
+    {   /* BM-Amiga: keyboard joystick on port 2, as in Amiberry / BMCA. The
+           keys still reach the Amiga as keys (pinball games need them). */
+        extern volatile int bm_kbjoy_layout;
+        extern void aga_virtual_kbjoy_set(unsigned dirs, unsigned fire) __attribute__((weak));
+        unsigned d = 0, f = 0;
+        switch (bm_kbjoy_layout) {
+        case 1:                                  /* arrows + left Ctrl */
+            d = (contains(keys,0x52u) ? 1u : 0u) | (contains(keys,0x51u) ? 2u : 0u) |
+                (contains(keys,0x50u) ? 4u : 0u) | (contains(keys,0x4Fu) ? 8u : 0u);
+            f = (modifiers & 0x01u) ? 1u : 0u;
+            break;
+        case 2:                                  /* keypad 8 2 4 6, fire 0 or 5 */
+            d = (contains(keys,0x60u) ? 1u : 0u) | (contains(keys,0x5Au) ? 2u : 0u) |
+                (contains(keys,0x5Cu) ? 4u : 0u) | (contains(keys,0x5Eu) ? 8u : 0u);
+            f = (contains(keys,0x62u) || contains(keys,0x5Du)) ? 1u : 0u;
+            break;
+        case 3:                                  /* W S A D, fire left Alt */
+            d = (contains(keys,0x1Au) ? 1u : 0u) | (contains(keys,0x16u) ? 2u : 0u) |
+                (contains(keys,0x04u) ? 4u : 0u) | (contains(keys,0x07u) ? 8u : 0u);
+            f = (modifiers & 0x04u) ? 1u : 0u;
+            break;
+        }
+        if (aga_virtual_kbjoy_set) aga_virtual_kbjoy_set(d, f);
+    }
 }

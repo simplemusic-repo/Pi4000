@@ -58,6 +58,8 @@ int  bm_osd_lang_en(void);   void bm_osd_lang_set(int en);
 int  bm_osd_sd_ok(void);                   /* settings can be saved        */
 int  bm_osd_sd_err(void);                  /* why not (diagnosis)          */
 int  bm_osd_pause(void);   void bm_osd_pause_set(int on);   /* Amiga pauses in menus */
+int  bm_osd_audio_jack(void); void bm_osd_audio_jack_set(int on); /* jack (1) or HDMI (0) */
+int  bm_osd_kbjoy(void);   void bm_osd_kbjoy_set(int l);     /* 0 off, 1 arrows+LCtrl, 2 keypad, 3 WASD */
 
 /* ---- F12 floppy browser (core 3, 68k paused) -------------------------- */
 int         bm_flp_list(void);              /* (re)read the current folder; <0 error */

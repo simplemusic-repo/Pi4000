@@ -204,11 +204,30 @@ static volatile uint16_t frf_potgo;
 static volatile uint16_t frf_pad_potgor[2];
 static volatile uint32_t frf_pad_fullbuttons[2];
 
+/* BM-Amiga: keyboard joystick (core 1, frf_native_keyboard.c), on top of
+   what a USB pad says for port 2. Bits: 1 up, 2 down, 4 left, 8 right. */
+static volatile uint8_t kbjoy_dirs, kbjoy_fire;
+void aga_virtual_kbjoy_set(unsigned dirs, unsigned fire)
+{
+    __atomic_store_n(&kbjoy_dirs, (uint8_t)(dirs & 15u), __ATOMIC_RELEASE);
+    __atomic_store_n(&kbjoy_fire, (uint8_t)(fire & 1u), __ATOMIC_RELEASE);
+}
+static uint16_t joy1_with_keys(uint16_t pad)
+{
+    unsigned k = __atomic_load_n(&kbjoy_dirs, __ATOMIC_ACQUIRE);
+    if (!k) return pad;
+    int l = !!(pad & 0x0200u), r = !!(pad & 0x0002u);
+    int u = l ^ !!(pad & 0x0100u), d = r ^ !!(pad & 0x0001u);
+    l |= !!(k & 4u); r |= !!(k & 8u); u |= !!(k & 1u); d |= !!(k & 2u);
+    return (uint16_t)((l ? 0x0200u : 0u) | ((l ^ u) ? 0x0100u : 0u) |
+                      (r ? 0x0002u : 0u) | ((r ^ d) ? 0x0001u : 0u));
+}
+
 static uint8_t frf_virtual_ciaa_buttons_value(void)
 {
     uint8_t v = 0xC0u;
     if (frf_fire_bits & 1u) v &= (uint8_t)~0x40u;
-    if (frf_fire_bits & 2u) v &= (uint8_t)~0x80u;
+    if ((frf_fire_bits & 2u) || __atomic_load_n(&kbjoy_fire, __ATOMIC_ACQUIRE)) v &= (uint8_t)~0x80u;
     return v;
 }
 uint8_t aga_virtual_ciaa_buttons(void)
@@ -278,7 +297,7 @@ static uint16_t hook_ext_read(void *u, uint32_t reg)
     if (reg == JOY0DAT) return __atomic_load_n(&frf_joydat[0], __ATOMIC_ACQUIRE);
     if (reg == JOY1DAT) {
         __atomic_fetch_add(&frf_guest_joy1_reads,1u,__ATOMIC_RELAXED);
-        return __atomic_load_n(&frf_joydat[1], __ATOMIC_ACQUIRE);
+        return joy1_with_keys(__atomic_load_n(&frf_joydat[1], __ATOMIC_ACQUIRE));
     }
     if (reg == POTGOR) return frf_virtual_potgor_value();
     /* No receive-side serial device is attached. Real Paula reports the
@@ -965,6 +984,10 @@ int aga_glue_init(uint8_t *chipram_va, uint32_t size, uint8_t *fb_va, uintptr_t 
     aga_hdmi_paula(0);
     aga_hdmi_enable(1);
     kprintf("[AGA] FRF v0.10.15: standalone HDMI Paula audio requested at boot\n");
+    {   /* BM-Amiga: and on the headphone jack (Pi 3), the default output */
+        extern void aga_pwm_boot(uint8_t *fb_va, uintptr_t fb_phys, uint32_t off);
+        aga_pwm_boot(fb_va, fb_phys, 0xA00000u);
+    }
 #endif
     aga_diag_init();
 

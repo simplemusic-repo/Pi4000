@@ -353,6 +353,10 @@ void aga_audio_stream(const int16_t *lr, int frames)
     /* isti mix prvo na HDMI: ne treba ring u pravom chip RAM-u, pa svira i
        tamo gdje prava Paula ispod mora ostati tiha. Osim ako HDMI ne uzima
        Paulu band-limited: tada mu glue predaje Pauline korake. */
+    {   /* BM-Amiga: the same mix on the headphone jack (aga_pwm.c) */
+        extern void aga_pwm_feed(const int16_t *lr, int frames);
+        aga_pwm_feed(lr, frames);
+    }
     if (!aga_hdmi_paula_bl()) aga_hdmi_feed(lr, frames);
     if (!lead_target) {
         lead_target = aga_pi3_mode() ? LEAD_PI3 : LEAD_PI4;

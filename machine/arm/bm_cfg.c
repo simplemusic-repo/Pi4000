@@ -75,6 +75,10 @@ static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
 static int    pause_on = 1;     /* Amiga stands still while a menu is open */
+static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
+static int kbjoy_from_text(const char *t);
+volatile int  bm_kbjoy_layout = 1;  /* keyboard joystick: 0 off, 1 arrows + left Ctrl,
+                                       2 keypad + 0, 3 W A S D + left Alt (core 1 reads it) */
 static int    sd_ok;
 static int    sd_err;           /* why not: bm_sd_init code, or -100 - mount code */
 static char  *ini_text;
@@ -540,6 +544,8 @@ void bm_cfg_boot(void)
             lang_en = ieq(c, "en");
             kv_get(ini_text, "pause", c, sizeof c);
             if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
+            kv_get(ini_text, "audio", c, sizeof c);
+            if (c[0]) audio_jack = !ieq(c, "hdmi");
         }
         /* files on the card replace the built-in texts of the same name */
         bm_fat_list("amiga/config", cfg_cb, NULL);
@@ -820,6 +826,11 @@ void bm_cfg_boot_late(void)
 {
     extern void aga_chipset_ecs(int mode);
     if (bm_boot_ecs) aga_chipset_ecs(3);
+    {
+        extern void aga_pwm_select(int jack);
+        aga_pwm_select(audio_jack);
+        if (cur_cfg >= 0) bm_kbjoy_layout = kbjoy_from_text(cfgs[cur_cfg].text);
+    }
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
@@ -916,6 +927,27 @@ int  bm_osd_sd_ok(void) { return sd_ok; }
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
 void bm_osd_pause_set(int on) { pause_on = !!on; }
+int  bm_osd_audio_jack(void) { return audio_jack; }
+void bm_osd_audio_jack_set(int on)
+{
+    extern void aga_pwm_select(int jack);
+    audio_jack = !!on;
+    aga_pwm_select(audio_jack);
+}
+int  bm_osd_kbjoy(void) { return bm_kbjoy_layout; }
+void bm_osd_kbjoy_set(int l) { bm_kbjoy_layout = (l < 0 || l > 3) ? 0 : l; }
+
+/* joyport1 of the .uae, UAE's names: kbd2 arrows, kbd1 keypad, kbd3 WASD */
+static int kbjoy_from_text(const char *t)
+{
+    char v[24];
+    kv_get(t, "joyport1", v, sizeof v);
+    if (!v[0]) return 1;                        /* default: arrows + left Ctrl */
+    if (ieq(v, "kbd2")) return 1;
+    if (ieq(v, "kbd1")) return 2;
+    if (ieq(v, "kbd3")) return 3;
+    return 0;                                   /* none, joy0 ...: no keyboard joystick */
+}
 
 void bm_osd_defaults(void)
 {
@@ -951,6 +983,11 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
+    kv_set(ini_text, &ini_len, 4096, "audio", audio_jack ? "jack" : "hdmi");
+    {
+        static const char *const jp[4] = { "none", "kbd2", "kbd1", "kbd3" };
+        kv_set(c->text, &c->len, CFG_CAP, "joyport1", jp[bm_kbjoy_layout & 3]);
+    }
 
     /* the card belongs to the kernel alone (no Amiga SD driver) */
     bm_fat_invalidate();
