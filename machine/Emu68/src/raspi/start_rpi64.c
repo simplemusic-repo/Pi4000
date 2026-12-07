@@ -1014,7 +1014,7 @@ void frf_boot_stage(unsigned stage)
     }
     __atomic_fetch_or(&post_flags,1u<<stage,__ATOMIC_ACQ_REL);
     {
-        static const uint8_t pct[6] = { 0, 5, 72, 82, 92, 100 };
+        static const uint8_t pct[6] = { 0, 5, 40, 80, 98, 100 };
         if (stage <= 5u) frf_boot_progress(pct[stage]);
     }
     frf_post_draw();

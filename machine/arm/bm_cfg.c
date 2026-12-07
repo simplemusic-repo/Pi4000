@@ -404,7 +404,7 @@ static int adf_cb(const bm_file_t *f, void *v)
     if (bm_fat_read(f, buf, f->size) == (int)f->size &&
         aga_preload_slot(a->slot, buf, f->size, nm) == 0) {
         a->slot++;
-        frf_boot_progress(30u + (a->slot < 10 ? 4u * (unsigned)a->slot : 38u));   /* 30..68 % */
+        frf_boot_progress(20u + (a->slot < 6 ? 3u * (unsigned)a->slot : 18u));    /* 20..38 % */
     }
     bm_free(buf);
     return 0;
@@ -574,12 +574,12 @@ void bm_cfg_boot(void)
     bm_boot_ecs = msys.ecs;
     bm_boot_z3_mb = (uint32_t)msys.z3_mb;
 
-    frf_boot_progress(20);
+    frf_boot_progress(15);
     int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);
     if (sd_ok && eff != -3 && load_rom(eff) != 0)
         kprintf("[BM-CFG] Kickstart could not be loaded - built-in ROM\n");
     if (!bm_boot_rom) scopy(boot_rom_desc, "built-in", sizeof boot_rom_desc);
-    frf_boot_progress(30);
+    frf_boot_progress(20);
 
     kprintf("[BM-CFG] model %s: Kickstart %s, %s, %s, chip %d KB, Z3 %d MB\n",
             cfgs[cur_cfg].file, boot_rom_desc, msys.ecs ? "ECS" : "AGA",
@@ -598,7 +598,7 @@ void bm_cfg_boot_late(void)
     struct adf_ctx a = { aga_disk_slot_available(0) ? 1 : 0 };
     bm_fat_list("amiga/adf", adf_cb, &a);
     kprintf("[BM-CFG] %d ADF(s) in the floppy menu\n", a.slot);
-    frf_boot_progress(70);
+    frf_boot_progress(39);
     /* floppy0 / floppy1 from the .uae: any path, matched by file name */
     extern int aga_disk_slot_insert(int drive, int slot);
     for (int d = 0; d < 2; d++) {
