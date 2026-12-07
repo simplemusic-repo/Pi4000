@@ -1473,16 +1473,24 @@ static void hud_compose(uintptr_t frame_phys)
     if(!frame_woven && ovl_on)ovl_draw(dst);   /* the diagnostic digits only when asked for */
 }
 
-/* Pi4000: F11 does nothing until the Amiga's first picture is on the screen -
-   a menu opened over the start picture is invisible, and with "Pause" on it
-   held the Amiga before it ever started */
-static volatile int osd_amiga_shown;
+/* Pi4000: F11 works one second after Kickstart started. Until the Amiga's
+   first picture is out, core 2 shows the menu on a black page itself
+   (aga_osd_early_service), so it is never open and invisible. */
+static volatile int osd_amiga_shown;           /* core 3 presented a picture */
+volatile uint64_t bm_m68k_start_tick;           /* start.c: when the 68k began */
+static volatile uint32_t show_lock;            /* core 2 and core 3 in show_frame */
+static void show_frame_nl(uintptr_t frame_phys, int compose_hud);
 static void show_frame(uintptr_t frame_phys, int compose_hud)
+{
+    while (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
+    show_frame_nl(frame_phys, compose_hud);
+    __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
+}
+static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
 {
     {   /* the splash is replaced from here on */
         extern void frf_boot_splash_done(void);
         frf_boot_splash_done();
-        __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
     }
     uint32_t live = reg_rd(REG_DISPLIST1);
     if (aga_program_mode && cur_list &&
@@ -2189,7 +2197,12 @@ extern void frf_native_usb_keyboard_stats(uint32_t out[5]);
 void aga_osd_shortcut(void)
 {
     int new_state=!__atomic_load_n(&osd_open,__ATOMIC_ACQUIRE);
-    if(new_state&&!__atomic_load_n(&osd_amiga_shown,__ATOMIC_ACQUIRE))return;
+    if(new_state&&!__atomic_load_n(&osd_amiga_shown,__ATOMIC_ACQUIRE)){
+        extern volatile uint64_t bm_m68k_start_tick;
+        uint64_t st=__atomic_load_n(&bm_m68k_start_tick,__ATOMIC_ACQUIRE),t,f;
+        __asm__ volatile("mrs %0, CNTVCT_EL0":"=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0":"=r"(f));
+        if(!st||t-st<f)return;                 /* Kickstart not running for a second yet */
+    }
     osd_set_open(new_state);
     frf_osd_open_count++;
     kprintf("[FRF OSD] toggle=%u state=%d mode=%d\n",
@@ -3657,6 +3670,7 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
     /* Native output state is not the sandbox state in standalone mode. */
     __atomic_store_n(&frf_osd_native_video_active,0u,__ATOMIC_RELEASE);
     if (!video_ok) return;
+    __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
     if (__atomic_exchange_n(&frf_guest_pal_request,0u,__ATOMIC_ACQ_REL)) {
 #if defined(FRF_VIRTUAL_AGA) && defined(FRF_RTG_HANDOFF)
         frf_rtg_handoff_guest_pal_reset(&frf_rtg_display);
@@ -3889,3 +3903,24 @@ void aga_reboot(int tryboot)
 }
 
 uint32_t bm_osd_draw_us(void) { return osd_draw_us; }
+
+/* core 2, every round: the menu before the Amiga's first picture - on a
+   black page, 50 times a second while it is open */
+void aga_osd_early_service(void)
+{
+    static uint64_t next;
+    static int cleared;
+    if (!video_ok || __atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE)) return;
+    if (!__atomic_load_n(&osd_open, __ATOMIC_ACQUIRE) && !cleared) return;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    if (t < next) return;
+    next = t + f / 50u;
+    if (!cleared) { memset(fb_va + 2u * FB_BYTES, 0, FB_BYTES); __asm__ volatile("dsb sy" ::: "memory"); cleared = 1; }
+    if (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) return;   /* core 3 is presenting */
+    if (!__atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE)) {
+        if (!osd_plane_ok()) memset(fb_va + 2u * FB_BYTES, 0, FB_BYTES);   /* the menu is drawn into it */
+        show_frame_nl(fb_phys + 2u * FB_BYTES, 1);
+    }
+    __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
+}

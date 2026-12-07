@@ -545,6 +545,7 @@ void secondary_boot(void)
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
+            { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* F11 before the first picture */
             aga_nap();
         }
     }
@@ -2416,6 +2417,8 @@ void boot(void *dtree)
         extern void frf_boot_stage(unsigned stage);
         frf_boot_stage(5);
         kprintf("[BOOT] FRF USB-SYNC: entering M68K_StartEmu now\n");
+        { extern volatile uint64_t bm_m68k_start_tick; uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+          __atomic_store_n(&bm_m68k_start_tick, t, __ATOMIC_RELEASE); }   /* Pi4000: F11 a second later */
     }
 #endif
     M68K_StartEmu(0, NULL);
