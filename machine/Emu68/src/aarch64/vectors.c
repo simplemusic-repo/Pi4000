@@ -849,10 +849,13 @@ void frf_vcia_service(void)
         frf_osd_rd=(uint8_t)((frf_osd_rd+1u)&(FRF_KBD_QN-1u));
     }
     frf_vcia_unlock();
+    extern int aga_kbd_allowed(void);
+    const int kbd_ok=aga_kbd_allowed();      /* Pi4000: no keys before the Amiga is ready */
     for(unsigned i=0;i<got;i++){
         unsigned raw=pending[i], code=raw&0x7fu;
         __atomic_add_fetch(&frf_osd_input_drained,1u,__ATOMIC_RELAXED);
         __atomic_store_n(&frf_osd_last_drained,raw,__ATOMIC_RELAXED);
+        if(!kbd_ok){ bm_log_ev(2,(int)raw,2,lat[i]); continue; }
         /* PC F11/F12 are private to FRF OSD: no Amiga raw keys assigned.
          * Right Ctrl is kept out of Left-Ctrl shortcut tracking, then
          * translated to normal Amiga Ctrl for the guest. */
@@ -872,7 +875,7 @@ void frf_vcia_service(void)
     uint32_t requested=__atomic_load_n(&frf_osd_hotkey_requests,__ATOMIC_ACQUIRE);
     if(requested!=frf_osd_hotkey_seen) {
         frf_osd_hotkey_seen=requested;
-        if(aga_osd_keyboard_active()) {
+        if(aga_osd_keyboard_active() && kbd_ok) {
             aga_osd_shortcut();
             __atomic_add_fetch(&frf_osd_hotkey_accepted,1u,__ATOMIC_RELAXED);
         } else {

@@ -545,7 +545,8 @@ void secondary_boot(void)
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
-            { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* F11 before the first picture */
+            { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* the menu without Amiga pictures */
+            { extern void bm_hd_stage_service(void); bm_hd_stage_service(); }       /* start stages -> log.txt */
             aga_nap();
         }
     }

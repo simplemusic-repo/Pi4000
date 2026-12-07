@@ -1815,6 +1815,7 @@ static volatile int osd_reset_confirm;
 static volatile int osd_mode = 2;
 static volatile int osd_save_req;              /* "Save for this game": agaboot ga čuva (SEL_OSD) */
 static void osd_set_open(int on);              /* niže: otvaranje skriva i port 1 od igre */
+static int osd_paused;                          /* Shift+F11 */
 
 enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAMMA, OI_FLICKER,
        OI_HUD, OI_SAVE, OI_SS_SLOT, OI_SS_WRITE, OI_SS_READ, OI_HDMI_VOLUME,
@@ -2494,7 +2495,6 @@ void aga_osd_tick(void)
     }
 }
 
-static int osd_paused;                          /* Shift+F11 */
 int aga_osd_key(int code, int up)
 {
     {   extern int bm_osd_off_state(void);       /* switching off: no more keys for anyone */
@@ -2511,7 +2511,7 @@ int aga_osd_key(int code, int up)
     if (code == 0x7f && (lshift || rshift) && !lctrl) {   /* Shift+F11: the Amiga stops / goes on */
         if (!up) {
             osd_paused = !osd_paused;
-            frf_osd_set_cpu_pause(osd_paused);
+            frf_osd_set_cpu_pause(osd_paused || osd_open);
             if (osd_en()) toast(osd_paused ? "PAUSE - SHIFT+F11 GOES ON" : "RUNNING", "");
             else toast(osd_paused ? "PAUSE - SHIFT+F11 GEHT WEITER" : "LAEUFT WEITER", "");
         }
@@ -2594,10 +2594,12 @@ static void osd_set_open(int on)
     if (on) {
         osd_saved=0;osd_ss_unavailable=0;osd_adf_result=0;
         osd_reset_confirm=0;aga_osd_hide=1;
+        frf_osd_set_cpu_pause(1);               /* the Amiga stands still while the menu is up */
     }
     else {
         osd_reset_confirm=0;aga_osd_hide=0;osd_wait_release=0;
-    }   /* Pi4000: the menu no longer stops the Amiga - Shift+F11 does (aga_osd_key) */
+        if (!osd_paused) frf_osd_set_cpu_pause(0);   /* on again - unless Shift+F11 holds it */
+    }
 }
 
 void aga_osd_soft_reset(void)
@@ -3941,4 +3943,33 @@ void aga_osd_early_service(void)
     } else if (last_phys) show_frame_nl(last_phys, 0);
     drew = want;
     __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
+}
+
+/* Pi4000: the keyboard counts only once the Amiga is ready - Kickstart has
+   built its system (bmhd.device registered its drives) and its first picture
+   is out - and half a second more. If it never gets there (a hang), after
+   20 s anyway, so the menu can still help. Ctrl+Shift+F11 (Pi restart) is
+   always there: core 1 handles it. */
+int aga_kbd_allowed(void)
+{
+    static volatile int ok;
+    static uint64_t ready_t;
+    if (ok) return 1;
+    extern int bm_hd_kick_ready(void);
+    extern volatile uint64_t bm_m68k_start_tick;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    uint64_t st = __atomic_load_n(&bm_m68k_start_tick, __ATOMIC_ACQUIRE);
+    if (!st) return 0;
+    if (!ready_t && __atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE) && bm_hd_kick_ready()) {
+        ready_t = t;
+        kprintf("[PI4000] Amiga bereit - Tastatur in 0,5 s frei\n");
+    }
+    if ((ready_t && t - ready_t >= f / 2u) || t - st >= 20u * f) {
+        if (!ready_t) kprintf("[PI4000] Amiga nach 20 s nicht bereit - Tastatur trotzdem frei\n");
+        ok = 1;
+        extern void bm_log_ev(int, int, int, uint32_t);
+        bm_log_ev(8, 0, ready_t ? 1 : 0, 0);
+    }
+    return ok;
 }

@@ -839,3 +839,30 @@ void bm_hd_status(char *buf, int n, int en)
 #ifdef BM_FAT_HOST_TEST
 volatile struct bmhd_shared *bm_hd_test_page(void) { return page; }
 #endif
+
+#ifndef BM_FAT_HOST_TEST
+/* Pi4000: start stages for the keyboard and amiga/log.txt. bmhd.device
+   writes reserved[1] = 0x8000 | drives once Kickstart ran its init. */
+int bm_hd_kick_ready(void)
+{
+    volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
+    return !s || (s->reserved[1] & 0x8000u);         /* no page: nothing to wait for */
+}
+/* core 2, every round */
+void bm_hd_stage_service(void)
+{
+    static int stage;
+    extern void bm_log_ev(int, int, int, uint32_t);
+    extern volatile uint64_t bm_m68k_start_tick;
+    volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    if (stage == 0 && bm_m68k_start_tick) { stage = 1; bm_log_ev(9, 1, 0, 0); }
+    if (stage == 1 && s && (s->reserved[1] & 0x8000u)) {
+        stage = 2; bm_log_ev(9, 2, 0, s->reserved[1] & 0xffu);
+        kprintf("[PI4000] Kickstart hat %u Laufwerk(e) angemeldet\n", s->reserved[1] & 0xffu);
+    }
+    if (stage == 2 && bm_hd_last_req) { stage = 3; bm_log_ev(9, 3, 0, 0); kprintf("[PI4000] AmigaOS liest vom Laufwerk\n"); }
+    if (stage == 3 && t - bm_hd_last_req > 3u * f) { stage = 4; bm_log_ev(9, 4, 0, 0); kprintf("[PI4000] Start fertig\n"); }
+}
+#endif

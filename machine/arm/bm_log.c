@@ -137,7 +137,7 @@ static void drain(void)
             p = lstr(p, c.aux ? " los" : " gedrueckt");
             break;
         case 2:
-            p = lstr(p, c.aux ? "MENUE  " : "AMIGA  "); p = key(p, c.code & 0x7f);
+            p = lstr(p, c.aux == 2 ? "VERWORFEN (Amiga noch nicht bereit) " : c.aux ? "MENUE  " : "AMIGA  "); p = key(p, c.code & 0x7f);
             p = lstr(p, (c.code & 0x80) ? " los" : " gedrueckt");
             p = lstr(p, "  (nach "); p = num(p, c.val / 1000u, 1); *p++ = '.'; p = num(p, c.val % 1000u / 100u, 1);
             p = lstr(p, " ms)");
@@ -177,6 +177,16 @@ static void drain(void)
             p = lstr(p, "USB    unbehandelte Halts bisher "); p = num(p, c.code, 1);
             p = lstr(p, ", letzter hcint ");
             for (int i = 28; i >= 0; i -= 4) *p++ = hex[(c.val >> i) & 15];
+            break;
+        }
+        case 8:
+            p = lstr(p, c.aux ? "START  Amiga bereit, Tastatur frei" : "START  Amiga nach 20 s nicht bereit, Tastatur trotzdem frei");
+            break;
+        case 9: {
+            static const char *const st[] = { "?", "Kickstart laeuft", "Kickstart hat die Laufwerke angemeldet: ",
+                                              "AmigaOS liest vom ersten Laufwerk", "Start fertig (3 s ohne Laufwerkszugriff)" };
+            p = lstr(p, "START  "); p = lstr(p, st[c.code < 5 ? c.code : 0]);
+            if (c.code == 2) p = num(p, c.val, 1);
             break;
         }
         default:
