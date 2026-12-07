@@ -452,10 +452,12 @@ static void post_expanded(uint32_t flags)
    Kickstart, floppies); it only ever moves forward. */
 static uint32_t pb_x, pb_y, pb_w, pb_h;
 static volatile uint32_t pb_pct;
+static const int pb_enabled = 0;
 static volatile uint32_t pb_stop;       /* the Amiga's first picture is up */
 static uint64_t pb_handoff;             /* CNTVCT at the 68k start          */
 static void pb_draw(void)
 {
+    if (!pb_enabled) return;          /* BM-Amiga: boot is fast now - no bar, just the splash */
     if (!framebuffer || !pb_w || __atomic_load_n(&pb_stop,__ATOMIC_ACQUIRE)) return;
     if (__atomic_exchange_n(&post_lock,1u,__ATOMIC_ACQUIRE)) return;
     const uint16_t frame = 0xc618u, track = 0x0000u, fill = 0xfb20u, shine = 0xfd80u;

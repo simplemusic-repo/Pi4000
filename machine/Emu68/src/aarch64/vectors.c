@@ -510,6 +510,8 @@ volatile uint32_t frf_osd_input_emitted,frf_osd_input_drained;
 volatile uint32_t frf_osd_last_emitted,frf_osd_last_drained;
 volatile uint32_t frf_osd_hotkey_accepted;
 static uint8_t frf_osd_pending[FRF_KBD_QN];
+static uint64_t frf_osd_stamp[FRF_KBD_QN];        /* BM-Amiga: when it arrived (latency) */
+volatile uint32_t bm_key_latency_us;              /* worst USB-to-menu delay, reset by the HUD */
 static uint8_t frf_osd_rd,frf_osd_wr;
 
 
@@ -561,6 +563,7 @@ void frf_vcia_keyboard_raw(uint8_t raw)
         frf_kbd_drop++;
     }
     frf_osd_pending[frf_osd_wr]=raw;
+    { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); frf_osd_stamp[frf_osd_wr]=t; }
     frf_osd_wr=next;
     __atomic_add_fetch(&frf_osd_input_emitted,1u,__ATOMIC_RELAXED);
     __atomic_store_n(&frf_osd_last_emitted,raw,__ATOMIC_RELAXED);
@@ -823,6 +826,11 @@ void frf_vcia_service(void)
     uint8_t pending[16];unsigned got=0;
     frf_vcia_lock();
     while(got<16u && frf_osd_rd!=frf_osd_wr){
+        {   /* BM-Amiga: how long it waited here */
+            uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+            uint32_t us = (uint32_t)((t - frf_osd_stamp[frf_osd_rd]) * 1000000u / f);
+            if (us > bm_key_latency_us) bm_key_latency_us = us;
+        }
         pending[got++]=frf_osd_pending[frf_osd_rd];
         frf_osd_rd=(uint8_t)((frf_osd_rd+1u)&(FRF_KBD_QN-1u));
     }

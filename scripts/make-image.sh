@@ -71,7 +71,7 @@ done
 [[ -f "$KERNEL4"       ]] || error "$KERNEL4 fehlt → zuerst: PI=4 scripts/build-kernel.sh"
 
 # initramfs automatisch erstellen
-if [[ ! -f "$INITRAMFS" ]]; then
+if true; then   # immer neu: AROS oder das übergebene ROM
     info "Erstelle initramfs..."
     bash "$SCRIPT_DIR/build-initramfs.sh"
 fi
@@ -213,7 +213,7 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
     TMPI=$(mktemp -d)
-    printf 'Kickstart-ROMs, benannt als kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS: aros.rom\r\n' > "$TMPI/rom.txt"
+    printf 'Kickstart-ROMs, benannt als kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS (frei, schon dabei): aros-rom.bin + aros-ext.bin\r\nOhne eigenes ROM startet AROS.\r\n' > "$TMPI/rom.txt"
     printf 'Disketten-Images (.adf)\r\n' > "$TMPI/adf.txt"
     printf 'A4000.uae: die Einstellungen des Amiga (68040, AGA).\r\nEine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hierher.\r\n' > "$TMPI/config.txt"
     printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
@@ -223,17 +223,12 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     done
     rm -rf "$TMPI"
 
-    # ROMs kopieren (Kick31 für Test — bei Release weglassen!)
-    ROM_COPIED=0
-    for rom in "$REPO_ROOT/work/amiga/rom/kick31.rom" \
-               "$REPO_ROOT/work/amiga/rom/kick13.rom"; do
-        if [[ -f "$rom" ]]; then
-            mcopy -i "$P2" "$rom" "::amiga/rom/"
-            info "  ROM: $(basename "$rom")"
-            ROM_COPIED=1
-        fi
+    # AROS (frei, AROS Public License) als Kickstart; eigene ROMs legt der
+    # Nutzer selbst in amiga/rom ab. Keine Commodore-ROMs im Image.
+    for rom in "$REPO_ROOT/image/roms/aros-ext.bin" "$REPO_ROOT/image/roms/aros-rom.bin"; do
+        mcopy -i "$P2" "$rom" "::amiga/rom/"
+        info "  ROM: $(basename "$rom")"
     done
-    [[ $ROM_COPIED -eq 0 ]] && warn "Keine ROM-Dateien in work/amiga/rom/ — bitte manuell in BM-AMIGA/amiga/rom/ ablegen"
 
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
@@ -268,6 +263,6 @@ echo "   Linux : sudo dd if=$IMG of=/dev/sdX bs=4M status=progress"
 echo "   macOS : sudo dd if=$IMG of=/dev/rdiskN bs=4m"
 echo "   Windows: balenaEtcher"
 echo ""
-echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/kick31.rom"
+echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/ (z. B. kick31.rom), sonst startet AROS"
 echo " ADFs ablegen:  Laufwerk BM-AMIGA → amiga/adf/*.adf"
 echo " Tasten:        F11 Einstellungen, F12 Disketten"

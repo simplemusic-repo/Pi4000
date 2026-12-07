@@ -1737,9 +1737,13 @@ static void osd_fill(const struct osd_fb *f, int x, int y, int w, int h, uint32_
     if (x + w > f->bw) w = f->bw - x;
     if (y + h > f->bh) h = f->bh - y;
     if (w <= 0 || h <= 0) return;
+    uint64_t c2 = ((uint64_t)col << 32) | col;
     for (int j = 0; j < h; j++) {
         uint32_t *r = f->d + (y + j) * f->pitch + x;
-        for (int i = 0; i < w; i++) r[i] = col;
+        int i = 0;
+        if (((uintptr_t)r & 4) && w) { r[0] = col; i = 1; }        /* to 8 bytes */
+        for (; i + 1 < w; i += 2) *(uint64_t *)(r + i) = c2;     /* two pixels a store: uncached memory */
+        if (i < w) r[i] = col;
     }
 }
 
@@ -2667,14 +2671,24 @@ static uint64_t hud_next, hud_fps_from;
 static uint32_t hud_frames;
 static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait);
 
+static int hud_gap_ms, hud_key_ms, hud_usb_ms;
+volatile uint32_t bm_usb_loop_us;                 /* set by the USB loop (core 1) */
+static uint64_t hud_last_frame, hud_gap_max;
 static void hud_sample(void)
 {
     uint64_t now = mbox_now(), f;
     __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    if (hud_last_frame && now - hud_last_frame > hud_gap_max) hud_gap_max = now - hud_last_frame;
+    hud_last_frame = now;
     hud_frames++;
     if (!hud_fps_from) { hud_fps_from = now; hud_frames = 0; }
     if (now - hud_fps_from >= f) {
         hud_fps = (int)((uint64_t)hud_frames * f / (now - hud_fps_from));
+        hud_gap_ms = (int)(hud_gap_max * 1000u / f);
+        hud_gap_max = 0;
+        extern volatile uint32_t bm_key_latency_us;
+        hud_key_ms = (int)(bm_key_latency_us / 1000u); bm_key_latency_us = 0;
+        hud_usb_ms = (int)(bm_usb_loop_us / 1000u); bm_usb_loop_us = 0;
         hud_fps_from = now;
         hud_frames = 0;
     }
@@ -2705,6 +2719,14 @@ static void hud_draw(const struct osd_fb *f)
     char t[48], *p = t;
     if (hud_temp >= 0) { p = osd_num(p, hud_temp); *p++ = 'C'; *p++ = ' '; }
     if (hud_fps >= 0) { p = osd_num(p, hud_fps); *p++ = 'F'; *p++ = 'P'; *p++ = 'S'; }
+    {   /* BM-Amiga: the longest gap between two frames in the last second
+           (ms) - where the chipset loop stalls, e.g. right after a reset */
+        *p++ = ' '; *p++ = 'G'; p = osd_num(p, hud_gap_ms);
+        /* K: worst delay of a key from USB to the menu, U: longest USB loop round (ms) */
+        *p++ = ' '; *p++ = 'K'; p = osd_num(p, hud_key_ms);
+        *p++ = ' '; *p++ = 'U'; p = osd_num(p, hud_usb_ms);
+        { extern uint32_t bm_osd_draw_us(void); *p++ = ' '; *p++ = 'D'; p = osd_num(p, (int)(bm_osd_draw_us() / 1000u)); }
+    }
     if (frf_tinyusb_mouse_wheel_stats) {
         uint32_t reports=0,notches=0;
         frf_tinyusb_mouse_wheel_stats(&reports,&notches);
@@ -2972,6 +2994,8 @@ static void osd_fb_view(struct osd_fb *f)
 #define OSD_BUF_BYTES  0x300000u
 _Static_assert(OSD_BUF_OFF + 2u * OSD_BUF_BYTES <= AGA_HDMI_AUDIO_OFF, "the menu buffers would reach the HDMI sound ring");
 static int osd_pl_on, osd_pl_buf;
+static uint32_t osd_draw_us;               /* the last menu redraw (HUD: D) */
+static inline uint64_t cntfrq_el0(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
 static uint32_t osd_pl_x, osd_pl_y, osd_pl_w, osd_pl_h, osd_pl_pitch, osd_pl_hash;
 
 static int osd_plane_ok(void) { return hvs_gen == 4 && !win_mode && disp_w && dst_w && crop_w && crop_h; }
@@ -3024,8 +3048,12 @@ static void osd_plane_update(void)
     f.d = (uint32_t *)(fb_va + OSD_BUF_OFF + (uintptr_t)b * OSD_BUF_BYTES);
     f.pitch = (int)pitch; f.sx = sx; f.sy = sy;
     f.ox = m.x0; f.oy = m.y0; f.bw = (int)bw; f.bh = (int)bh;
+    uint64_t t0, t1;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t0));
     osd_paint(&f);
     __asm__ volatile("dsb sy" ::: "memory");
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t1));
+    osd_draw_us = (uint32_t)((t1 - t0) * 1000000u / cntfrq_el0());
     osd_pl_buf = b; osd_pl_on = 1; osd_pl_hash = hash;
     osd_pl_x = (uint32_t)px; osd_pl_y = (uint32_t)py;
     osd_pl_w = bw; osd_pl_h = bh; osd_pl_pitch = pitch;
@@ -3786,3 +3814,5 @@ void aga_reboot(int tryboot)
     }
     pi_reset();
 }
+
+uint32_t bm_osd_draw_us(void) { return osd_draw_us; }

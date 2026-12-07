@@ -94,3 +94,11 @@ Bitte unterstützt die Entwicklung der Originalprojekte direkt:
 
 Spenden an dieses Projekt sind von den Originalprojekten getrennt und dürfen
 nicht als Unterstützung ihrer Autoren dargestellt werden.
+
+## AROS Kickstart-ROM (`image/roms/aros-rom.bin`, `image/roms/aros-ext.bin`)
+
+Freies, quelloffenes Kickstart-Ersatz-ROM des AROS-Projekts (m68k-Amiga-Port,
+Stand 13.10.2026), übernommen aus dem Amiberry-Repository
+(`roms/aros-rom.bin`, `roms/aros-ext.bin`). Lizenz: AROS Public License
+(APL, auf der Mozilla Public License 1.1 basierend), https://aros.sourceforge.io/license.html.
+BM-Amiga startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.

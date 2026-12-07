@@ -29,24 +29,19 @@ OUT="$BUILD_DIR/initramfs"
 mkdir -p "$BUILD_DIR"
 
 # --- ROM wählen ---
+# Standard: AROS (frei), 1 MB = aros-ext.bin ($E00000) + aros-rom.bin ($F80000).
+# Ein eigenes ROM kann als Argument übergeben werden.
+TMPROM="$BUILD_DIR/initramfs-rom"
 if [[ $# -ge 1 ]]; then
     ROM="$1"
 else
-    # Bevorzuge Kick 3.1 (512 KB), Fallback auf Kick 1.3 (256 KB)
-    if [[ -f "$ROM_DIR/kick31.rom" ]]; then
-        ROM="$ROM_DIR/kick31.rom"
-    elif [[ -f "$ROM_DIR/kick13.rom" ]]; then
-        ROM="$ROM_DIR/kick13.rom"
-    else
-        echo "FEHLER: Kein ROM in $ROM_DIR gefunden." >&2
-        echo "        Lege kick31.rom (512 KB) oder kick13.rom (256 KB) dort ab." >&2
-        exit 1
-    fi
+    cat "$REPO_ROOT/image/roms/aros-ext.bin" "$REPO_ROOT/image/roms/aros-rom.bin" > "$TMPROM"
+    ROM="$TMPROM"
 fi
 
 ROM_SIZE=$(stat -c %s "$ROM")
-if [[ $ROM_SIZE != 262144 && $ROM_SIZE != 524288 ]]; then
-    echo "FEHLER: ROM muss 262144 Bytes (256 KB) oder 524288 Bytes (512 KB) groß sein." >&2
+if [[ $ROM_SIZE != 262144 && $ROM_SIZE != 524288 && $ROM_SIZE != 1048576 ]]; then
+    echo "FEHLER: ROM muss 256 KB, 512 KB oder 1 MB groß sein." >&2
     echo "        Gefunden: $ROM ($ROM_SIZE Bytes)" >&2
     exit 1
 fi
