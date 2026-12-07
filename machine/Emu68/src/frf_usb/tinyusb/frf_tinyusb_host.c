@@ -664,6 +664,8 @@ void tuh_hid_report_received_cb(uint8_t addr,uint8_t idx,
             m->bad=0;
             data=normal;len=4u;
         }
+        {   extern volatile uint32_t bm_iv_mouse_reports;   /* Pi4000 log */
+            __atomic_add_fetch(&bm_iv_mouse_reports,1u,__ATOMIC_RELAXED); }
         uint8_t buttons=data[0];
         aga_virtual_mouse_update((int)(int8_t)data[1],
                                  (int)(int8_t)data[2],buttons & 7u);

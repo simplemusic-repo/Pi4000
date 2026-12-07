@@ -25,7 +25,7 @@ static uint32_t ev_rd;               /* core 2 only */
 static volatile uint32_t ev_lost;
 
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
-volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames;
+volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
 static inline uint64_t frq(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
@@ -174,12 +174,13 @@ static void second_line(void)
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t fr = __atomic_exchange_n(&bm_iv_frames, 0u, __ATOMIC_ACQ_REL);
+    uint32_t mr = __atomic_exchange_n(&bm_iv_mouse_reports, 0u, __ATOMIC_ACQ_REL);
     p = stamp(l, now_us());
     p = lstr(p, "-- Sekunde: Bilder "); p = num(p, fr, 1);
     p = lstr(p, ", Bildluecke "); p = num(p, g / 1000u, 1);
     p = lstr(p, " ms, USB-Runde "); p = num(p, u / 1000u, 1);
     p = lstr(p, " ms, Tastenabholung-Pause "); p = num(p, c / 1000u, 1);
-    p = lstr(p, " ms");
+    p = lstr(p, " ms, Maus-Meldungen "); p = num(p, mr, 1);
     if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);
