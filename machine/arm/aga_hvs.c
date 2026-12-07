@@ -1283,6 +1283,8 @@ static uint32_t hvs_rebuilds;
 
 /* Build my display list in the block that is not live: one scaled plane,
    plus the scanlines over it when they are on, and the CRT mask over both. */
+static int osd_pl_on;                         /* the menu plane, below */
+static uint32_t osd_plane(uint32_t o);
 static void build_list(uint32_t block, uintptr_t frame_phys)
 {
     uint32_t o = block + 1;
@@ -1319,6 +1321,7 @@ static void build_list(uint32_t block, uintptr_t frame_phys)
     dl_wr(block, bl_ctl);
     if (scan_ready()) o = scan_plane(o);
     if (grille_ready()) o = mask_plane(o);
+    if (hvs_gen == 4 && osd_pl_on) o = osd_plane(o);      /* the menu, on top of everything */
     dl_wr(o++, LIST_END);
     hvs_rebuilds++;
 }
@@ -1458,6 +1461,7 @@ int aga_osd_keyboard_active(void)
 static void ovl_draw(uint32_t *dst);
 static volatile int ovl_on;              /* defined with the overlay, below */
 static void osd_render(uint32_t *dst, int woven);
+static void osd_plane_update(void);
 static int osd_enabled(void);
 static void hud_compose(uintptr_t frame_phys)
 {
@@ -1506,6 +1510,7 @@ static void show_frame(uintptr_t frame_phys, int compose_hud)
                here, at the END of frame production, before the alternate list
                can make the page visible on the next refresh. */
             if (compose_hud) hud_compose(frame_phys);
+            osd_plane_update();
 
             uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
             if (win_mode && list_len(saved_list) > 0)
@@ -1539,6 +1544,7 @@ static void show_frame(uintptr_t frame_phys, int compose_hud)
        is still scanning; wait for it to move to the current one first */
     if (AGA_PI3_BUILD && cur_list && reg_rd(REG_DISPLACT1) == block) wait_latched(cur_list, 25000);
     if (compose_hud) hud_compose(frame_phys);
+    if (hvs_gen == 4) osd_plane_update();
     if (win_mode && list_len(saved_list) > 0)
         build_windowed_list(block, saved_list, frame_phys, win_x, win_y, win_w, win_h);
     else
@@ -1700,18 +1706,41 @@ static const uint8_t osd_font[][7] = {
 
 /* kamo crtež ide: frame (ili oba pagea woven jednog), njegovi redovi,
    redovi po liniji, i dio njega na ekranu */
-struct osd_fb { uint32_t *d; int rows, ry, x0, y0, w, h; };
+struct osd_meas { int x0, y0, x1, y1; uint32_t hash; };
+/* d: where the pixels go, pitch in pixels. A drawing at (x, y) of the frame
+   lands at ((x - ox) * sx, (y - oy) * sy) of d, clipped to bw x bh. With m
+   set nothing is written: the drawing is only measured and hashed - that is
+   how the menu plane knows its size and whether anything changed. */
+struct osd_fb {
+    uint32_t *d; int pitch, sx, sy, ox, oy, bw, bh;
+    int x0, y0, w, h;                 /* the visible part of the frame */
+    struct osd_meas *m;
+};
 
 static void osd_fill(const struct osd_fb *f, int x, int y, int w, int h, uint32_t col)
 {
-    y *= f->ry; h *= f->ry;
+    if (w <= 0 || h <= 0) return;
+    if (f->m) {
+        struct osd_meas *m = f->m;
+        if (x < m->x0) m->x0 = x;
+        if (y < m->y0) m->y0 = y;
+        if (x + w > m->x1) m->x1 = x + w;
+        if (y + h > m->y1) m->y1 = y + h;
+        uint32_t v[5] = { (uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, col };
+        for (int i = 0; i < 5; i++) m->hash = (m->hash ^ v[i]) * 16777619u;
+        return;
+    }
+    x = (x - f->ox) * f->sx; w *= f->sx;
+    y = (y - f->oy) * f->sy; h *= f->sy;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > AGA_OUT_W) w = AGA_OUT_W - x;
-    if (y + h > f->rows) h = f->rows - y;
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++)
-            f->d[(y + j) * AGA_OUT_W + x + i] = col;
+    if (x + w > f->bw) w = f->bw - x;
+    if (y + h > f->bh) h = f->bh - y;
+    if (w <= 0 || h <= 0) return;
+    for (int j = 0; j < h; j++) {
+        uint32_t *r = f->d + (y + j) * f->pitch + x;
+        for (int i = 0; i < w; i++) r[i] = col;
+    }
 }
 
 static int osd_glyph(char c)
@@ -2329,12 +2358,12 @@ int aga_osd_key(int code, int up)
 {
     __atomic_add_fetch(&frf_osd_key_calls,1u,__ATOMIC_RELAXED);
     __atomic_store_n(&frf_osd_last_key,(uint32_t)(code | (up?0x80:0)),__ATOMIC_RELAXED);
-    static int lctrl, lalt, lshift, rshift;
+    static int lctrl, lalt, lshift;
     if (code == 0x63) { lctrl = !up; return 0; }  /* Left Ctrl only; RCtrl translated afterward */
     if (code == 0x64) { lalt = !up; return 0; }    /* Left Alt only */
     if (code == 0x65) return 0;                   /* Right Alt is not a shortcut modifier */
     if (code == 0x60) { lshift = !up; return 0; }
-    if (code == 0x61) { rshift = !up; return 0; }
+    if (code == 0x61) return 0;                   /* Right Shift */
     if (code == 0x66 || code == 0x67) return 0;   /* Amiga keys */
     if (!osd_open) {
         if (up || osd_mode < 1) return 0;
@@ -2600,7 +2629,7 @@ static void hud_draw(const struct osd_fb *f)
 
 static uint32_t osd_fps, osd_fps_n;    /* menu frames per second (diagnosis) */
 static uint64_t osd_fps_t;
-static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
+__attribute__((unused)) static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
 {
     char b[24];
     char *p = osd_num(b, (int)osd_fps);
@@ -2696,7 +2725,6 @@ static void flp_draw(const struct osd_fb *f)
         flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") : NULL;
     if (msg) osd_text(f, x + 10, by + 6, msg, orange);
     else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
-    osd_fps_draw(f, x, ty, w, dim);
 }
 
 static void osd_draw(const struct osd_fb *f)
@@ -2750,7 +2778,6 @@ static void osd_draw(const struct osd_fb *f)
     else
         hl = osd_en() ? "<> CHANGE  BKSP BACK  ESC CLOSE" : "<> AENDERN  BKSP ZURUECK  ESC ZU";
     osd_text(f, x + 10, by + 6, hl, dim);
-    osd_fps_draw(f, x, by + 6, w, dim);
 }
 
 /* Allow overlay composition even without debug HUD enabled. */
@@ -2760,39 +2787,116 @@ static int osd_enabled(void)
            __atomic_load_n(&hud_on,__ATOMIC_ACQUIRE) || toast_on();
 }
 /* aga_video_present, core 3: menu i monitor preko ovog framea */
+/* what the menu layer shows: the menu, else the toast */
+static void osd_paint(const struct osd_fb *f)
+{
+    if (osd_open) { osd_draw(f); return; }
+    if (toast_on()) {                    /* BMCA-style toast, bottom left */
+        int l = osd_len(toast_text);
+        int w = l * OSD_CW + 16, h = OSD_CH + 8;
+        int x = f->x0 + 12, y = f->y0 + f->h - h - 12;
+        osd_fill(f, x - 2, y - 2, w + 4, h + 4, 0xffff8800u);
+        osd_fill(f, x, y, w, h, 0xff0055aau);
+        osd_text(f, x + 8, y + 4, toast_text, 0xffffffffu);
+    }
+}
+static void osd_fb_view(struct osd_fb *f)
+{
+    f->x0 = (int)crop_x; f->y0 = (int)crop_y;
+    f->w = (int)crop_w;  f->h = (int)crop_h;
+    if (f->w <= 0 || f->h <= 0) { f->x0 = f->y0 = 0; f->w = AGA_OUT_W; f->h = AGA_OUT_H; }
+}
+
+/* ---- the menu as its own HVS plane (Pi 3 / VC4) ----------------------------
+   Drawing the menu into the Amiga's frames flickered and tore: the chipset
+   core keeps writing its pages while one of them is on HDMI, and a dropped
+   present leaves a page up that the core then draws over. So the menu gets
+   its own picture, double buffered, laid over the Amiga's by the HVS
+   unscaled (whole display pixels per menu pixel). It is redrawn only when
+   it changes, into the buffer the HVS is not reading. */
+#define OSD_BUF_OFF    0x400000u
+#define OSD_BUF_BYTES  0x300000u
+_Static_assert(OSD_BUF_OFF + 2u * OSD_BUF_BYTES <= AGA_HDMI_AUDIO_OFF, "the menu buffers would reach the HDMI sound ring");
+static int osd_pl_on, osd_pl_buf;
+static uint32_t osd_pl_x, osd_pl_y, osd_pl_w, osd_pl_h, osd_pl_pitch, osd_pl_hash;
+
+static int osd_plane_ok(void) { return hvs_gen == 4 && !win_mode && disp_w && dst_w && crop_w && crop_h; }
+
+static void osd_plane_update(void)
+{
+    if (!osd_plane_ok() || (!osd_open && !toast_on())) { osd_pl_on = 0; return; }
+    struct osd_meas m = { 1 << 30, 1 << 30, -(1 << 30), -(1 << 30), 2166136261u };
+    struct osd_fb f = { 0 };
+    osd_fb_view(&f);
+    f.m = &m;
+    osd_paint(&f);
+    if (m.x1 <= m.x0 || m.y1 <= m.y0) { osd_pl_on = 0; return; }
+    int lw = m.x1 - m.x0, lh = m.y1 - m.y0;
+    int sx = (int)((dst_w + crop_w / 2) / crop_w), sy = (int)((dst_h + crop_h / 2) / crop_h);
+    if (sx < 1) sx = 1;
+    if (sy < 1) sy = 1;
+    while (sx > 1 && lw * sx > (int)disp_w) sx--;
+    while (sy > 1 && lh * sy > (int)disp_h) sy--;
+    for (;;) {
+        uint32_t pitch = ((uint32_t)(lw * sx) + 3u) & ~3u;
+        if (pitch * (uint32_t)(lh * sy) * 4u <= OSD_BUF_BYTES) break;
+        if (sy > sx && sy > 1) sy--; else if (sx > 1) sx--; else { osd_pl_on = 0; return; }
+    }
+    uint32_t bw = (uint32_t)(lw * sx), bh = (uint32_t)(lh * sy), pitch = (bw + 3u) & ~3u;
+    /* centred where the frame's own pixels would put it */
+    int cx = (int)dst_x + (int)((int64_t)((m.x0 + m.x1) / 2 - (int)crop_x) * (int)dst_w / (int)crop_w);
+    int cy = (int)dst_y + (int)((int64_t)((m.y0 + m.y1) / 2 - (int)crop_y) * (int)dst_h / (int)crop_h);
+    int px = cx - (int)bw / 2, py = cy - (int)bh / 2;
+    if (px + (int)bw > (int)disp_w) px = (int)disp_w - (int)bw;
+    if (py + (int)bh > (int)disp_h) py = (int)disp_h - (int)bh;
+    if (px < 0) px = 0;
+    if (py < 0) py = 0;
+    uint32_t hash = (m.hash ^ (uint32_t)sx) * 16777619u;
+    hash = (hash ^ (uint32_t)sy) * 16777619u;
+    if (osd_pl_on && hash == osd_pl_hash && bw == osd_pl_w && bh == osd_pl_h) {
+        osd_pl_x = (uint32_t)px; osd_pl_y = (uint32_t)py;
+        return;                                  /* nothing changed: same buffer */
+    }
+    int b = osd_pl_on ? 1 - osd_pl_buf : osd_pl_buf;   /* never the one on HDMI */
+    f.m = 0;
+    f.d = (uint32_t *)(fb_va + OSD_BUF_OFF + (uintptr_t)b * OSD_BUF_BYTES);
+    f.pitch = (int)pitch; f.sx = sx; f.sy = sy;
+    f.ox = m.x0; f.oy = m.y0; f.bw = (int)bw; f.bh = (int)bh;
+    osd_paint(&f);
+    __asm__ volatile("dsb sy" ::: "memory");
+    osd_pl_buf = b; osd_pl_on = 1; osd_pl_hash = hash;
+    osd_pl_x = (uint32_t)px; osd_pl_y = (uint32_t)py;
+    osd_pl_w = bw; osd_pl_h = bh; osd_pl_pitch = pitch;
+}
+
+/* VC4 unity plane: CTL, POS0, POS2, POS3, PTR0, PTRCTX0, PITCH0 */
+static uint32_t osd_plane(uint32_t o)
+{
+    uint32_t start = o++;
+    dl_wr(o++, VC4_POS0(osd_pl_x, osd_pl_y));
+    dl_wr(o++, VC4_POS2(osd_pl_w, osd_pl_h));
+    dl_wr(o++, 0xdeadbeefUL);                                            /* POS3 ctx (HVS) */
+    dl_wr(o++, 0xc0000000UL | (uint32_t)(fb_phys + OSD_BUF_OFF + (uintptr_t)osd_pl_buf * OSD_BUF_BYTES));
+    dl_wr(o++, 0xdeadbeefUL);                                            /* PTRCTX0 (HVS) */
+    dl_wr(o++, osd_pl_pitch * 4u);
+    dl_wr(start, CTL_VALID | CTL_WORDS(o - start) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND
+                 | CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES) | VC4_CTL_UNITY);
+    return o;
+}
+
+/* aga_video_present, core 3: HUD - and on a Pi 4 the menu too - into this frame */
 static void osd_render(uint32_t *dst, int woven)
 {
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
-    if (!osd_open && !hud_on && !toast_on()) return;
-    if (osd_open) {                     /* how often the menu really reaches HDMI */
-        uint64_t now, fq;
-        __asm__ volatile("mrs %0, cntvct_el0" : "=r"(now));
-        __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(fq));
-        osd_fps_n++;
-        if (!osd_fps_t) osd_fps_t = now;
-        else if (now - osd_fps_t >= fq) { osd_fps = osd_fps_n; osd_fps_n = 0; osd_fps_t = now; }
-    }
-    if(osd_open && frf_osd_render_count++ < 3u)
-        kprintf("[FRF OSD] draw=%u fb=%p mode=%d\n",
-                frf_osd_render_count,dst,(int)osd_mode);
-    struct osd_fb f;
-    f.d = dst;
-    f.ry = woven ? 2 : 1;
-    f.rows = woven ? 2 * AGA_OUT_H : AGA_OUT_H;
-    f.x0 = (int)crop_x; f.y0 = (int)crop_y;
-    f.w = (int)crop_w;  f.h = (int)crop_h;
-    if (f.w <= 0 || f.h <= 0) { f.x0 = f.y0 = 0; f.w = AGA_OUT_W; f.h = AGA_OUT_H; }
+    int menu = !osd_plane_ok() && (osd_open || toast_on());
+    if (!hud_on && !menu) return;
+    struct osd_fb f = { 0 };
+    f.d = dst; f.pitch = AGA_OUT_W; f.sx = 1; f.sy = woven ? 2 : 1;
+    f.bw = AGA_OUT_W; f.bh = woven ? 2 * AGA_OUT_H : AGA_OUT_H;
+    osd_fb_view(&f);
     if (hud_on) hud_draw(&f);
-    if (osd_open) osd_draw(&f);
-    else if (toast_on()) {               /* BMCA-style toast, bottom left */
-        int l = osd_len(toast_text);
-        int w = l * OSD_CW + 16, h = OSD_CH + 8;
-        int x = f.x0 + 12, y = f.y0 + f.h - h - 12;
-        osd_fill(&f, x - 2, y - 2, w + 4, h + 4, 0xffff8800u);
-        osd_fill(&f, x, y, w, h, 0xff0055aau);
-        osd_text(&f, x + 8, y + 4, toast_text, 0xffffffffu);
-    }
+    if (menu) osd_paint(&f);
 }
 
 /* ---- debug overlay --------------------------------------------------------

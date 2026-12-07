@@ -17,7 +17,7 @@ extern int aga_loop_stop;    /* bring-up: limit what the chipset loop does */   
    taking the machine down with it, leaving the counters unreadable. */
 #define AGA_WATCHDOG_SEC 5
 
-#define AGA_FB_RESERVE  (4u << 20)   /* three output frames + scan/crop scratch + HDMI audio */
+#define AGA_FB_RESERVE  (12u << 20)  /* three output frames + scan/crop scratch + two menu buffers (4 MB on) + HDMI audio */
 /* its last 256 KB: the HDMI audio ring and its DMA control block (aga_hdmi.c;
    184 KB at 192 kHz on a Pi 3, 1.114 - 64 KB before); uncached and
    identity-mapped like the rest, so the DMA sees what core 3 writes */
