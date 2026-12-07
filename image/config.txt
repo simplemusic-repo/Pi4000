@@ -1,4 +1,4 @@
-# BM-Amiga — Raspberry Pi 3 / 3+ / Zero 2 W / 4 / 400, 64 Bit
+# Pi4000 — Raspberry Pi 3 / 3+ / Zero 2 W / 4 / 400, 64 Bit
 # Emu68 AGA bare-metal Amiga
 arm_64bit=1
 disable_overscan=1
@@ -14,7 +14,7 @@ temp_soft_limit=70
 
 # Ausgabe 1080p mit 50 Hz: der Amiga (PAL) läuft mit 50 Bildern/s, also
 # ruckelfrei und ohne Streifen. Auf 5:4- und 4:3-Monitoren, die das Signal
-# auf ihr Format stauchen, gleicht BM-Amiga das Seitenverhältnis selbst aus
+# auf ihr Format stauchen, gleicht Pi4000 das Seitenverhältnis selbst aus
 # (EDID des Monitors). Kann der Monitor kein 1080p50, z. B.:
 #   720p 50 Hz:  hdmi_mode=19
 hdmi_group=1
@@ -26,7 +26,7 @@ hdmi_mode=31
 initramfs initramfs
 
 # Kein dtoverlay=sdhc: der Amiga bekommt keinen direkten Zugriff auf die
-# SD-Karte. Disketten/Festplatten liefert der BM-Amiga-Kernel aus amiga/.
+# SD-Karte. Disketten/Festplatten liefert der Pi4000-Kernel aus amiga/.
 
 
 # DF0 Auswahl (wird in make-image.sh aus image/floppy.txt generiert)

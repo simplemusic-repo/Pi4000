@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: BM-Amiga-Version
-      description: Image-Name oder Commit, z. B. bm-amiga-f12-1707 oder c15fe9a.
+      description: Image-Name oder Commit, z. B. Pi4000v0.17 oder c15fe9a.
     validations:
       required: true
   - type: input

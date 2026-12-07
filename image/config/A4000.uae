@@ -1,8 +1,8 @@
-; BM-Amiga - Amiga 4000
+; Pi4000 - Amiga 4000
 ; 68040 (Emu68-JIT), AGA, 2 MB Chip-RAM, Zorro-III-Fast-RAM, Kickstart 3.1
 ;
 ; Format wie WinUAE/Amiberry: eine eigene Config kann unter diesem Namen
-; (A4000.uae) hierher kopiert werden. BM-Amiga wertet aus:
+; (A4000.uae) hierher kopiert werden. Pi4000 wertet aus:
 ;   kickstart_rom_file  Datei in amiga/rom (kick31, kick32 ... oder voller
 ;                       Dateiname). Leer = passend zum A4000 (kick31),
 ;                       sonst AROS. :AROS = immer AROS

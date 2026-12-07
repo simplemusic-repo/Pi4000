@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# BM-Amiga: Fertiges SD-Image erstellen.
+# Pi4000: Fertiges SD-Image erstellen.
 #
 # Partitionslayout:
-#   Partition 1: FAT32  256 MB   BMAMIGA-BOO  — Pi-Firmware, Emu68, Kickstart initramfs
-#   Partition 2: FAT32  Rest     BM-AMIGA     — amiga/rom|adf|config|hdf|hdd/ (PC-lesbar)
+#   Partition 1: FAT32  256 MB   PI4000-BOOT  — Pi-Firmware, Emu68, Kickstart initramfs
+#   Partition 2: FAT32  Rest     PI4000       — amiga/rom|adf|config|hdf|hdd/ (PC-lesbar)
 #
 # Der Amiga hat KEINEN direkten Zugriff auf die SD-Karte: nur der Kernel liest
 # und schreibt sie und gibt dem Amiga ADFs (und künftig HDFs / Ordner) weiter.
@@ -22,12 +22,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Versionsname: BMAmigav0.01, BMAmigav0.02 ... aus der Datei VERSION
+# Versionsname: Pi4000v0.17, Pi4000v0.18 ... aus der Datei VERSION
 VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.00")
 OUT="$REPO_ROOT/work/out"
 SIZE_MB=${SIZE_MB:-2048}
 
-IMG="$OUT/BMAmigav${VERSION}.img"
+IMG="$OUT/Pi4000v${VERSION}.img"
 
 BOOT_MB=256
 DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest
@@ -46,7 +46,7 @@ error() { echo -e "${RED}✗${NC} $*" >&2; exit 1; }
 HDD_MB=0   # keine Amiga-Partition (0x76) mehr
 
 echo "========================================"
-echo " BM-Amiga SD-Image Builder"
+echo " Pi4000 SD-Image Builder"
 printf " Version : %s\n" "$VERSION"
 printf " Größe   : %d MB gesamt\n" "$SIZE_MB"
 printf " Part 1  : %d MB FAT32 (Boot)\n" "$BOOT_MB"
@@ -154,7 +154,7 @@ BOOT_SECTORS=$(( (BOOT_MB - 1) * 1024 * 2 ))      # Sektoren à 512 Byte
 P1="$IMG@@${BOOT_OFFSET_B}"
 
 info "Formatiere Boot-Partition (FAT32)..."
-mformat -i "$P1" -F -T "$BOOT_SECTORS" -v "BMAMIGA-BOO" -h 255 -s 63 ::
+mformat -i "$P1" -F -T "$BOOT_SECTORS" -v "PI4000-BOOT" -h 255 -s 63 ::
 
 # --- Pi Firmware kopieren ---
 info "Kopiere Pi-Firmware..."
@@ -204,7 +204,7 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     P2="$IMG@@${DATA_OFFSET_B}"
 
     info "Formatiere Daten-Partition (FAT32, ${DATA_MB} MB)..."
-    mformat -i "$P2" -F -T "$DATA_SECTORS" -v "BM-AMIGA" -h 255 -s 63 ::
+    mformat -i "$P2" -F -T "$DATA_SECTORS" -v "PI4000" -h 255 -s 63 ::
 
     info "Erstelle Verzeichnisstruktur auf Daten-Partition..."
     mmd -i "$P2" ::amiga 2>/dev/null || true
@@ -263,6 +263,6 @@ echo "   Linux : sudo dd if=$IMG of=/dev/sdX bs=4M status=progress"
 echo "   macOS : sudo dd if=$IMG of=/dev/rdiskN bs=4m"
 echo "   Windows: balenaEtcher"
 echo ""
-echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/ (z. B. kick31.rom), sonst startet AROS"
-echo " ADFs ablegen:  Laufwerk BM-AMIGA → amiga/adf/*.adf"
+echo " ROMs ablegen:  Laufwerk PI4000 → amiga/rom/ (z. B. kick31.rom), sonst startet AROS"
+echo " ADFs ablegen:  Laufwerk PI4000 → amiga/adf/*.adf"
 echo " Tasten:        F11 Einstellungen, F12 Disketten"

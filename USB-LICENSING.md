@@ -1,6 +1,6 @@
 # USB und Lizenzen
 
-Der Pi-3-Kernel von BM-Amiga verwendet für USB (Tastatur, Maus, Controller,
+Der Pi-3-Kernel von Pi4000 verwendet für USB (Tastatur, Maus, Controller,
 USB-Sticks) den **TinyUSB**-Host-Stack (MIT-Lizenz, Ha Thach und Mitwirkende)
 zusammen mit einem eigenständig geschriebenen DWC2-Treiber. Gebaut wird mit
 `FRF_USB_HOST=ON`, `FRF_USB_NATIVE_DWC2=ON`, `FRF_USB_TINYUSB=ON` und

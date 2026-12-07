@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BM-Amiga: Raspberry Pi Firmware herunterladen.
+# Pi4000: Raspberry Pi Firmware herunterladen.
 #
 # Lädt die benötigten Pi-Firmware-Dateien (bootcode.bin, start*.elf, fixup*.dat,
 # overlays/) aus dem offiziellen Raspberry Pi Firmware-Repository in

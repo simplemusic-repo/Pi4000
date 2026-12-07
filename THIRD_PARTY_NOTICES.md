@@ -1,6 +1,6 @@
 # Hinweise zu Fremdprojekten und Danksagungen
 
-BM-Amiga beansprucht nur die eigenen Beiträge für sich. Grundlage ist
+Pi4000 beansprucht nur die eigenen Beiträge für sich. Grundlage ist
 *EMU68AGA Bare Metal* von **Future Retro Fusion (FRF)**, das wiederum auf den
 folgenden Projekten aufbaut. Deren Urheberschaft, Lizenzen und Hinweise bleiben
 unverändert erhalten.
@@ -59,7 +59,7 @@ folgende Mitwirkende und Quellen, die hier erhalten und ergänzt werden:
 - **AGA-Storm-Tests:** katzazakis, FraBro und Angelclaww.
 - **USB-Hilfe laut Upstream:** Lemaru für dwc2usb.device und die Arbeit an
   der USB-Pad-Unterstützung für den Pi 3. Die USB-Treiber von PiStormAGA
-  werden in BM-Amiga **nicht** mitkompiliert.
+  werden in Pi4000 **nicht** mitkompiliert.
 - **FRF-Tests:** Gennaro gtv3000 für Kernel- und Joypad-Tests.
 - **TinyUSB:** Ha Thach und Mitwirkende; MIT-lizenzierte USB-Host-Quellen,
   verwendet im eigenständigen DWC2-Treiber.
@@ -73,13 +73,13 @@ Quellen:
 Der AGA-Storm-Chipsatz behält seine GPL-2.0-only-Kopfzeilen, Emu68 steht
 weiterhin unter den MPL-2.0-Bedingungen der einzelnen Dateien, TinyUSB unter
 MIT. Bei einer Weitergabe müssen Quelltext, Hinweise und Lizenzen wie
-vorgeschrieben beiliegen. Future Retro Fusion und BM-Amiga beanspruchen nur
+vorgeschrieben beiliegen. Future Retro Fusion und Pi4000 beanspruchen nur
 ihre eigenen Änderungen.
 
 ## VideoCore.card und Unterstützung der Originalprojekte
 
 **VideoCore.card** ist der Picasso96-RTG-Treiber aus dem Emu68-Umfeld, von
-**Michal Schulz und Mitwirkenden** (MPL-2.0). BM-Amiga enthält diesen Treiber
+**Michal Schulz und Mitwirkenden** (MPL-2.0). Pi4000 enthält diesen Treiber
 nicht und beansprucht keinerlei Rechte daran.
 
 Bitte unterstützt die Entwicklung der Originalprojekte direkt:
@@ -101,4 +101,4 @@ Freies, quelloffenes Kickstart-Ersatz-ROM des AROS-Projekts (m68k-Amiga-Port,
 Stand 13.10.2026), übernommen aus dem Amiberry-Repository
 (`roms/aros-rom.bin`, `roms/aros-ext.bin`). Lizenz: AROS Public License
 (APL, auf der Mozilla Public License 1.1 basierend), https://aros.sourceforge.io/license.html.
-BM-Amiga startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.
+Pi4000 startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.

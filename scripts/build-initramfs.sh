@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BM-Amiga: initramfs-Paket erstellen.
+# Pi4000: initramfs-Paket erstellen.
 #
 # Kombiniert ein Kickstart-ROM (256 KB oder 512 KB) mit einer optionalen
 # Boot-ADF (901120 Bytes DD oder 1802240 Bytes HD) zu einer einzelnen

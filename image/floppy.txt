@@ -1,3 +1,3 @@
-# BM-Amiga: wird von config.txt eingebunden.
+# Pi4000: wird von config.txt eingebunden.
 # Disketten werden nicht hier eingetragen, sondern in amiga/adf abgelegt und
 # mit F12 eingelegt (bzw. in der .uae als floppy0= / floppy1= gespeichert).

@@ -1,6 +1,6 @@
-# Mitmachen bei BM-Amiga
+# Mitmachen bei Pi4000
 
-Danke, dass du BM-Amiga verbessern möchtest!
+Danke, dass du Pi4000 verbessern möchtest!
 
 ## Probleme melden
 

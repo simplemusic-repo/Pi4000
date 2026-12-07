@@ -70,7 +70,7 @@ def done(img, name): img.resize((1600, 1144), Image.NEAREST).crop((300, 200, 130
 items = [("SYSTEM", ">", 0), ("SPEICHER", ">", 0), ("DISPLAY", ">", 0), ("MENUE", ">", 0),
          ("SPEICHERN", "", 1), ("STANDARD", "", 1), ("NEUSTART", "", 1), ("SCHLIESSEN", "", 1)]
 img, x, y, w, hh = panel(34, len(items) + 3)
-text(img, x + 10, y + 4, "BM-AMIGA EINSTELLUNGEN", white); rect(img, x + 8, y + CH + 4, w - 16, 1, orange)
+text(img, x + 10, y + 4, "PI4000 EINSTELLUNGEN", white); rect(img, x + 8, y + CH + 4, w - 16, 1, orange)
 for j, (l, v, a) in enumerate(items):
     ly = y + 4 + (j + 2) * CH
     if j == 0: rect(img, x + 4, ly - 1, w - 8, CH, white)

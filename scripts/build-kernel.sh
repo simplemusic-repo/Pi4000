@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BM-Amiga: Emu68 Kernel bauen.
+# Pi4000: Emu68 Kernel bauen.
 #
 # Baut das Emu68-AGA-STORM Kernel-Image (Emu68.img) aus dem Quellcode
 # in machine/ und legt die Ausgabe in work/build/Emu68.img ab.
@@ -28,7 +28,7 @@ BUILD_TYPE="Release"
 
 mkdir -p "$BUILD_DIR"
 
-echo "BM-Amiga: Baue Emu68 AGA-STORM ($BUILD_TYPE)..."
+echo "Pi4000: Baue Emu68 AGA-STORM ($BUILD_TYPE)..."
 echo "  Quelle : $SRC_DIR"
 echo "  Ausgabe: $BUILD_DIR"
 echo ""

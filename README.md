@@ -1,16 +1,16 @@
-# BM-Amiga
+# Pi4000
 
-![BM-Amiga Startbildschirm mit Ladebalken](docs/bilder/startbild.png)
+![Pi4000 Startbildschirm](docs/bilder/startbild.png)
 
 **Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
 
-BM-Amiga startet direkt („bare metal“) auf dem Raspberry Pi und ist im Kern
+Pi4000 startet direkt („bare metal“) auf dem Raspberry Pi und ist im Kern
 ein **Amiga 4000**: Ein 68040-JIT (Emu68) führt den Amiga-Code aus, ein
 virtueller AGA-Chipsatz (aus AGA-Storm) erzeugt Bild und Ton. Der Pi liefert HDMI für Bild und Ton, USB für Tastatur,
 Maus und Controller und die SD-Karte als Speicher. Bedienung und Ordner
 orientieren sich an [BMCA](https://github.com/simplemusic-repo/bmca).
 
-BM-Amiga ist eine Weiterentwicklung von *EMU68AGA Bare Metal* (Future Retro
+Pi4000 ist eine Weiterentwicklung von *EMU68AGA Bare Metal* (Future Retro
 Fusion). Der eigentliche Emulator stammt von **Emu68** und **AGA-Storm** –
 siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
@@ -33,9 +33,9 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
 ## Schnellstart
 
-1. Das Image (`bm-amiga-….img.xz`) mit dem Raspberry Pi Imager oder
+1. Das Image (`Pi4000v….img`) mit dem Raspberry Pi Imager oder
    balenaEtcher auf eine SD-Karte schreiben.
-2. Die Karte in den PC stecken. Das Laufwerk **BM-AMIGA** öffnen und eigene
+2. Die Karte in den PC stecken. Das Laufwerk **PI4000** öffnen und eigene
    Dateien ablegen:
    - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
    - Disketten nach `amiga/adf`
@@ -44,7 +44,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
 Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 
-## Ordner auf der SD-Karte (Laufwerk „BM-AMIGA“)
+## Ordner auf der SD-Karte (Laufwerk „PI4000“)
 
 | Ordner | Inhalt |
 |---|---|
@@ -55,7 +55,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (vorerst nur lesend) |
 | `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
 
-Die SD-Karte gehört allein BM-Amiga. Der Amiga selbst hat keinen direkten
+Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten
 Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 
 ## Tasten
@@ -98,13 +98,13 @@ Darunter die Aktionen:
 
 Links/Rechts wählt **DF0**, **DF1** oder **RESET**, Hoch/Runter das Image,
 Enter legt ein bzw. öffnet einen Ordner, die Rücktaste geht einen Ordner
-zurück. Beim Speichern (F11) merkt sich BM-Amiga, was in den Laufwerken liegt.
+zurück. Beim Speichern (F11) merkt sich Pi4000, was in den Laufwerken liegt.
 
 ## Die Konfiguration (A4000.uae)
 
 Die Einstellungen liegen in `amiga/config/A4000.uae`, im selben Format wie bei
 WinUAE und Amiberry. Eine eigene Config kann man unter diesem Namen dort
-ablegen. BM-Amiga wertet diese Einträge aus:
+ablegen. Pi4000 wertet diese Einträge aus:
 
 | Eintrag | Bedeutung |
 |---|---|
@@ -124,7 +124,7 @@ die einen langsamen 68000 erwarten, startet man über WHDLoad.
 ## Bild
 
 Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. Stellt man auf
-NTSC und speichert, schaltet BM-Amiga in der `config.txt` auf 60 Hz
+NTSC und speichert, schaltet Pi4000 in der `config.txt` auf 60 Hz
 um (und zurück). Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
 werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
 Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
@@ -138,7 +138,7 @@ Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
 
 ## Stand
 
-BM-Amiga ist in Entwicklung. Bekannte Einschränkungen stehen in
+Pi4000 ist in Entwicklung. Bekannte Einschränkungen stehen in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Selbst bauen
@@ -160,7 +160,7 @@ Die Bilder dieser Seite erzeugt `tools/render-doc-bilder.py`.
 
 ## Herkunft, Dank und Lizenzen
 
-BM-Amiga steht auf den Schultern dieser Projekte:
+Pi4000 steht auf den Schultern dieser Projekte:
 
 - **Emu68** – Michal Schulz und Mitwirkende (68k-JIT, MPL-2.0)
 - **AGA-Storm** (früher AGA-PiStorm) – Astair86 und Mitwirkende

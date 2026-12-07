@@ -2922,7 +2922,7 @@ static void osd_draw(const struct osd_fb *f)
     if (y < f->y0) y = f->y0;
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);          /* frame */
     osd_fill(f, x, y, w, h, back);
-    const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "BM-AMIGA SETTINGS" : "BM-AMIGA EINSTELLUNGEN");
+    const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "PI4000 SETTINGS" : "PI4000 EINSTELLUNGEN");
     osd_text(f, x + 10, y + 4, t, white);
     osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);  /* orange accent line */
     if (first > 0) osd_text(f, x + w - 22, y + 4, "<", orange);
