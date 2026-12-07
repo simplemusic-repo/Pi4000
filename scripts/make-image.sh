@@ -29,6 +29,10 @@ OUT="$REPO_ROOT/work/out"
 SIZE_MB=${SIZE_MB:-256}   # nur die Boot-Partition: die Datenpartition (exFAT) legt Pi4000 beim ersten Start selbst an
 
 IMG="$OUT/Pi4000v${VERSION}.img"
+# Testphase: gleich eine exFAT-Datenpartition (PI4000) mit allen Ordnern und
+# amiga/log.txt ins Image. EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
+# ersten Start selbst an (aus pi4000/daten).
+EXFAT_MB=${EXFAT_MB:-1024}
 
 BOOT_MB=256
 DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest
@@ -84,15 +88,29 @@ mkdir -p "$OUT"
 rm -f "$IMG"
 
 # --- Image-Datei anlegen ---
-info "Lege ${SIZE_MB} MB Image an..."
-truncate -s "${SIZE_MB}M" "$IMG"
+if [[ $EXFAT_MB -gt 0 && $SIZE_MB -le $BOOT_MB ]]; then
+    info "Lege $(( 260 + EXFAT_MB )) MB Image an (Boot + ${EXFAT_MB} MB exFAT)..."
+    truncate -s "$(( 260 + EXFAT_MB ))M" "$IMG"
+else
+    EXFAT_MB=0
+    info "Lege ${SIZE_MB} MB Image an..."
+    truncate -s "${SIZE_MB}M" "$IMG"
+fi
 
 # --- Partitionstabelle (MBR) ---
 # Sektor-Rechnungen (parted in MiB):
 BOOT_END=$(( BOOT_MB + 1 ))   # 1 MiB Puffer am Anfang
 DATA_END=$(( BOOT_END + DATA_MB ))
 
-if [[ $SIZE_MB -le $BOOT_MB ]]; then
+if [[ $EXFAT_MB -gt 0 ]]; then
+    info "Partitioniere: FAT32 Boot + exFAT Daten (${EXFAT_MB} MB)..."
+    parted -s "$IMG" \
+        mklabel msdos \
+        mkpart primary fat32   1MiB   256MiB \
+        mkpart primary fat32   260MiB 100% \
+        set 1 boot on
+    printf '\x07' | dd of="$IMG" bs=1 seek=$(( 446 + 16 + 4 )) conv=notrunc status=none   # Typ 0x07: exFAT
+elif [[ $SIZE_MB -le $BOOT_MB ]]; then
     # Nur Boot-Partition
     info "Partitioniere: FAT32 Boot-only (${SIZE_MB} MB)..."
     parted -s "$IMG" \
@@ -256,6 +274,24 @@ if true; then
     mcopy -i "$D" "$REPO_ROOT/image/bm-amiga.ini" "$R/amiga/bm-amiga.ini"
 
     info "Daten fertig."
+fi
+
+# --- Testphase: die exFAT-Datenpartition gleich mit Inhalt ---
+if [[ $EXFAT_MB -gt 0 ]]; then
+    command -v mkfs.exfat &>/dev/null || error "mkfs.exfat fehlt. sudo apt install exfatprogs"
+    info "Formatiere Datenpartition (exFAT, ${EXFAT_MB} MB) und fülle sie..."
+    TX=$(mktemp -d)
+    truncate -s "${EXFAT_MB}M" "$TX/p2.img"
+    mkfs.exfat -q -L PI4000 "$TX/p2.img" >/dev/null
+    dd if="$TX/p2.img" of="$IMG" bs=1M seek=260 conv=notrunc,sparse status=none
+    mcopy -s -i "$P1" ::pi4000/daten/amiga "$TX/"
+    : > "$TX/amiga/log.txt"                           # Protokoll an
+    gcc -O1 -w -DBM_FAT_HOST_TEST -o "$TX/exfat_put" "$REPO_ROOT/tools/exfat_put.c" \
+        "$REPO_ROOT/tools/tests/sd_file.c" "$REPO_ROOT/machine/arm/bm_fat.c"
+    mkdir "$TX/root"; mv "$TX/amiga" "$TX/root/"
+    "$TX/exfat_put" "$IMG" 2 "$TX/root" >/dev/null || error "exFAT füllen fehlgeschlagen"
+    rm -rf "$TX"
+    info "  exFAT PI4000: amiga/... und amiga/log.txt"
 fi
 
 # --- Partition-3-Info (AmigaOS HDD) ---
