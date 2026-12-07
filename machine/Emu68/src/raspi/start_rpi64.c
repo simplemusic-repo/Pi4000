@@ -256,7 +256,12 @@ static void draw_logo_rgb(uint32_t start_x, uint32_t start_y, uint32_t scale, ui
  * rectangle drawing and keeps USB callbacks responsive.
  */
 #define FRF_PI3_RELEASE_VERSION "1.124-Pi3 RC1"
+#ifdef FRF_VIRTUAL_AGA
+#include "bm_version.h"
+#define FRF_PI3_RELEASE_TITLE "BMAmiga v" BM_VERSION " - EMU68AGA " FRF_PI3_RELEASE_VERSION
+#else
 #define FRF_PI3_RELEASE_TITLE "FRF EMU68AGA Bare Metal v" FRF_PI3_RELEASE_VERSION
+#endif
 static volatile uint32_t post_flags;
 static uint64_t post_start_tick;
 static volatile uint32_t post_times[6];

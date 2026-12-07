@@ -22,11 +22,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-VERSION=$(git -C "$REPO_ROOT" describe --always --dirty 2>/dev/null || echo "dev")
+# Versionsname: BMAmigav0.01, BMAmigav0.02 ... aus der Datei VERSION
+VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.00")
 OUT="$REPO_ROOT/work/out"
 SIZE_MB=${SIZE_MB:-2048}
 
-IMG="$OUT/bm-amiga-${SIZE_MB}mb-$VERSION.img"
+IMG="$OUT/BMAmigav${VERSION}.img"
 
 BOOT_MB=256
 DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest

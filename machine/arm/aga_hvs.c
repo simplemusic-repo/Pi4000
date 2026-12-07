@@ -1440,7 +1440,11 @@ static int cur_black;       /* live list = empty one (RGB port only) */
 static volatile uint32_t frf_osd_native_video_active;
 int aga_osd_keyboard_active(void)
 {
-    return __atomic_load_n(&frf_osd_native_video_active,__ATOMIC_ACQUIRE)!=0u;
+    /* BM-Amiga: F11/F12 work whenever the video output runs - not only while
+       a frame counts as "native AGA" (that flips on the Kickstart screen and
+       swallowed the hotkeys). */
+    (void)frf_osd_native_video_active;
+    return video_ok;
 }
 
 /* Native game output owns HDMI until an explicit P96/ASL yield.
@@ -3294,6 +3298,9 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
        Sandbox up, that is the case worth looking at, so show a
        black plane with the numbers on it instead. Outside the sandbox
        nothing changes, desktop untouched. */
+    /* BM-Amiga: while a menu is open the Amiga picture is always shown, so
+       the menu drawn into it is always visible. */
+    if (osd_open) native_active = 1;
     if (!native_active) {
 #if defined(FRF_VIRTUAL_AGA) && defined(FRF_RTG_HANDOFF)
         if (frf_rtg_display.force_pal_until_rtg) {
