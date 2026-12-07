@@ -382,6 +382,12 @@ bool tuh_hid_receive_report(uint8_t daddr, uint8_t idx) {
 
   return true;
 }
+/* Pi4000: the interrupt IN endpoint of a HID interface (0 = none), for the keyboard watchdog */
+uint8_t frf_tuh_hid_ep_in(uint8_t daddr, uint8_t idx) {
+  hidh_interface_t* p_hid = get_hid_itf(daddr, idx);
+  return p_hid ? p_hid->ep_in : 0;
+}
+
 bool tuh_hid_receive_abort(uint8_t dev_addr, uint8_t idx) {
   hidh_interface_t* p_hid = get_hid_itf(dev_addr, idx);
   TU_VERIFY(p_hid);

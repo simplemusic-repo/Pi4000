@@ -1455,6 +1455,9 @@ static bool handle_channel_out_slave(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t 
 #endif
 
 #if CFG_TUH_DWC2_DMA_ENABLE
+#ifdef FRF_USB_TINYUSB
+void frf_hcd_unhandled_halt(uint32_t hcint);
+#endif
 static bool handle_channel_in_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hcint) {
   hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
   dwc2_channel_t* channel = &dwc2->channel[ch_id];
@@ -1524,6 +1527,9 @@ static bool handle_channel_in_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hci
         channel->hcsplt = hcsplt.value;
         channel_xfer_in_retry(dwc2, ch_id, hcint);
       }
+#ifdef FRF_USB_TINYUSB
+      else { frf_hcd_unhandled_halt(hcint); channel_xfer_in_retry(dwc2, ch_id, hcint); }
+#endif
     } else if (hcint & HCINT_ACK) {
       xfer->err_count = 0;
       channel->hcintmsk &= ~HCINT_ACK;
@@ -1570,10 +1576,77 @@ static bool handle_channel_in_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hci
         channel_xfer_in_retry(dwc2, ch_id, hcint);
       }
     }
+#ifdef FRF_USB_TINYUSB
+    else {
+      // Pi4000: a halt with no cause handled above used to leave the channel allocated and the endpoint busy for
+      // good - a keyboard then went silent for seconds. Retry it like a NAK instead.
+      frf_hcd_unhandled_halt(hcint);
+      xfer->err_count = 0;
+      hcsplt.split_compl = 0;
+      channel->hcsplt = hcsplt.value;
+      channel_xfer_in_retry(dwc2, ch_id, hcint);
+    }
+#endif
   }
 
   return is_done;
 }
+
+#ifdef FRF_USB_TINYUSB
+/* Pi4000 keyboard watchdog (frf_tinyusb_host.c): what state an IN endpoint is in, and a kick when it is stuck. */
+volatile uint32_t frf_hcd_unhandled_count, frf_hcd_unhandled_last;
+void frf_hcd_unhandled_halt(uint32_t hcint) { frf_hcd_unhandled_count++; frf_hcd_unhandled_last = hcint; }
+
+/* o[0] bits: 0 endpoint open, 1 xfer_pending, 2 aborting, 3 SOF irq on, 4 channel allocated, 5 channel enabled (hw)
+   o[1] uframe_countdown, o[2] channel hcint, o[3] channel id (255 none) */
+void frf_hcd_ep_probe(uint8_t daddr, uint8_t ep_addr, uint32_t o[4]) {
+  dwc2_regs_t* dwc2 = DWC2_REG(0);
+  const uint8_t ep_num = tu_edpt_number(ep_addr), ep_dir = tu_edpt_dir(ep_addr);
+  o[0] = o[1] = o[2] = 0; o[3] = 255;
+  const uint8_t ep_id = edpt_find_opened(daddr, ep_num, ep_dir, false);
+  if (ep_id >= CFG_TUH_DWC2_ENDPOINT_MAX) return;
+  const hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  o[0] |= 1u;
+  if (edpt->xfer_pending) o[0] |= 2u;
+  if (edpt->aborting) o[0] |= 4u;
+  if (dwc2->gintmsk & GINTMSK_SOFM) o[0] |= 8u;
+  o[1] = edpt->uframe_countdown;
+  const uint8_t ch_id = channel_find_enabled(dwc2, daddr, ep_num, ep_dir);
+  if (ch_id < 16) {
+    o[0] |= 16u;
+    if (dwc2->channel[ch_id].hcchar & HCCHAR_CHENA) o[0] |= 32u;
+    o[2] = dwc2->channel[ch_id].hcint;
+    o[3] = ch_id;
+  }
+}
+
+/* 1 = something was stuck and got restarted */
+int frf_hcd_ep_kick(uint8_t daddr, uint8_t ep_addr) {
+  dwc2_regs_t* dwc2 = DWC2_REG(0);
+  const uint8_t ep_num = tu_edpt_number(ep_addr), ep_dir = tu_edpt_dir(ep_addr);
+  const uint8_t ep_id = edpt_find_opened(daddr, ep_num, ep_dir, false);
+  if (ep_id >= CFG_TUH_DWC2_ENDPOINT_MAX) return 0;
+  hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  if (edpt->xfer_pending && !(dwc2->gintmsk & GINTMSK_SOFM)) {
+    // waiting for a start of frame that nobody listens for
+    edpt->uframe_countdown = 0;
+    dwc2->gintsts = GINTSTS_SOF;
+    dwc2->gintmsk |= GINTMSK_SOFM;
+    return 1;
+  }
+  const uint8_t ch_id = channel_find_enabled(dwc2, daddr, ep_num, ep_dir);
+  if (ch_id < 16 && !(dwc2->channel[ch_id].hcchar & HCCHAR_CHENA) && !_hcd_data.xfer[ch_id].aborting &&
+      !(dwc2->haint & (1u << ch_id))) {
+    // a channel that is halted, still allocated, and has no interrupt pending: parked for good
+    dwc2->channel[ch_id].hcint = dwc2->channel[ch_id].hcint;
+    channel_dealloc(dwc2, ch_id);
+    edpt->xfer_pending = 0;
+    hcd_event_xfer_complete(daddr, ep_addr, 0, XFER_RESULT_FAILED, false);
+    return 2;
+  }
+  return 0;
+}
+#endif
 
 static bool handle_channel_out_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hcint) {
   hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];

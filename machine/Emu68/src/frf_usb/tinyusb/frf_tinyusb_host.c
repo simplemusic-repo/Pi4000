@@ -219,6 +219,7 @@ static volatile uint32_t frf_usb_reports,frf_usb_enumerations;
 static volatile uint32_t frf_r23_keyboard_report_ok,frf_r23_gamepad_kbd_blocked;
 static volatile uint32_t frf_r23_malformed_kbd,frf_r23_keyboard_last;
 static volatile uint32_t frf_r23_keyboard_last_mount;
+static volatile uint32_t frf_kbd_last_ms;   /* Pi4000: last keyboard report (watchdog) */
 
 /* Record RAW successful USB HID packets before any gamepad decoder.
    This identifies controller-synced-but-not-delivered failures. */
@@ -636,6 +637,7 @@ void tuh_hid_report_received_cb(uint8_t addr,uint8_t idx,
         (void)tuh_vid_pid_get(addr,&vid,&pid);
         if(frf_r23_keyboard_allowed(vid,pid,protocol,len)) {
             frf_native_usb_keyboard_boot_report(data);
+            frf_kbd_last_ms=tusb_time_millis_api();   /* Pi4000 keyboard watchdog */
             ++frf_usb_reports;
             ++frf_r23_keyboard_report_ok;
             frf_r23_keyboard_last=((uint32_t)addr<<16)|idx;
@@ -718,6 +720,35 @@ static void frf_post_pi3_live(uint32_t port)
         frf_tinyusb_msc_capacity(),post_last_vidpid};
     frf_post_pi3_summary(a);
 }
+/* Pi4000: a keyboard asked for a report every 500 ms (SET_IDLE) that has said
+   nothing for 1.5 s is stuck in the host controller - see what state its IN
+   endpoint is in (amiga/log.txt) and restart it. */
+extern uint8_t frf_tuh_hid_ep_in(uint8_t daddr, uint8_t idx);
+extern void frf_hcd_ep_probe(uint8_t daddr, uint8_t ep_addr, uint32_t o[4]);
+extern int frf_hcd_ep_kick(uint8_t daddr, uint8_t ep_addr);
+extern volatile uint32_t frf_hcd_unhandled_count, frf_hcd_unhandled_last;
+extern void bm_log_ev(int type, int code, int aux, uint32_t val) __attribute__((weak));
+static void frf_kbd_watchdog(void) {
+    const uint32_t mount=frf_r23_keyboard_last_mount;
+    if(!mount)return;
+    const uint32_t now=tusb_time_millis_api();
+    if(!frf_kbd_last_ms){frf_kbd_last_ms=now;return;}
+    if((uint32_t)(now-frf_kbd_last_ms)<1500u)return;
+    const uint8_t addr=(uint8_t)(mount>>16),idx=(uint8_t)mount;
+    const uint8_t ep=frf_tuh_hid_ep_in(addr,idx);
+    frf_kbd_last_ms=now;                 /* look again in 1.5 s */
+    if(!ep)return;
+    uint32_t o[4];
+    frf_hcd_ep_probe(addr,ep,o);
+    const int busy=!tuh_hid_receive_ready(addr,idx);
+    int kicked=frf_hcd_ep_kick(addr,ep);
+    if(!busy){ (void)tuh_hid_receive_report(addr,idx); kicked|=4; }
+    if(bm_log_ev){
+        bm_log_ev(6,(int)(o[0]|(busy?64u:0u)),kicked,(o[3]<<24)|(o[2]&0xffffffu));
+        bm_log_ev(7,(int)(frf_hcd_unhandled_count&0xffu),0,frf_hcd_unhandled_last);
+    }
+}
+
 void frf_tinyusb_host_main(void)
 {
     /* Dump actual Synopsys ID and GHWCFG2 before changing the core. */
@@ -823,6 +854,7 @@ void frf_tinyusb_host_main(void)
         }
 
         frf_hid_watch_retry(); /* R38: recover ALL idle HID IN endpoints */
+        frf_kbd_watchdog();    /* Pi4000: a keyboard that went silent */
         /* USPi USBGamePadDeviceGetReport fallback, only when the exact
            receiver has not produced interrupt-IN packets recently. */
         const uint32_t ctl_now=tusb_time_millis_api();

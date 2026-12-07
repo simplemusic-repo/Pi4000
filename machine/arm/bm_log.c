@@ -159,6 +159,25 @@ static void drain(void)
         case 5:
             p = lstr(p, c.aux ? "MENUE  offen" : "MENUE  zu");
             break;
+        case 6: {   /* keyboard watchdog: endpoint state, what was done */
+            static const char hex[] = "0123456789ABCDEF";
+            p = lstr(p, "USB    Tastatur 1,5 s stumm! Zustand ");
+            *p++ = hex[(c.code >> 4) & 15]; *p++ = hex[c.code & 15];
+            p = lstr(p, " Kanal ");
+            uint32_t ch = c.val >> 24;
+            if (ch == 255) p = lstr(p, "-"); else p = num(p, ch, 1);
+            p = lstr(p, " hcint ");
+            for (int i = 20; i >= 0; i -= 4) *p++ = hex[(c.val >> i) & 15];
+            p = lstr(p, (c.aux & 3) ? " -> neu angestossen" : (c.aux & 4) ? " -> neu angefordert" : " -> nichts gefunden");
+            break;
+        }
+        case 7: {
+            static const char hex[] = "0123456789ABCDEF";
+            p = lstr(p, "USB    unbehandelte Halts bisher "); p = num(p, c.code, 1);
+            p = lstr(p, ", letzter hcint ");
+            for (int i = 28; i >= 0; i -= 4) *p++ = hex[(c.val >> i) & 15];
+            break;
+        }
         default:
             p = lstr(p, "?");
         }
