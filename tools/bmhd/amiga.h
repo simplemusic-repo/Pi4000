@@ -248,6 +248,17 @@ static inline LONG AddBootNode(struct Library *eb, LONG pri, ULONG flags, struct
     __asm__ volatile("jsr -36(%%a6)" : "=r"(r), "+r"(d1), "+r"(a0), "+r"(a1) : "0"(d0), "r"(a6) : "cc", "memory");
     return r;
 }
+static inline APTR AllocConfigDev(struct Library *eb)
+{
+    register APTR r __asm__("d0"); register APTR a6 __asm__("a6") = eb;
+    __asm__ volatile("jsr -48(%%a6)" : "=r"(r) : "r"(a6) : "d1", "a0", "a1", "cc", "memory");
+    return r;
+}
+static inline void AddConfigDev(struct Library *eb, APTR cd)
+{
+    register APTR a0 __asm__("a0") = cd; register APTR a6 __asm__("a6") = eb;
+    __asm__ volatile("jsr -30(%%a6)" : "+r"(a0) : "r"(a6) : "d0", "d1", "a1", "cc", "memory");
+}
 static inline APTR FindConfigDev(struct Library *eb, APTR old, LONG manuf, LONG prod)
 {
     register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = old; register LONG d0 __asm__("d0") = manuf;

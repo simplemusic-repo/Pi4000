@@ -685,6 +685,43 @@ static void mount_folder(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u
 
 /* ---- device entry points (called through stubs.S) ------------------------- */
 
+
+/* A board of our own for the boot: strap boots a DOS drive by calling the
+   BootPoint of the board its boot node names, and that code starts
+   dos.library (UAE's hard disk board does the same). In RAM: a ConfigDev
+   whose diag area (er_Reserved0c) holds just the boot code. */
+static APTR boot_board(struct Library *eb)
+{
+    static const UBYTE code[] = {
+        0x43, 0xFA, 0x00, 0x18,         /* lea   dosname(pc),a1          */
+        0x2C, 0x78, 0x00, 0x04,         /* movea.l 4.w,a6                */
+        0x4E, 0xAE, 0xFF, 0xA0,         /* jsr   FindResident(a6)        */
+        0x4A, 0x80,                     /* tst.l d0                      */
+        0x67, 0x08,                     /* beq.s done                    */
+        0x20, 0x40,                     /* movea.l d0,a0                 */
+        0x20, 0x68, 0x00, 0x16,         /* movea.l rt_Init(a0),a0        */
+        0x4E, 0x90,                     /* jsr   (a0)                    */
+        0x4E, 0x75,                     /* done: rts                     */
+        'd','o','s','.','l','i','b','r','a','r','y',0
+    };
+    UBYTE *da = AllocMem(64, MEMF_PUBLIC | MEMF_CLEAR);
+    UBYTE *cd = AllocConfigDev(eb);
+    if (!da || !cd) return 0;
+    da[0] = 0x90;                       /* da_Config: DAC_WORDWIDE | DAC_CONFIGTIME */
+    da[3] = 64;                         /* da_Size                       */
+    da[7] = 16;                         /* da_BootPoint: the code below  */
+    for (unsigned i = 0; i < sizeof code; i++) da[16 + i] = code[i];
+    CacheClearU();
+    cd[16] = 0xC0 | 0x10;               /* er_Type: Zorro II, diag area valid */
+    cd[17] = 0x70;                      /* er_Product                    */
+    *(UWORD *)(cd + 20) = 0x6d73;       /* er_Manufacturer               */
+    *(ULONG *)(cd + 28) = (ULONG)da;    /* er_Reserved0c: the diag area  */
+    *(ULONG *)(cd + 32) = (ULONG)da;    /* cd_BoardAddr                  */
+    *(ULONG *)(cd + 36) = 0x10000;      /* cd_BoardSize                  */
+    AddConfigDev(eb, cd);
+    return cd;
+}
+
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
 {
     d->seg = seg;
@@ -711,7 +748,8 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     struct Library *eb = OpenLibrary("expansion.library", 36);
     UBYTE *blk = AllocMem(512, MEMF_PUBLIC);
     if (eb && blk) {
-        APTR cd = FindConfigDev(eb, 0, 0x6d73, 2);    /* the Emu68 ROM board, for booting */
+        APTR cd = boot_board(eb);                      /* our own, for booting - as UAE does */
+        if (!cd) cd = FindConfigDev(eb, 0, 0x6d73, 2); /* else the Emu68 ROM board's */
         for (ULONG u = 0; u < n && u < BMHD_UNITS; u++)
             if (!d->mb->unit_info[u].present) continue;
             else if (d->mb->unit_info[u].flags & BMHD_UF_FOLDER) mount_folder(d, eb, cd, u);
