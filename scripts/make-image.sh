@@ -3,7 +3,7 @@
 #
 # Partitionslayout:
 #   Partition 1: FAT32  256 MB   BMAMIGA-BOO  — Pi-Firmware, Emu68, Kickstart initramfs
-#   Partition 2: FAT32  256 MB   BM-AMIGA     — amiga/rom/, amiga/adf/, amiga/config/
+#   Partition 2: FAT32  256 MB   BM-AMIGA     — amiga/rom|adf|config|hdf|hdd/
 #                                               (PC-lesbar, kein AmigaOS-Zugriff)
 #   Partition 3: 0x76   Rest     (leer)        — Emu68 Virtual: AmigaOS sieht dies als
 #                                               SCSI-Festplatte (brcm-emmc.device)
@@ -36,7 +36,8 @@ DATA_MB=256    # FAT32-Daten-Partition (PC-lesbar)
 # Partition 3 bekommt den Rest
 
 FW=${FW:-$REPO_ROOT/work/firmware}
-KERNEL=${KERNEL:-$REPO_ROOT/work/build/Emu68.img}
+KERNEL=${KERNEL:-$REPO_ROOT/work/build/Emu68-pi3.img}
+KERNEL4=${KERNEL4:-$REPO_ROOT/work/build/Emu68-pi4.img}
 INITRAMFS=${INITRAMFS:-$REPO_ROOT/work/build/initramfs}
 
 # Farben
@@ -69,7 +70,8 @@ done
 
 [[ -f "$FW/start.elf" ]] || error "$FW/start.elf fehlt → zuerst: scripts/setup.sh"
 [[ -f "$FW/fixup.dat"  ]] || error "$FW/fixup.dat fehlt → zuerst: scripts/setup.sh"
-[[ -f "$KERNEL"        ]] || error "$KERNEL fehlt → zuerst: scripts/build-kernel.sh"
+[[ -f "$KERNEL"        ]] || error "$KERNEL fehlt → zuerst: PI=3 scripts/build-kernel.sh"
+[[ -f "$KERNEL4"       ]] || error "$KERNEL4 fehlt → zuerst: PI=4 scripts/build-kernel.sh"
 
 # initramfs automatisch erstellen
 if [[ ! -f "$INITRAMFS" ]]; then
@@ -178,6 +180,10 @@ fi
 # --- Boot-Konfiguration ---
 info "Schreibe Boot-Konfiguration..."
 mcopy -i "$P1" "$REPO_ROOT/image/config.txt" ::
+# floppy.txt (include-Datei von config.txt)
+if [[ -f "$REPO_ROOT/image/floppy.txt" ]]; then
+    mcopy -i "$P1" "$REPO_ROOT/image/floppy.txt" ::floppy.txt
+fi
 
 cat > "$OUT/cmdline.txt" <<'EOF'
 dwc_otg.fiq_fix_enable=1 dwc_otg.speed=1
@@ -187,7 +193,9 @@ mcopy -i "$P1" "$OUT/cmdline.txt" ::cmdline.txt
 
 # --- Emu68 Kernel + initramfs ---
 info "Kopiere Emu68 Kernel..."
-mcopy -i "$P1" "$KERNEL" ::Emu68.img
+# Der Pi-Bootloader wählt über [pi3]/[pi4] in config.txt den passenden Kernel
+mcopy -i "$P1" "$KERNEL"  ::kernel-pi3.img
+mcopy -i "$P1" "$KERNEL4" ::kernel-pi4.img
 info "Kopiere initramfs..."
 mcopy -i "$P1" "$INITRAMFS" ::initramfs
 
@@ -203,9 +211,20 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
 
     info "Erstelle Verzeichnisstruktur auf Daten-Partition..."
     mmd -i "$P2" ::amiga 2>/dev/null || true
-    for subdir in rom adf config; do
+    for subdir in rom adf config hdf hdd; do
         mmd -i "$P2" "::amiga/$subdir" 2>/dev/null || true
     done
+    # Kurze Hinweise in jedem Ordner (wie bei BMCA)
+    TMPI=$(mktemp -d)
+    printf 'Kickstart-ROMs, benannt als kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS: aros.rom\r\n' > "$TMPI/rom.txt"
+    printf 'Disketten-Images (.adf)\r\n' > "$TMPI/adf.txt"
+    printf 'Amiga-Modelle als .uae (A500, A1200, A3000, A4000).\r\nEigene .uae (z. B. aus WinUAE/Amiberry) einfach dazulegen.\r\n' > "$TMPI/config.txt"
+    printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
+    printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
+    for subdir in rom adf config hdf hdd; do
+        mcopy -i "$P2" "$TMPI/$subdir.txt" "::amiga/$subdir/_info.txt" 2>/dev/null || true
+    done
+    rm -rf "$TMPI"
 
     # ROMs kopieren (Kick31 für Test — bei Release weglassen!)
     ROM_COPIED=0
@@ -232,12 +251,11 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     fi
     [[ $ADF_COUNT -eq 0 ]] && warn "Keine ADF-Dateien in work/amiga/adf/ — bitte manuell ablegen"
 
-    # Konfigurations-Templates kopieren
-    if [[ -d "$REPO_ROOT/image/config" ]]; then
-        for cfg in "$REPO_ROOT/image/config/"*; do
-            [[ -f "$cfg" ]] && mcopy -i "$P2" "$cfg" "::amiga/config/" 2>/dev/null || true
-        done
-    fi
+    # Amiga-Modelle (.uae wie bei BMCA) und gewähltes Modell
+    for cfg in "$REPO_ROOT/image/config/"*.uae; do
+        [[ -f "$cfg" ]] && mcopy -i "$P2" "$cfg" "::amiga/config/"
+    done
+    mcopy -i "$P2" "$REPO_ROOT/image/bm-amiga.ini" "::amiga/bm-amiga.ini"
 
     info "Daten-Partition (FAT32) fertig."
 fi
@@ -268,4 +286,4 @@ echo "   HDToolBox → 'DH0' (Partition 3) als AmigaDOS formatieren"
 echo ""
 echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/kick31.rom"
 echo " ADFs ablegen:  Laufwerk BM-AMIGA → amiga/adf/*.adf"
-echo " OSD öffnen:    Ctrl+Alt+F12"
+echo " Tasten:        F11 Einstellungen, F12 Disketten, Shift+F12 Amiga-Modell"

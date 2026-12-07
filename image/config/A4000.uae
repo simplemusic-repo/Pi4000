@@ -1,0 +1,39 @@
+; BM-Amiga - Amiga 4000 (Standard)
+; 68040 25 MHz, AGA, 2 MB Chip + 16 MB Fast (Zorro III), Kickstart 3.1
+;
+; Format wie WinUAE/Amiberry: eigene .uae einfach in amiga/config dazulegen.
+; BM-Amiga wertet aus:
+;   kickstart_rom_file  Datei in amiga/rom (kick13, kick20, kick31 ... oder voller
+;                       Dateiname). Leer = passende Version zum Modell, :AROS = AROS
+;   chipset             aga oder ecs (ocs/ecs_agnus/ecs_denise laufen als ECS)
+;   ntsc                false = PAL, true = NTSC
+;   chipmem_size        1 = 512 KB, 2 = 1 MB, 4 = 2 MB
+;   bogomem_size        Slow-RAM wird dem Chip-RAM zugeschlagen (512+512 KB = 1 MB)
+;   z3mem_size          Zorro-III-Fast-RAM in MB (0, 16, 32, 64, 128)
+;   floppy0, floppy1    ADF aus amiga/adf, das beim Start eingelegt wird
+;   bm_*                Bild-Einstellungen (F11 -> Bild -> Speichern)
+; Die CPU ist immer der 68040-JIT von Emu68: cpu_* Werte werden ignoriert.
+; Einstellungen aendern: F11.
+
+config_description=Amiga 4000 (Standard)
+config_hardware=true
+
+kickstart_rom_file=kick31
+kickstart_ext_rom_file=
+
+chipset_compatible=A4000
+chipset=aga
+ntsc=false
+cpu_model=68040
+
+chipmem_size=4
+bogomem_size=0
+fastmem_size=0
+z3mem_size=16
+
+nr_floppies=2
+floppy0=
+floppy1=
+
+joyport0=mouse
+joyport1=joy0

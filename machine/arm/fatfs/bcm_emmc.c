@@ -12,9 +12,11 @@
  */
 
 #include "bcm_emmc.h"
+/* Standard headers before support.h: support.h defines __used__ which
+ * clashes with glibc cdefs.h's __has_attribute(__used__) check. */
+#include <stddef.h>
 #include <support.h>        /* kprintf, ARM_PERIIOBASE                        */
 #include <devicetree.h>     /* dt_find_node, dt_get_property                  */
-#include <stddef.h>
 
 /* ── SDHCI register offsets (32-bit words) ─────────────────────────────── */
 #define SDHCI_ARG2          0x00

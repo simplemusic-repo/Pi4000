@@ -194,9 +194,10 @@ static uint8_t hid_to_amiga(uint8_t h)
     case 0x3e: return 0x54; case 0x3f: return 0x55;
     case 0x40: return 0x56; case 0x41: return 0x57;
     case 0x42: return 0x58; case 0x43: return 0x59; /* F1..F10 */
-    /* FRF private OSD event: F12 has no native Amiga scancode.
-     * It must never pass into virtual CIA as a fictional Amiga key. */
-    case 0x45: return 0x7e;                       /* PC F12 -> OSD only */
+    /* FRF private OSD events: F11/F12 have no native Amiga scancodes.
+     * They must never pass into virtual CIA as fictional Amiga keys. */
+    case 0x44: return 0x7f;                       /* PC F11 -> OSD settings only */
+    case 0x45: return 0x7e;                       /* PC F12 -> OSD floppy only */
 
     case 0x49: return 0x5f;                       /* Insert -> Help */
     case 0x4c: return 0x46;                       /* Delete */

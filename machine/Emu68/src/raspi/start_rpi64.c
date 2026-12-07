@@ -438,8 +438,45 @@ static void post_expanded(uint32_t flags)
 }
 #endif
 
+/* BM-Amiga: a progress bar under the splash instead of the POST window.
+   Steps come from frf_boot_stage() and frf_boot_progress() (settings,
+   Kickstart, floppies); it only ever moves forward. */
+static uint32_t pb_x, pb_y, pb_w, pb_h;
+static volatile uint32_t pb_pct;
+static void pb_draw(void)
+{
+    if (!framebuffer || !pb_w || __atomic_load_n(&post_stop,__ATOMIC_ACQUIRE)) return;
+    if (__atomic_exchange_n(&post_lock,1u,__ATOMIC_ACQUIRE)) return;
+    const uint16_t frame = 0xc618u, track = 0x0000u, fill = 0xfb20u, shine = 0xfd80u;
+    uint32_t pct = __atomic_load_n(&pb_pct,__ATOMIC_ACQUIRE);
+    if (pct > 100u) pct = 100u;
+    uint32_t iw = pb_w - 6u, ih = pb_h - 6u, fw = iw * pct / 100u;
+    post_rect(pb_x, pb_y, pb_w, 2, frame);
+    post_rect(pb_x, pb_y + pb_h - 2u, pb_w, 2, frame);
+    post_rect(pb_x, pb_y, 2, pb_h, frame);
+    post_rect(pb_x + pb_w - 2u, pb_y, 2, pb_h, frame);
+    post_rect(pb_x + 3u, pb_y + 3u, iw, ih, track);
+    if (fw) {
+        post_rect(pb_x + 3u, pb_y + 3u, fw, ih, fill);
+        post_rect(pb_x + 3u, pb_y + 3u, fw, ih / 3u ? ih / 3u : 1u, shine);
+    }
+    __asm__ volatile("dsb ishst" ::: "memory");
+    __atomic_store_n(&post_lock,0u,__ATOMIC_RELEASE);
+}
+void frf_boot_progress(unsigned pct)
+{
+    uint32_t cur = __atomic_load_n(&pb_pct,__ATOMIC_ACQUIRE);
+    if (pct <= cur) return;
+    __atomic_store_n(&pb_pct,pct,__ATOMIC_RELEASE);
+    pb_draw();
+}
+
 static void frf_post_draw(void)
 {
+    /* BM-Amiga: no diagnostic window - only the progress bar */
+    pb_draw();
+    return;
+
     if (__atomic_load_n(&post_stop,__ATOMIC_ACQUIRE)) return;
     if (!framebuffer || pitch<fb_width*2u || fb_width<340u ||
         fb_height<246u) return;
@@ -976,6 +1013,10 @@ void frf_boot_stage(unsigned stage)
         }
     }
     __atomic_fetch_or(&post_flags,1u<<stage,__ATOMIC_ACQ_REL);
+    {
+        static const uint8_t pct[6] = { 0, 5, 72, 82, 92, 100 };
+        if (stage <= 5u) frf_boot_progress(pct[stage]);
+    }
     frf_post_draw();
     /* Stop all CPU1 framebuffer writes before Amiga owns video memory. */
     if (stage==5u) {
@@ -1109,6 +1150,13 @@ void display_logo()
         uint32_t lx = (sz.width > lw) ? (sz.width - lw) / 2 : 0;
         uint32_t ly = (sz.height > lh) ? (sz.height - lh) / 2 : 0;
         draw_logo_rgb(lx, ly, sc);
+        /* progress bar: two thirds of the picture's width, below it */
+        pb_w = lw * 2u / 3u;
+        pb_h = sz.height / 60u; if (pb_h < 12u) pb_h = 12u;
+        pb_x = (sz.width - pb_w) / 2u;
+        pb_y = ly + lh + sz.height / 30u;
+        if (pb_y + pb_h + 4u > sz.height) pb_y = sz.height - pb_h - 4u;
+        pb_draw();
         tlsf_free(tlsf, emu68logo);
 #if defined(PISTORM_ANY_MODEL)
         tlsf_free(tlsf, pistormlogo);

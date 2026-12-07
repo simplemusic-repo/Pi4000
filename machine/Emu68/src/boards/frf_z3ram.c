@@ -62,3 +62,28 @@ static struct ExpansionBoard frf_z3_board = {
 };
 
 static void * __attribute__((used, section(".boards.z3"))) frf_z3_board_ref = &frf_z3_board;
+
+/* BM-Amiga: size from the .uae (z3mem_size). The backing memory was carved
+   for 128 MB in mmu_init(); a smaller board just uses the start of it.
+   Zorro III extended size codes: 0 = 16 MB ... 3 = 128 MB. */
+void frf_z3ram_configure(uint32_t mb)
+{
+    int code;
+    switch (mb) {
+    case 16:  code = 0; break;
+    case 32:  code = 1; break;
+    case 64:  code = 2; break;
+    case 128: code = 3; break;
+    default:  code = -1; break;
+    }
+    if (code < 0) {
+        frf_z3_board.enabled = 0;
+        kprintf("[BOARD] FRF ZIII Fast RAM: off\n");
+        return;
+    }
+    frf_z3_board.enabled = 1;
+    frf_z3_board.rom_size = mb << 20;
+    if (frf_z3ram_size > (mb << 20)) frf_z3ram_size = mb << 20;
+    frf_z3rom[1] = AC_NIB(code);
+    kprintf("[BOARD] FRF ZIII Fast RAM: %u MB\n", mb);
+}

@@ -27,6 +27,7 @@ static uint8_t usage_to_amiga(uint8_t h)
     case 0x37: return 0x39; case 0x38: return 0x3a;
     case 0x39: return 0x62; /* caps lock */
     case 0x49: return 0x5f; /* Insert -> Amiga Help, but not an OSD trigger */
+    case 0x44: return 0x7f; /* F11 -> private FRF OSD settings event, not Amiga key */
     case 0x45: return 0x7e; /* F12 -> private FRF OSD event, not Amiga key */
     case 0x4c: return 0x46; /* delete */
     case 0x4f: return 0x4e; case 0x50: return 0x4f;

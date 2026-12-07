@@ -1,0 +1,6 @@
+# BM-Amiga: DF0 Floppy Konfiguration
+# Diese Datei wird von config.txt eingebunden.
+# Standard: kein Floppy vorgewählt (Auswahl via OSD oder automatisch aus amiga/adf/)
+# Um ein bestimmtes ADF zu booten, Kickstart-ROM hier eintragen:
+#   initramfs kick.rom followkernel
+# (Wird von scripts/build-initramfs.sh automatisch mit dem ROM befüllt)

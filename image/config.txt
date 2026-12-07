@@ -2,35 +2,46 @@
 # Emu68 AGA bare-metal Amiga
 arm_64bit=1
 disable_overscan=1
-hdmi_force_hotplug=1
 disable_splash=1
-
-# Ton über HDMI
+enable_gic=0
+avoid_warnings=1
+enable_uart=1
+core_freq=250
+hdmi_force_hotplug=1
 hdmi_drive=2
-
-# 1080p / 50 Hz (PAL); für 720p50: hdmi_mode=19
-hdmi_group=1
-hdmi_mode=31
-
-# GPU-Speicher: Emu68 braucht wenig
 gpu_mem=32
+temp_soft_limit=70
+
+# Auflösung: der Pi übernimmt die native Auflösung des Monitors (EDID),
+# das Amiga-Bild wird in korrektem 4:3 hineinskaliert. Nur bei Problemen
+# eine feste Auflösung erzwingen, z. B.:
+#   1080p 50 Hz (TV, ruckelfreies PAL):  hdmi_group=1  hdmi_mode=31
+#   720p 50 Hz:                          hdmi_group=1  hdmi_mode=19
+#   1280x1024 60 Hz (5:4-Monitor):       hdmi_group=2  hdmi_mode=35
 
 # Kickstart ROM (+ optionale Boot-ADF) als initramfs an Emu68 übergeben.
 # Erstellt mit: scripts/build-initramfs.sh
 # Pfad: work/build/initramfs (wird von make-image.sh als initramfs kopiert)
 initramfs initramfs
 
-# Pi 3, 3+, 3A+, Zero 2 W
-[pi3]
-kernel=Emu68.img
-[pi3+]
-kernel=Emu68.img
-[pi02]
-kernel=Emu68.img
+# FRF: SD-Karte dem Emu68 ROM-Board-Treiber zugänglich machen.
+# 0x76-MBR-Partitionen erscheinen als Amiga-Festplatteneinheiten.
+dtoverlay=sdhc
 
-# Pi 4, 400, CM4
+# DF0 Auswahl (wird in make-image.sh aus image/floppy.txt generiert)
+include floppy.txt
+
+
+# Der Bootloader erkennt das Board selbst und lädt den passenden Kernel:
+# Pi 3, 3+, 3A+, Zero 2 W  → VideoCore-IV-Kernel
+[pi3]
+kernel=kernel-pi3.img
+[pi02]
+kernel=kernel-pi3.img
+
+# Pi 4, 400, CM4 → VideoCore-VI-Kernel
 [pi4]
-kernel=Emu68.img
+kernel=kernel-pi4.img
 max_framebuffers=2
 
 [all]

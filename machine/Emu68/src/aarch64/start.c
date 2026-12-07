@@ -605,6 +605,9 @@ uint32_t vid_memory = 16;
 
 #ifdef PISTORM_ANY_MODEL
 int rom_copy = 0;
+#ifdef FRF_VIRTUAL_AGA
+static int bm_rom_present(void) { extern const void *bm_boot_rom; return bm_boot_rom != 0; }
+#endif
 uint32_t bus_window_start = 0;  /* AGA-STORM: bus_window= */
 uint32_t bus_window_size = 0;
 extern void mmu_unmap(uintptr_t virt, uintptr_t length);
@@ -1408,6 +1411,20 @@ void boot(void *dtree)
     /* Setup platform (peripherals etc) */
     platform_init();
 
+#ifdef FRF_VIRTUAL_AGA
+    /* BM-Amiga: Amiga model (.uae), Kickstart and ADFs from the data
+       partition, read before anything below looks at chip RAM or the ROM. */
+    {
+        extern void bm_cfg_boot(void);
+        extern uint32_t bm_boot_chip_bytes, bm_boot_z3_mb;
+        extern void frf_z3ram_configure(uint32_t mb);
+        bm_cfg_boot();
+        if (aga_chip_size && bm_boot_chip_bytes && bm_boot_chip_bytes <= aga_chip_size)
+            aga_chip_size = bm_boot_chip_bytes;
+        frf_z3ram_configure(bm_boot_z3_mb);
+    }
+#endif
+
 #if defined(PISTORM)
     const uint8_t pistorm_model = pistorm_get_model();
     switch(pistorm_model)
@@ -1718,8 +1735,16 @@ void boot(void *dtree)
                 kprintf("[BOOT] CHIP7: aga.mmu ignored in standalone mode; Chip RAM governed at 7 MHz\n");
                 aga_use_mmu = 0;
             }
-            aga_glue_init((uint8_t *)aga_chip_base, aga_chip_size,
-                          (uint8_t *)(aga_chip_base + aga_chip_size), aga_chip_base + aga_chip_size, 0, aga_mode);
+            {
+#ifdef FRF_VIRTUAL_AGA
+                extern int bm_boot_ntsc;
+                int bm_ntsc = bm_boot_ntsc;
+#else
+                int bm_ntsc = 0;
+#endif
+                aga_glue_init((uint8_t *)aga_chip_base, aga_chip_size,
+                              (uint8_t *)(aga_chip_base + aga_chip_size), aga_chip_base + aga_chip_size, bm_ntsc, aga_mode);
+            }
             if (aga_mode && !aga_use_mmu) aga_chip_redirect = 1;
         }
 #endif
@@ -2084,10 +2109,15 @@ void boot(void *dtree)
             mmu_map(0xf80000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
         }
     }
+#ifdef FRF_VIRTUAL_AGA
+    else if ((initramfs_loc != NULL && initramfs_size != 0) || bm_rom_present())
+#else
     else if (initramfs_loc != NULL && initramfs_size != 0)
+#endif
     {
         extern uint32_t rom_mapped;
         uintptr_t frf_rom_size = initramfs_size;
+        const void *frf_rom_src = initramfs_loc;
 #ifdef FRF_VIRTUAL_AGA
         const uint8_t *frf_boot_adf = NULL;
         uint32_t frf_boot_adf_size = 0;
@@ -2101,40 +2131,51 @@ void boot(void *dtree)
         }
 #endif
 
-        kprintf("[BOOT] Loading ROM from %p, size %d\n", initramfs_loc, frf_rom_size);
+#ifdef FRF_VIRTUAL_AGA
+        {
+            extern const void *bm_boot_rom;
+            extern uint32_t bm_boot_rom_size;
+            if (bm_boot_rom) {
+                frf_rom_src = bm_boot_rom;
+                frf_rom_size = bm_boot_rom_size;
+                kprintf("[BOOT] BM-Amiga: Kickstart from amiga/rom (%d KB)\n", (int)(frf_rom_size >> 10));
+            }
+        }
+#endif
+        kprintf("[BOOT] Loading ROM from %p, size %d\n", frf_rom_src, frf_rom_size);
         mmu_map(0xf80000, 0xf80000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             
         if (frf_rom_size == 262144)
         {
             /* Make a shadow of 0xf80000 at 0xe00000 */
             mmu_map(0xe00000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
-            DuffCopy((void*)0xffffff9000f80000, initramfs_loc, 262144 / 4);
-            DuffCopy((void*)0xffffff9000fc0000, initramfs_loc, 262144 / 4);
+            DuffCopy((void*)0xffffff9000f80000, (void *)frf_rom_src, 262144 / 4);
+            DuffCopy((void*)0xffffff9000fc0000, (void *)frf_rom_src, 262144 / 4);
             DuffCopy((void*)0xffffff9000e00000, (void*)0xffffff9000f80000, 524288 / 4);
         }
         else if (frf_rom_size == 524288)
         {
             /* Make a shadow of 0xf80000 at 0xe00000 */
             mmu_map(0xe00000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
-            DuffCopy((void*)0xffffff9000e00000, initramfs_loc, 524288 / 4);
-            DuffCopy((void*)0xffffff9000f80000, initramfs_loc, 524288 / 4);
+            DuffCopy((void*)0xffffff9000e00000, (void *)frf_rom_src, 524288 / 4);
+            DuffCopy((void*)0xffffff9000f80000, (void *)frf_rom_src, 524288 / 4);
         }
         else if (frf_rom_size == 1048576)
         {
             mmu_map(0xe00000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             mmu_map(0xf00000, 0xf00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
-            DuffCopy((void*)0xffffff9000e00000, initramfs_loc, 524288 / 4);
-            DuffCopy((void*)0xffffff9000f00000, initramfs_loc, 524288 / 4);
-            DuffCopy((void*)0xffffff9000f80000, (void*)((uintptr_t)initramfs_loc + 524288), 524288 / 4);
+            DuffCopy((void*)0xffffff9000e00000, (void *)frf_rom_src, 524288 / 4);
+            DuffCopy((void*)0xffffff9000f00000, (void *)frf_rom_src, 524288 / 4);
+            DuffCopy((void*)0xffffff9000f80000, (void*)((uintptr_t)frf_rom_src + 524288), 524288 / 4);
         }
         else if (frf_rom_size == 2097152) {
             mmu_map(0xa80000, 0xa80000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             mmu_map(0xb00000, 0xb00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             mmu_map(0xe00000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
-            DuffCopy((void*)0xffffff9000e00000, initramfs_loc, 524288 / 4);
-            DuffCopy((void*)0xffffff9000a80000, (void*)((uintptr_t)initramfs_loc + 524288), 524288 / 4);
-            DuffCopy((void*)0xffffff9000b00000, (void*)((uintptr_t)initramfs_loc + 2*524288), 524288 / 4);
-            DuffCopy((void*)0xffffff9000f80000, (void*)((uintptr_t)initramfs_loc + 3*524288), 524288 / 4);
+            DuffCopy((void*)0xffffff9000e00000, (void *)frf_rom_src, 524288 / 4);
+            DuffCopy((void*)0xffffff9000a80000, (void*)((uintptr_t)frf_rom_src + 524288), 524288 / 4);
+            DuffCopy((void*)0xffffff9000b00000, (void*)((uintptr_t)frf_rom_src + 2*524288), 524288 / 4);
+            DuffCopy((void*)0xffffff9000f80000, (void*)((uintptr_t)frf_rom_src + 3*524288), 524288 / 4);
         }
 
         /* Check if ROM is byte-swapped */
@@ -2177,19 +2218,15 @@ void boot(void *dtree)
         }
 #endif
 
-        tlsf_free(tlsf, initramfs_loc);
+        if (initramfs_loc) tlsf_free(tlsf, initramfs_loc);
     }
 
 #ifdef FRF_VIRTUAL_AGA
-    /* Scan the PC-writable data partition (FAT32 #2) for ADFs and pre-load
-     * them into the OSD swap slots.  This runs after the initramfs ROM and
-     * optional boot-ADF have already been installed so slot 0 / DF0 is only
-     * overridden when no boot-ADF was supplied via the initramfs.             */
+    /* BM-Amiga: ECS switch, ADFs from amiga/adf into the floppy menu,
+       floppy0/floppy1 from the .uae */
     {
-        extern int frf_data_part_scan(void);
-        kprintf("[BOOT] BM-Amiga: scanning data partition for ADFs ...\n");
-        int n = frf_data_part_scan();
-        kprintf("[BOOT] BM-Amiga: data partition scan done (%d ADF(s))\n", n);
+        extern void bm_cfg_boot_late(void);
+        bm_cfg_boot_late();
     }
 #endif
 

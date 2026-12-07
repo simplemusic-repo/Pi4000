@@ -181,9 +181,13 @@ struct Result64 sldiv(int64_t n, int64_t d);
 #include "support_rpi.h"
 #endif
 
-#define likely(x)       __builtin_expect(!!(x), 1) 
+#define likely(x)       __builtin_expect(!!(x), 1)
 #define unlikely(x)     __builtin_expect(!!(x), 0)
+/* Guard __used__: glibc's sys/cdefs.h uses __has_attribute(__used__) which
+ * breaks if __used__ is already defined as a macro before cdefs.h is seen. */
+#ifndef __used__
 #define __used__        __attribute__((used))
+#endif
 
 #ifdef __cplusplus
 }

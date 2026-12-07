@@ -1,0 +1,64 @@
+/* bm_cfg.h — BM-Amiga: Amiga models as .uae files, like BMCA.
+ *
+ *   amiga/config/NAME.uae one file per model (A500, A1200, A3000, A4000, own)
+ *   amiga/bm-amiga.ini   config=<file.uae>, lang=de|en
+ *   amiga/rom/           kick13.rom, kick20.rom, kick31.rom ..., aros.rom
+ *   amiga/adf/           floppy images, loaded into RAM at boot
+ *
+ * Everything is read once at boot, before the 68k starts.  The card is only
+ * written again from the F11 menu ("Speichern"), followed by a Pi restart,
+ * because the Amiga's own SD driver owns the controller while it runs.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#ifndef BM_CFG_H
+#define BM_CFG_H
+
+#include <stdint.h>
+
+/* ---- boot (core 0, from start.c) ------------------------------------- */
+
+/* Reads ini, the active .uae, all models, the ROM list and loads the ROM.
+ * Fills the bm_boot_* values below.  Safe without an SD card. */
+void bm_cfg_boot(void);
+/* After the chipset is up: ECS switch, ADFs into the swap slots, DF0/DF1. */
+void bm_cfg_boot_late(void);
+
+extern uint32_t    bm_boot_chip_bytes;   /* 512K, 1M or 2M              */
+extern int         bm_boot_ntsc;
+extern int         bm_boot_ecs;
+extern uint32_t    bm_boot_z3_mb;        /* 0 = no Z3 Fast RAM board    */
+extern const void *bm_boot_rom;          /* NULL = use the built-in ROM */
+extern uint32_t    bm_boot_rom_size;
+
+/* ---- display values stored in the .uae as bm_* ------------------------ */
+
+enum { BMD_SCAN, BMD_SHAPE, BMD_MASK, BMD_LOOK, BMD_SIZE, BMD_SCALE, BMD_BRIGHT,
+       BMD_GAMMA, BMD_FLICKER, BMD_VOLUME, BMD_SOFT_H, BMD_SOFT_V, BMD_N };
+/* Values from the boot .uae; valid[i] = 0 when the key is absent. */
+void bm_cfg_display_get(int v[BMD_N], int valid[BMD_N]);
+
+/* ---- F11 menu (core 3) ------------------------------------------------ */
+
+int         bm_osd_model_count(void);
+const char *bm_osd_model_name(int i);     /* "A1200" (file name w/o .uae) */
+int         bm_osd_model(void);           /* selected model                */
+void        bm_osd_model_set(int i);      /* loads that model's values     */
+int         bm_osd_model_changed(void);   /* selected != running model     */
+
+void bm_osd_kick_text(char *buf, int n);  /* "AUTO (KICK31.ROM)" ...       */
+void bm_osd_kick_step(int dir);
+int  bm_osd_ecs(void);       void bm_osd_ecs_set(int on);
+int  bm_osd_ntsc(void);      void bm_osd_ntsc_set(int on);
+int  bm_osd_chip_kb(void);   void bm_osd_chip_step(int dir);
+int  bm_osd_z3_mb(void);     void bm_osd_z3_step(int dir);
+int  bm_osd_lang_en(void);   void bm_osd_lang_set(int en);
+int  bm_osd_sd_ok(void);                   /* settings can be saved        */
+
+void bm_osd_defaults(void);                /* built-in values of the model */
+/* Writes ini + .uae (system + display values), then restarts the Pi.
+ * Returns only on error (<0). */
+int  bm_osd_save_restart(const int disp[BMD_N]);
+void bm_osd_restart(void) __attribute__((noreturn));
+
+#endif

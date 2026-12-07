@@ -487,6 +487,25 @@ void frf_vcia_osd_hotkey(void)
 {
     __atomic_add_fetch(&frf_osd_hotkey_requests,1u,__ATOMIC_RELEASE);
 }
+
+/* OSD CPU pause: when OSD is open the M68k JIT polls this flag between
+ * translated blocks and spins in a WFE sleep.  aga_osd_set_cpu_pause(1)
+ * is called by osd_set_open(1) on core 3; aga_osd_set_cpu_pause(0) is
+ * called by osd_set_open(0) which wakes the JIT via SEV. */
+static volatile uint32_t frf_osd_cpu_pause;
+void frf_osd_set_cpu_pause(int on)
+{
+    if(on){
+        __atomic_store_n(&frf_osd_cpu_pause,1u,__ATOMIC_RELEASE);
+    } else {
+        __atomic_store_n(&frf_osd_cpu_pause,0u,__ATOMIC_RELEASE);
+        __asm__ volatile("sev" ::: "memory");
+    }
+}
+int frf_osd_cpu_pause_take(void)
+{
+    return (int)__atomic_load_n(&frf_osd_cpu_pause,__ATOMIC_ACQUIRE);
+}
 volatile uint32_t frf_osd_input_emitted,frf_osd_input_drained;
 volatile uint32_t frf_osd_last_emitted,frf_osd_last_drained;
 volatile uint32_t frf_osd_hotkey_accepted;
@@ -609,9 +628,11 @@ static void frf_vcia_overlay_recalc_locked(void)
            the CPU and software AGA DMA able to observe different Chip-RAM
            backings.  Restore the known-good Pi3 model: map the same virtual
            Chip-RAM allocation used by Alice/Paula directly at 68k address 0. */
-        mmu_map(aga_chip_base, 0x000000u, aga_chip_size,
-                MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 |
-                MMU_ATTR_CACHED, 0);
+        /* BM-Amiga: 512 KB / 1 MB chip RAM repeats up to 2 MB (Agnus) */
+        for (uint32_t off = 0; off < 0x200000u; off += aga_chip_size)
+            mmu_map(aga_chip_base, off, aga_chip_size,
+                    MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 |
+                    MMU_ATTR_CACHED, 0);
 
         extern void aga_machine_code_overlay(int rom_on);
         aga_machine_code_overlay(0);
@@ -809,7 +830,7 @@ void frf_vcia_service(void)
         unsigned raw=pending[i], code=raw&0x7fu;
         __atomic_add_fetch(&frf_osd_input_drained,1u,__ATOMIC_RELAXED);
         __atomic_store_n(&frf_osd_last_drained,raw,__ATOMIC_RELAXED);
-        /* PC F12 is private to FRF OSD: no Amiga raw key assigned.
+        /* PC F11/F12 are private to FRF OSD: no Amiga raw keys assigned.
          * Right Ctrl is kept out of Left-Ctrl shortcut tracking, then
          * translated to normal Amiga Ctrl for the guest. */
         if(code==0x7du){
@@ -818,7 +839,8 @@ void frf_vcia_service(void)
         }
         if(aga_osd_keyboard_active() && aga_osd_key((int)code,(int)(raw>>7)))
             continue;
-        if(code==0x7eu)continue;
+        if(code==0x7eu)continue;  /* F12: OSD floppy, never an Amiga key */
+        if(code==0x7fu)continue;  /* F11: OSD settings, never an Amiga key */
         frf_vcia_keyboard_now((uint8_t)raw);
     }
     uint32_t requested=__atomic_load_n(&frf_osd_hotkey_requests,__ATOMIC_ACQUIRE);
@@ -1102,7 +1124,7 @@ static int frf_vcia_decode(uint64_t far, int *which, unsigned *reg)
     return 0;
 }
 
-static int frf_vcia_write(uint64_t far, int size, uint64_t value)
+int frf_vcia_write(uint64_t far, int size, uint64_t value)
 {
     int which; unsigned reg; uint8_t v;
     if (!frf_vcia_decode(far, &which, &reg)) return 0;
@@ -1387,7 +1409,8 @@ int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
             if (overlay)
                 mmu_map(0xf80000, 0x0, 0x80000, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             else if (aga_chip_base && aga_chip_size)
-                mmu_map(aga_chip_base, 0x0, aga_chip_size, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
+                for (uint32_t off = 0; off < 0x200000u; off += aga_chip_size)
+                    mmu_map(aga_chip_base, off, aga_chip_size, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
 #else
             if (fast_page0)
             {
@@ -1789,10 +1812,21 @@ int SYSReadValFromAddr(uint64_t *value, uint64_t *value2, int size, uint64_t far
 
 #else
 
+
+/* frf_vcia_write is defined in the #ifdef PISTORM_ANY_MODEL branch above.
+ * This #else branch is compiled only when PISTORM_ANY_MODEL is not set, in
+ * which case FRF_VIRTUAL_AGA can never be set either (it requires PiStorm
+ * hardware).  The stub silences the -Wimplicit-function-declaration error
+ * that GCC raises when it sees the #ifdef FRF_VIRTUAL_AGA block below;
+ * the block is unreachable in a non-PiStorm build. */
+#ifdef FRF_VIRTUAL_AGA
+static inline int frf_vcia_write(uint64_t far, int size, uint64_t value)
+{ (void)far; (void)size; (void)value; return 0; }
+#endif
 int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
 {
     D(kprintf("[JIT:SYS] SYSWriteValToAddr(0x%x, %d, %p)\n", value, size, far));
-    
+
 #ifdef AGA_PISTORM
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA

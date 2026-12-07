@@ -1639,7 +1639,7 @@ void aga_video_set_window(int mode, int x, int y, int w, int h)
  * Crta se u frame kao debug znamenke: font piksel je dva hires stupca po
  * jednoj liniji (dva reda woven framea), unutar dijela framea na ekranu.
  * Font je moj vlastiti 5 x 7. */
-static const char osd_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ %:.-<>/()";
+static const char osd_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ %:.-<>/()+*";
 static const uint8_t osd_font[][7] = {
     {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},   /* 0 1 */
     {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F}, {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E},   /* 2 3 */
@@ -1664,6 +1664,7 @@ static const uint8_t osd_font[][7] = {
     {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, {0x02,0x04,0x08,0x10,0x08,0x04,0x02},   /* - < */
     {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, {0x00,0x01,0x02,0x04,0x08,0x10,0x00},   /* > / */
     {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, {0x08,0x04,0x02,0x02,0x02,0x04,0x08},   /* ( ) */
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, {0x00,0x15,0x0E,0x1F,0x0E,0x15,0x00},   /* + * */
 };
 
 /* kamo crtež ide: frame (ili oba pagea woven jednog), njegovi redovi,
@@ -1736,14 +1737,58 @@ static void osd_set_open(int on);              /* niže: otvaranje skriva i port
 enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAMMA, OI_FLICKER,
        OI_HUD, OI_SAVE, OI_SS_SLOT, OI_SS_WRITE, OI_SS_READ, OI_HDMI_VOLUME,
        OI_DISPLAY_DETAIL, OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT,
-       OI_DF1_INSERT, OI_DF1_EJECT, OI_AMIGA_RESET, OI_SOFT_H, OI_SOFT_V, OI_CLOSE, OI_N };
+       OI_DF1_INSERT, OI_DF1_EJECT, OI_AMIGA_RESET, OI_SOFT_H, OI_SOFT_V, OI_CLOSE,
+       /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
+       OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG,
+       OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_N };
 static const char *const osd_label[OI_N] = {
     "SCANLINES", "SHAPE", "CRT MASK", "LOOK", "SIZE", "SCALE", "BRIGHTNESS", "GAMMA",
     "FLICKER FIXER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
-    "LOAD STATE", "HDMI VOLUME", "DISPLAY DETAIL", "ADF SLOT",
+    "LOAD STATE", "HDMI VOLUME", "DISPLAY DETAIL", "DISK",
     "DF0 INSERT", "DF0 EJECT", "DF1 INSERT", "DF1 EJECT",
-    "AMIGA SOFT RESET", "SOFT H", "SOFT V", "CLOSE",
+    "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
+    "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE",
+    "SAVE + RESTART", "DEFAULTS", "RESTART",
+    "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU",
 };
+static const char *const osd_label_de[OI_N] = {
+    "SCANLINES", "FORM", "CRT-MASKE", "LOOK", "GROESSE", "SKALIERUNG", "HELLIGKEIT", "GAMMA",
+    "FLIMMERFILTER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
+    "LOAD STATE", "HDMI-LAUTSTAERKE", "DETAIL", "DISKETTE",
+    "DF0 EINLEGEN", "DF0 AUSWERFEN", "DF1 EINLEGEN", "DF1 AUSWERFEN",
+    "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
+    "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE",
+    "SPEICHERN + NEUSTART", "STANDARD", "NEUSTART",
+    "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE",
+};
+/* Areas on the left, values on the right - BMCA's F11 layout, as one list
+   per level: the area list (with the actions below it) and one per area. */
+/* F11. The floppy rows are not here: they are F12's own menu. */
+static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
+                                        OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
+static const uint8_t osd_list_system[] = { OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
+                                           OI_AMIGA_RESET };
+static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
+static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
+                                            OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_HUD };
+static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
+                                           OI_DF1_EJECT, OI_AMIGA_RESET };
+static const uint8_t osd_list_menu[] = { OI_LANG };
+#define OSD_LIST(a) a, (int)sizeof(a)
+static const uint8_t *osd_list = osd_list_top;
+static int osd_list_n = (int)sizeof osd_list_top;
+static int osd_level;               /* 0 areas, 1 rows of an area     */
+static int osd_cat = OI_CAT_SYSTEM; /* area shown at level 1          */
+static int osd_direct;              /* opened straight into an area (F12, Shift+F12): Esc closes */
+static int osd_confirm;             /* action waiting for a second Enter */
+static int osd_act_result;          /* last action: 1 ok, <0 error    */
+#include "bm_cfg.h"
+static int osd_en(void) { return bm_osd_lang_en(); }
+static const char *osd_lbl(int item) { return osd_en() ? osd_label[item] : osd_label_de[item]; }
+static int osd_item(void) { return osd_list[osd_row < osd_list_n ? osd_row : 0]; }
+
 /* Size (RTG Imageov): koliko se framea pokazuje - FULL zadržava igrin
    border, pa ga Fill i dalje pokazuje oko slike; 640x256 ili Auto ispune
    ekran samom igrom */
@@ -1803,7 +1848,7 @@ static void osd_value_text(int item, char *buf)
     case OI_SOFT_H: case OI_SOFT_V: {char *p=osd_num(buf,v);p[0]='%';p[1]=0;} return;
     case OI_BRIGHT:  { char *p = osd_num(buf, bright_pct[v >= 0 && v < 5 ? v : 0]); p[0] = '%'; p[1] = 0; } return;
     case OI_GAMMA:   s = gamma_names[v >= 0 && v < 3 ? v : 0]; break;
-    case OI_FLICKER: case OI_HUD: s = v ? "ON" : "OFF"; break;
+    case OI_FLICKER: case OI_HUD: s = v ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
     case OI_SAVE:    s = osd_saved ? "OK" : ""; break;               /* sačuvano kad igra završi */
     case OI_SS_SLOT:
         { char *p=osd_num(buf,v); *p=0; } return;
@@ -1835,8 +1880,8 @@ static void osd_value_text(int item, char *buf)
     case OI_DISPLAY_DETAIL: s = v ? "HIRES FX" : "LORES FX"; break;
     case OI_DF_SLOT: {
         char *p=osd_num(buf,v);*p++=' ';
-        const char *state=aga_disk_slot_available(v-1) ? "READY" : "EMPTY";
-        while(*state) *p++=*state++;
+        const char *n=aga_disk_slot_available(v-1) ? aga_disk_slot_name(v-1) : (osd_en() ? "EMPTY" : "LEER");
+        for(int i=0;n[i] && i<14;i++) *p++=n[i];
         *p=0;
         return;
     }
@@ -1849,7 +1894,35 @@ static void osd_value_text(int item, char *buf)
     case OI_DF0_EJECT: case OI_DF1_EJECT:
         s=osd_adf_result==3?"DIRTY":v?"INSERTED":"EMPTY";
         break;
-    case OI_AMIGA_RESET: s=osd_reset_confirm ? "CONFIRM" : "SELECT"; break;
+    case OI_AMIGA_RESET: s=osd_reset_confirm ? (osd_en() ? "CONFIRM" : "ENTER = JA") : ""; break;
+    case OI_MODEL: {
+        const char *n = bm_osd_model_name(bm_osd_model());
+        int i = 0;
+        for (; n[i] && i < 16; i++) buf[i] = n[i];
+        if (bm_osd_model_changed()) buf[i++] = '*';
+        buf[i] = 0;
+        return;
+    }
+    case OI_KICK: bm_osd_kick_text(buf, 19); return;
+    case OI_CPU: s = "68040 JIT"; break;
+    case OI_CHIPSET: s = bm_osd_ecs() ? "ECS" : "AGA"; break;
+    case OI_VIDEO: s = bm_osd_ntsc() ? "NTSC" : "PAL"; break;
+    case OI_CHIPRAM: v = bm_osd_chip_kb(); s = v == 512 ? "512 KB" : v == 1024 ? "1 MB" : "2 MB"; break;
+    case OI_FASTRAM:
+        v = bm_osd_z3_mb();
+        if (!v) { s = osd_en() ? "NONE" : "KEINS"; break; }
+        { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
+        return;
+    case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
+    case OI_ACT_SAVE:
+        if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD ACCESS" : "KEIN SD-ZUGRIFF";
+        else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
+        else s = osd_confirm == OI_ACT_SAVE ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : "";
+        break;
+    case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
+    case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
+    case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU:
+        s = ">"; break;
     default:         s = ""; break;
     }
     int i = 0;
@@ -1901,10 +1974,27 @@ static void osd_change(int item, int dir)
         osd_ss_unavailable=1;
 #endif
         return;
-    case OI_DF_SLOT:
-        osd_adf_slot = ((osd_adf_slot-1+dir+4)%4)+1;
+    case OI_DF_SLOT: {
+        int n=aga_disk_slot_count(), at=osd_adf_slot-1;
+        for(int k=0;k<n;k++) {
+            at=(at+dir+n)%n;
+            if(aga_disk_slot_available(at)) break;
+        }
+        osd_adf_slot=at+1;
         osd_adf_result=0;
         return;
+    }
+    case OI_MODEL: {
+        int n=bm_osd_model_count();
+        if(n) bm_osd_model_set((bm_osd_model()+dir+n)%n);
+        return;
+    }
+    case OI_KICK:    bm_osd_kick_step(dir); return;
+    case OI_CHIPSET: bm_osd_ecs_set(!bm_osd_ecs()); return;
+    case OI_VIDEO:   bm_osd_ntsc_set(!bm_osd_ntsc()); return;
+    case OI_CHIPRAM: bm_osd_chip_step(dir); return;
+    case OI_FASTRAM: bm_osd_z3_step(dir); return;
+    case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
     case OI_DF0_INSERT: case OI_DF1_INSERT: {
         int rc=aga_disk_slot_insert(item==OI_DF0_INSERT ? 0 : 1,osd_adf_slot-1);
         osd_adf_result=rc==1 ? 2 : rc==-2 ? 3 : 1;
@@ -1947,37 +2037,159 @@ void aga_osd_shortcut(void)
     kprintf("[FRF OSD] toggle=%u state=%d mode=%d\n",
             frf_osd_open_count,new_state,(int)osd_mode);
 }
+/* ---- BM-Amiga menu navigation (keyboard and pad alike) ------------------ */
+static void osd_show(int level, int cat, int row)
+{
+    osd_level = level;
+    osd_cat = cat;
+    switch (level ? cat : 0) {
+    case OI_CAT_SYSTEM:  osd_list = osd_list_system;  osd_list_n = (int)sizeof osd_list_system;  break;
+    case OI_CAT_MEM:     osd_list = osd_list_mem;     osd_list_n = (int)sizeof osd_list_mem;     break;
+    case OI_CAT_DISPLAY: osd_list = osd_list_display; osd_list_n = (int)sizeof osd_list_display; break;
+    case OI_CAT_FLOPPY:  osd_list = osd_list_floppy;  osd_list_n = (int)sizeof osd_list_floppy;  break;
+    case OI_CAT_MENU:    osd_list = osd_list_menu;    osd_list_n = (int)sizeof osd_list_menu;    break;
+    default:             osd_list = osd_list_top;     osd_list_n = (int)sizeof osd_list_top;     break;
+    }
+    osd_row = row >= 0 && row < osd_list_n ? row : 0;
+    osd_confirm = 0;
+    osd_act_result = 0;
+    osd_reset_confirm = 0;
+    osd_adf_result = 0;
+}
+
+static void osd_disp_gather(int d[BMD_N])
+{
+    int b, g, w;
+    aga_tone_get(&b, &g, &w);
+    d[BMD_SCAN] = scan_pct;     d[BMD_SHAPE] = scan_shape;  d[BMD_MASK] = grille_level;
+    d[BMD_LOOK] = cur_look;     d[BMD_SIZE] = zoom_mode;    d[BMD_SCALE] = scale_mode;
+    d[BMD_BRIGHT] = b;          d[BMD_GAMMA] = g;           d[BMD_FLICKER] = w;
+    d[BMD_VOLUME] = aga_hdmi_volume_get();
+    d[BMD_SOFT_H] = __atomic_load_n(&soft_request_h, __ATOMIC_ACQUIRE);
+    d[BMD_SOFT_V] = __atomic_load_n(&soft_request_v, __ATOMIC_ACQUIRE);
+}
+
+/* the display values of the .uae, once the picture is up (core 3) */
+static void osd_disp_apply_once(void)
+{
+    static int done;
+    if (done) return;
+    done = 1;
+    int v[BMD_N], ok[BMD_N];
+    bm_cfg_display_get(v, ok);
+    if (ok[BMD_SCAN])    { aga_video_scan_select(0); aga_video_scan_value(v[BMD_SCAN]); }
+    if (ok[BMD_SHAPE])   aga_video_set_scan_shape(v[BMD_SHAPE]);
+    if (ok[BMD_MASK])    aga_video_set_mask(v[BMD_MASK]);
+    if (ok[BMD_LOOK])    aga_video_set_look(v[BMD_LOOK]);
+    if (ok[BMD_SIZE])    aga_video_set_zoom(v[BMD_SIZE]);
+    if (ok[BMD_SCALE])   aga_video_set_scale(v[BMD_SCALE]);
+    if (ok[BMD_BRIGHT])  aga_brightness(v[BMD_BRIGHT]);
+    if (ok[BMD_GAMMA])   aga_gamma(v[BMD_GAMMA]);
+    if (ok[BMD_FLICKER]) aga_flickerfix(v[BMD_FLICKER]);
+    if (ok[BMD_VOLUME])  aga_hdmi_volume(v[BMD_VOLUME]);
+    if (ok[BMD_SOFT_H])  aga_video_set_soft(0, v[BMD_SOFT_H]);
+    if (ok[BMD_SOFT_V])  aga_video_set_soft(1, v[BMD_SOFT_V]);
+}
+
+static void osd_action(int item)
+{
+    if (item == OI_ACT_DEFAULT) { bm_osd_defaults(); osd_act_result = 1; return; }
+    if (item == OI_ACT_SAVE && !bm_osd_sd_ok()) return;
+    if (osd_confirm != item) { osd_confirm = item; return; }   /* second Enter does it */
+    osd_confirm = 0;
+    if (item == OI_ACT_RESTART) bm_osd_restart();
+    if (item == OI_ACT_SAVE) {
+        int d[BMD_N];
+        osd_disp_gather(d);
+        osd_act_result = bm_osd_save_restart(d);              /* returns only on error */
+    }
+}
+
+static void osd_back(void)
+{
+    if (osd_level && !osd_direct) {
+        int r = 0;
+        for (int k = 0; k < (int)sizeof osd_list_top; k++) if (osd_list_top[k] == osd_cat) r = k;
+        osd_show(0, 0, r);
+    } else osd_set_open(0);
+}
+
+static void osd_enter(void)
+{
+    int it = osd_item();
+    if (osd_level == 0) {
+        if (it >= OI_CAT_SYSTEM) { osd_show(1, it, 0); return; }
+        if (it == OI_CLOSE) { osd_set_open(0); return; }
+        osd_action(it);
+        return;
+    }
+    if (it == OI_MODEL && osd_direct == 2) {                  /* Shift+F12: pick and restart */
+        if (!bm_osd_model_changed()) { osd_set_open(0); return; }
+        int d[BMD_N];
+        osd_disp_gather(d);
+        if (osd_confirm != OI_MODEL) { osd_confirm = OI_MODEL; return; }
+        osd_act_result = bm_osd_save_restart(d);
+        return;
+    }
+    if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
+    else if (it == OI_CPU) {}
+    else osd_change(it, +1);
+}
+
+static void osd_move(int d)
+{
+    osd_reset_confirm = 0; osd_adf_result = 0; osd_confirm = 0;
+    if (osd_act_result == 1) osd_act_result = 0;
+    osd_row = (osd_row + osd_list_n + d) % osd_list_n;
+}
+
+static void osd_lr(int d)
+{
+    if (osd_level == 0) { if (d > 0) osd_enter(); else osd_set_open(0); return; }
+    osd_confirm = 0;
+    osd_change(osd_item(), d);
+}
+
 int aga_osd_key(int code, int up)
 {
     __atomic_add_fetch(&frf_osd_key_calls,1u,__ATOMIC_RELAXED);
     __atomic_store_n(&frf_osd_last_key,(uint32_t)(code | (up?0x80:0)),__ATOMIC_RELAXED);
-    static int lctrl, lalt, lshift;
+    static int lctrl, lalt, lshift, rshift;
     if (code == 0x63) { lctrl = !up; return 0; }  /* Left Ctrl only; RCtrl translated afterward */
     if (code == 0x64) { lalt = !up; return 0; }    /* Left Alt only */
     if (code == 0x65) return 0;                   /* Right Alt is not a shortcut modifier */
     if (code == 0x60) { lshift = !up; return 0; }
-    if (code == 0x61 || code == 0x66 || code == 0x67) return 0;   /* Shift, Amiga */
+    if (code == 0x61) { rshift = !up; return 0; }
+    if (code == 0x66 || code == 0x67) return 0;   /* Amiga keys */
     if (!osd_open) {
-        if (code == 0x7e && !up && lctrl && (lalt || lshift) && osd_mode >= 1) { /* LCtrl + LAlt/LShift + F12 */
-            osd_set_open(1);
-            return 1;
+        if (up || osd_mode < 1) return 0;
+        /* Legacy: LCtrl + LAlt/LShift + F12 opens the settings */
+        if (code == 0x7e && lctrl && (lalt || lshift)) {
+            osd_set_open(1); osd_direct = 0; osd_show(0, 0, 0); return 1;
+        }
+        /* Shift+F12: Amiga model (restarts) - BMCA */
+        if (code == 0x7e && (lshift || rshift)) {
+            osd_set_open(1); osd_direct = 2; osd_show(1, OI_CAT_SYSTEM, 0); return 1;
+        }
+        /* F12: floppy menu */
+        if (code == 0x7e) {
+            osd_set_open(1); osd_direct = 1; osd_show(1, OI_CAT_FLOPPY, 0); return 1;
+        }
+        /* F11: settings */
+        if (code == 0x7f) {
+            osd_set_open(1); osd_direct = 0; osd_show(0, 0, 0); return 1;
         }
         return 0;
     }
     if (up) return 1;
     switch (code) {
-    case 0x4C: osd_reset_confirm=0; osd_adf_result=0; osd_row=(osd_row+OI_N-1)%OI_N; break;
-    case 0x4D: osd_reset_confirm=0; osd_adf_result=0; osd_row=(osd_row+1)%OI_N; break;
-    case 0x4F: osd_change(osd_row, -1); break;                   /* Left */
-    case 0x4E: osd_change(osd_row, +1); break;                   /* Right */
-    case 0x44: case 0x43: case 0x40:                             /* Return, Enter, Space */
-        if (osd_row == OI_SAVE) { osd_save_req = 1; osd_saved = 1; }
-        else if (osd_row == OI_CLOSE) osd_set_open(0);
-        else if (osd_row == OI_DISPLAY_DETAIL)
-            aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
-        else osd_change(osd_row, +1);
-        break;
-    case 0x45: case 0x7e: osd_set_open(0); break;                   /* Esc or F12 */
+    case 0x4C: osd_move(-1); break;                              /* Up */
+    case 0x4D: osd_move(+1); break;                              /* Down */
+    case 0x4F: osd_lr(-1); break;                                /* Left */
+    case 0x4E: osd_lr(+1); break;                                /* Right */
+    case 0x44: case 0x43: case 0x40: osd_enter(); break;         /* Return, Enter, Space */
+    case 0x45: case 0x41: osd_back(); break;                     /* Esc, Backspace */
+    case 0x7e: case 0x7f: osd_set_open(0); break;                /* F12, F11 close */
     }
     return 1;
 }
@@ -2004,14 +2216,20 @@ static uint64_t osd_both_from, osd_rep_at, osd_closed_at;
 static int osd_flick;                          /* fire držan: Up Down Up Down dosad gurnuto, 0-4 */
 static uint64_t osd_flick_from;
 
+extern void frf_osd_set_cpu_pause(int on);
 static void osd_set_open(int on)
 {
+    if (on && !osd_open) { osd_direct = 0; osd_show(0, 0, 0); }
     osd_open = on;
     if (on) {
         osd_saved=0;osd_ss_unavailable=0;osd_adf_result=0;
         osd_reset_confirm=0;aga_osd_hide=1;
+        frf_osd_set_cpu_pause(1);    /* pause M68k JIT while OSD is open */
     }
-    else { osd_reset_confirm=0;aga_osd_hide=0;osd_wait_release=0; }
+    else {
+        osd_reset_confirm=0;aga_osd_hide=0;osd_wait_release=0;
+        frf_osd_set_cpu_pause(0);    /* resume M68k JIT, SEV wakes it */
+    }
 }
 
 void aga_osd_soft_reset(void)
@@ -2094,17 +2312,13 @@ void aga_osd_input(int in)
     int act = edge, dirs = in & 15;
     if (edge & 15) osd_rep_at = now + f * 2 / 5;            /* držan smjer ponavlja nakon 0.4 s */
     else if (dirs && now >= osd_rep_at) { act |= dirs; osd_rep_at = now + f * 3 / 20; }   /* ...svakih 0.15 s */
-    if (act & (OSDI_UP|OSDI_DOWN)) {osd_reset_confirm=0;osd_adf_result=0;}
-    if (act & OSDI_UP)    osd_row = (osd_row + OI_N - 1) % OI_N;
-    if (act & OSDI_DOWN)  osd_row = (osd_row + 1) % OI_N;
-    if (act & OSDI_LEFT)  osd_queue(osd_row, -1);
-    if (act & OSDI_RIGHT) osd_queue(osd_row, +1);
-    if (act & OSDI_A) {
-        if (osd_row == OI_SAVE) { osd_save_req = 1; osd_saved = 1; }
-        else if (osd_row == OI_CLOSE) osd_set_open(0);
-        else osd_queue(osd_row, +1);
-    }
-    if (act & (OSDI_B | OSDI_SEL)) osd_set_open(0);
+    if (act & OSDI_UP)    osd_move(-1);
+    if (act & OSDI_DOWN)  osd_move(+1);
+    if (act & OSDI_LEFT)  osd_lr(-1);
+    if (act & OSDI_RIGHT) osd_lr(+1);
+    if (act & OSDI_A)     osd_enter();
+    if (act & OSDI_B)     osd_back();
+    if (act & OSDI_SEL)   osd_set_open(0);
 }
 
 /* $5284 / $5285: monitor line off / on (agaboot HUD); $5286: save request
@@ -2208,40 +2422,49 @@ static void hud_draw(const struct osd_fb *f)
 static void osd_draw(const struct osd_fb *f)
 {
     const uint32_t bg = 0xFF101828u, frame = 0xFF8090B0u, label = 0xFFC0C8D8u,
-                   value = 0xFFFFD060u, hi_bg = 0xFF304878u, title = 0xFFFFFFFFu;
-    /* Scroll the longer RC10 OSD instead of drawing past a PAL game frame. */
-    int visible=OI_N;
-    int max_visible=(f->h-38)/OSD_CH-3;
-    if(max_visible<6)max_visible=6;
-    if(max_visible>13)max_visible=13;
-    if(visible>max_visible)visible=max_visible;
-    int first=osd_row>=visible ? osd_row-visible+1 : 0;
-    int w=32*OSD_CW+16,h=(visible+3)*OSD_CH+10;
-    int x=f->x0+(f->w-w)/2,y=f->y0+(f->h-h)/2;
+                   value = 0xFFFFD060u, hi_bg = 0xFF304878u, title = 0xFFFFFFFFu,
+                   hint = 0xFF8090B0u, act = 0xFF90E0A0u;
+    int n = osd_list_n;
+    int visible = n;
+    int max_visible = (f->h - 38) / OSD_CH - 5;
+    if (max_visible < 6) max_visible = 6;
+    if (max_visible > 14) max_visible = 14;
+    if (visible > max_visible) visible = max_visible;
+    int first = osd_row >= visible ? osd_row - visible + 1 : 0;
+    int w = 34 * OSD_CW + 16, h = (visible + 5) * OSD_CH + 10;
+    int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
     if (x < f->x0) x = f->x0;
     if (y < f->y0) y = f->y0;
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, frame);
     osd_fill(f, x, y, w, h, bg);
-    osd_text(f,x+8,y+4,"FRF EMU68AGA SETTINGS",title);
-    if(first>0)osd_text(f,x+w-50,y+4,"UP",value);
-    if(first+visible<OI_N)osd_text(f,x+w-64,y+OSD_CH+4,"MORE",value);
+    const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "BM-AMIGA SETTINGS" : "BM-AMIGA EINSTELLUNGEN");
+    osd_text(f, x + 8, y + 4, t, title);
+    if (first > 0) osd_text(f, x + w - 32, y + 4, "<", value);
+    if (first + visible < n) osd_text(f, x + w - 32, y + 4 + (visible + 1) * OSD_CH, ">", value);
     int row = osd_row;
-    for(int j=0;j<visible;j++) {
-        int i=first+j;
-        int ly=y+4+(j+2)*OSD_CH;
-        char v[24];
+    for (int j = 0; j < visible; j++) {
+        int i = first + j, it = osd_list[i];
+        int ly = y + 4 + (j + 2) * OSD_CH;
+        char v[28];
         if (i == row) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, hi_bg);
-        osd_text(f, x + 8, ly, osd_label[i], label);
-        osd_value_text(i, v);
+        int is_act = osd_level == 0 && it < OI_CAT_SYSTEM;
+        osd_text(f, x + 8, ly, osd_lbl(it), is_act ? act : label);
+        osd_value_text(it, v);
         if (v[0]) {
             int vx = x + w - 8 - osd_len(v) * OSD_CW;
             osd_text(f, vx, ly, v, value);
         }
     }
-    /* The OSD is not a functional save-state implementation yet. Tell
-     * the user visibly instead of accepting Return and silently doing nothing. */
-    if(osd_ss_unavailable)
-        osd_text(f, x + 8, y + h - 10, "SAVE/LOAD NOT READY", value);
+    const char *hl;
+    if (osd_level == 0)
+        hl = osd_en() ? "ENTER OPEN   ESC CLOSE" : "ENTER OEFFNEN   ESC ZU";
+    else if (osd_direct == 1)
+        hl = osd_en() ? "ENTER SELECT   ESC CLOSE" : "ENTER AUSFUEHREN   ESC ZU";
+    else if (osd_direct == 2)
+        hl = osd_en() ? "<> MODEL   ENTER RESTART" : "<> MODELL   ENTER NEUSTART";
+    else
+        hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
+    osd_text(f, x + 8, y + h - OSD_CH - 4, hl, hint);
 }
 
 /* Allow overlay composition even without debug HUD enabled. */
@@ -2757,6 +2980,7 @@ void aga_video_request_rtg_return(void)
 
 void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, uint64_t copper, int display_lines, int had_data, int x0, int x1, int y0, int y1)
 {
+    if (native_active) osd_disp_apply_once();
     (void)vbr;(void)copper;(void)display_lines;(void)had_data;
     (void)x0;(void)x1;(void)y0;(void)y1;
     /* Native output state is not the sandbox state in standalone mode. */

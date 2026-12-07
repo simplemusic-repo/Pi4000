@@ -1,0 +1,323 @@
+/* bm_sd.c — BM-Amiga: minimal polled SD driver for the Pi 3 SDHOST controller.
+ *
+ * On the Pi 3 the SD slot is wired to SDHOST (0x7e202000); the Arasan
+ * controller at 0x7e300000 drives the WLAN chip.  Register layout and the
+ * FIFO handling follow Linux drivers/mmc/host/bcm2835.c.
+ *
+ * The kernel runs big-endian: control registers are byte-swapped on access,
+ * the data FIFO is not (a raw 32-bit load/store keeps the byte stream in
+ * order).
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include "bm_sd.h"
+#include <stddef.h>
+#include <support.h>
+
+#ifdef AGA_PI3
+#define PERI        0xf2000000ul            /* Emu68 mapping of 0x3f000000 */
+#else
+#define PERI        0                       /* Pi 4: not supported yet     */
+#endif
+#define SDHOST      (PERI + 0x202000ul)
+#define PM_BASE     (0xf2000000ul + 0x100000ul)   /* same offset on Pi 3 and Pi 4 */
+
+#define SDCMD   0x00
+#define SDARG   0x04
+#define SDTOUT  0x08
+#define SDCDIV  0x0c
+#define SDRSP0  0x10
+#define SDRSP1  0x14
+#define SDRSP2  0x18
+#define SDRSP3  0x1c
+#define SDHSTS  0x20
+#define SDVDD   0x30
+#define SDEDM   0x34
+#define SDHCFG  0x38
+#define SDHBCT  0x3c
+#define SDDATA  0x40
+#define SDHBLC  0x50
+
+#define CMD_NEW       0x8000u
+#define CMD_FAIL      0x4000u
+#define CMD_NO_RESP   0x0400u
+#define CMD_LONG_RESP 0x0200u
+#define CMD_WRITE     0x0080u
+#define CMD_READ      0x0040u
+
+#define HSTS_CMD_TIMEOUT  0x40u
+#define HSTS_ERR_MASK     0xf8u     /* REW_TO|CMD_TO|CRC16|CRC7|FIFO */
+
+#define HCFG_SLOW_CARD    (1u << 3)
+#define HCFG_WIDE_EXT     (1u << 2)
+#define HCFG_WIDE_INT     (1u << 1)
+
+#define EDM_FSM(e)        ((e) & 0xfu)
+#define EDM_FILL(e)       (((e) >> 4) & 0x1fu)
+#define EDM_FORCE_DATA    (1u << 19)
+#define FSM_IDENT 0x0
+#define FSM_DATA  0x1
+#define FSM_READWAIT 0x4
+#define FSM_WRITESTART1 0xa
+
+static int      s_ready;
+static int      s_hc;           /* 1 = SDHC/SDXC (block addressing) */
+static uint32_t s_rca;
+static uint32_t s_hcfg;
+static uint32_t s_core_hz;
+
+static inline uint32_t rd(uint32_t off)
+{
+    uint32_t v = *(volatile uint32_t *)(SDHOST + off);
+#ifdef __AARCH64EB__
+    v = __builtin_bswap32(v);
+#endif
+    return v;
+}
+static inline void wr(uint32_t off, uint32_t v)
+{
+#ifdef __AARCH64EB__
+    v = __builtin_bswap32(v);
+#endif
+    *(volatile uint32_t *)(SDHOST + off) = v;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+static uint64_t now_us(void)
+{
+    uint64_t c, f;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(c));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    return f ? c * 1000000ull / f : c;
+}
+static void delay_us(uint32_t us)
+{
+    uint64_t end = now_us() + us;
+    while (now_us() < end) {}
+}
+
+static void set_clock(uint32_t hz)
+{
+    uint32_t div = s_core_hz / hz;
+    if (div < 2) div = 2;
+    if (s_core_hz / div > hz) div++;
+    div -= 2;
+    if (div > 0x7ff) div = 0x7ff;
+    wr(SDCDIV, div);
+    /* timeout counter: ~500 ms of card clocks */
+    wr(SDTOUT, (s_core_hz / (div + 2)) / 2);
+}
+
+/* Issue a command; flags as CMD_*; returns 0 or <0. */
+static int cmd(uint32_t idx, uint32_t arg, uint32_t flags, int ignore_crc)
+{
+    uint64_t t0 = now_us();
+    while (rd(SDCMD) & CMD_NEW)
+        if (now_us() - t0 > 100000) return -1;
+
+    uint32_t hsts = rd(SDHSTS);
+    if (hsts & HSTS_ERR_MASK) wr(SDHSTS, hsts);
+
+    wr(SDARG, arg);
+    wr(SDCMD, (idx & 0x3fu) | flags | CMD_NEW);
+
+    t0 = now_us();
+    uint32_t c;
+    while ((c = rd(SDCMD)) & CMD_NEW)
+        if (now_us() - t0 > 500000) return -2;
+
+    if (c & CMD_FAIL) {
+        hsts = rd(SDHSTS);
+        wr(SDHSTS, HSTS_ERR_MASK);
+        if (hsts & HSTS_CMD_TIMEOUT) return -3;
+        if (!(ignore_crc && (hsts & 0x10u) && !(hsts & ~0x10u & HSTS_ERR_MASK)))
+            return -4;
+    }
+    return 0;
+}
+
+static int card_status(uint32_t *st)
+{
+    if (cmd(13, s_rca << 16, 0, 0)) return -1;
+    *st = rd(SDRSP0);
+    return 0;
+}
+
+/* Wait until the card is back in TRAN state and ready for data. */
+static int wait_tran(void)
+{
+    uint64_t t0 = now_us();
+    for (;;) {
+        uint32_t st;
+        if (card_status(&st) == 0 && ((st >> 9) & 0xf) == 4 && (st & (1u << 8)))
+            return 0;
+        if (now_us() - t0 > 1000000) return -1;
+        delay_us(50);
+    }
+}
+
+static int wait_fsm_idle(int is_read)
+{
+    uint32_t alt = is_read ? FSM_READWAIT : FSM_WRITESTART1;
+    uint64_t t0 = now_us();
+    for (;;) {
+        uint32_t e = rd(SDEDM), f = EDM_FSM(e);
+        if (f == FSM_IDENT || f == FSM_DATA) return 0;
+        if (f == alt) { wr(SDEDM, e | EDM_FORCE_DATA); return 0; }
+        if (now_us() - t0 > 500000) return -1;
+    }
+}
+
+int bm_sd_init(void)
+{
+    s_ready = 0;
+    if (!PERI) return -1;
+
+    if (!s_core_hz) {
+        extern uint32_t get_clock_rate(uint32_t clock_id);
+        s_core_hz = get_clock_rate(4);          /* CORE clock */
+        if (s_core_hz < 100000000u || s_core_hz > 600000000u) s_core_hz = 250000000u;
+    }
+
+    /* controller reset (Linux bcm2835_reset_internal) */
+    wr(SDVDD, 0);
+    wr(SDCMD, 0);
+    wr(SDARG, 0);
+    wr(SDTOUT, 0xf00000);
+    wr(SDCDIV, 0);
+    wr(SDHSTS, 0x7f8);
+    wr(SDHCFG, 0);
+    wr(SDHBCT, 0);
+    wr(SDHBLC, 0);
+    uint32_t e = rd(SDEDM);
+    e &= ~((0x1fu << 14) | (0x1fu << 9));
+    e |= (4u << 14) | (4u << 9);                 /* FIFO thresholds (silicon bug) */
+    wr(SDEDM, e);
+    delay_us(20000);
+    wr(SDVDD, 1);
+    delay_us(20000);
+    s_hcfg = HCFG_SLOW_CARD | HCFG_WIDE_INT;
+    wr(SDHCFG, s_hcfg);
+    set_clock(400000);
+    delay_us(2000);
+
+    /* card identification */
+    cmd(0, 0, CMD_NO_RESP, 0);
+    delay_us(2000);
+    int v2 = 0;
+    if (cmd(8, 0x1aa, 0, 0) == 0 && (rd(SDRSP0) & 0xfff) == 0x1aa) v2 = 1;
+
+    uint64_t t0 = now_us();
+    uint32_t ocr = 0;
+    for (;;) {
+        if (cmd(55, 0, 0, 0)) return -10;
+        if (cmd(41, v2 ? 0x40ff8000u : 0x00ff8000u, 0, 1)) return -11;
+        ocr = rd(SDRSP0);
+        if (ocr & 0x80000000u) break;
+        if (now_us() - t0 > 1500000) return -12;
+        delay_us(10000);
+    }
+    s_hc = (ocr >> 30) & 1;
+
+    if (cmd(2, 0, CMD_LONG_RESP, 0)) return -13;
+    if (cmd(3, 0, 0, 0)) return -14;
+    s_rca = rd(SDRSP0) >> 16;
+
+    set_clock(25000000);
+    if (cmd(7, s_rca << 16, 0, 0)) return -15;
+    if (wait_tran()) return -16;
+    if (!s_hc && cmd(16, 512, 0, 0)) return -17;
+
+    /* 4-bit bus */
+    if (cmd(55, s_rca << 16, 0, 0) == 0 && cmd(6, 2, 0, 0) == 0) {
+        s_hcfg |= HCFG_WIDE_EXT;
+        wr(SDHCFG, s_hcfg);
+    }
+
+    wr(SDHBCT, 512);
+    s_ready = 1;
+    kprintf("[BM-SD] card ready: %s, RCA %04x, core %u MHz\n",
+            s_hc ? "SDHC" : "SDSC", s_rca, s_core_hz / 1000000u);
+    return 0;
+}
+
+static int xfer_block(uint32_t lba, uint8_t *buf, int is_read)
+{
+    uint32_t addr = s_hc ? lba : lba * 512u;
+    wr(SDHBCT, 512);
+    wr(SDHBLC, 1);
+    if (cmd(is_read ? 17 : 24, addr, is_read ? CMD_READ : CMD_WRITE, 0)) return -1;
+
+    uint32_t *p = (uint32_t *)(void *)buf;
+    uint32_t left = 128;
+    uint64_t t0 = now_us();
+    while (left) {
+        uint32_t e = rd(SDEDM);
+        uint32_t n = is_read ? EDM_FILL(e) : 16u - EDM_FILL(e);
+        if (!n) {
+            uint32_t h = rd(SDHSTS);
+            if (h & HSTS_ERR_MASK) { wr(SDHSTS, h); return -2; }
+            if (now_us() - t0 > 500000) return -3;
+            continue;
+        }
+        if (n > left) n = left;
+        left -= n;
+        while (n--) {
+            if (is_read) *p++ = *(volatile uint32_t *)(SDHOST + SDDATA);
+            else         *(volatile uint32_t *)(SDHOST + SDDATA) = *p++;
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    if (wait_fsm_idle(is_read)) return -4;
+    uint32_t h = rd(SDHSTS);
+    if (h & HSTS_ERR_MASK) { wr(SDHSTS, h); return -5; }
+    if (!is_read && wait_tran()) return -6;
+    return 0;
+}
+
+static int xfer(uint32_t lba, uint32_t count, uint8_t *buf, int is_read)
+{
+    if (!s_ready) return -1;
+    uint32_t tmp[128];
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t *b = buf + i * 512u;
+        int aligned = ((uintptr_t)b & 3) == 0;
+        if (!aligned && !is_read) memcpy(tmp, b, 512);
+        int rc = -1;
+        for (int tries = 0; tries < 3 && rc; tries++) {
+            rc = xfer_block(lba + i, aligned ? b : (uint8_t *)tmp, is_read);
+            if (rc) { wait_tran(); }
+        }
+        if (rc) {
+            kprintf("[BM-SD] %s LBA %u failed (%d)\n", is_read ? "read" : "write", lba + i, rc);
+            return rc;
+        }
+        if (!aligned && is_read) memcpy(b, tmp, 512);
+    }
+    return 0;
+}
+
+int bm_sd_read(uint32_t lba, uint32_t count, void *buf)
+{
+    return xfer(lba, count, (uint8_t *)buf, 1);
+}
+
+int bm_sd_write(uint32_t lba, uint32_t count, const void *buf)
+{
+    return xfer(lba, count, (uint8_t *)(uintptr_t)buf, 0);
+}
+
+void bm_pi_reboot(void)
+{
+    volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
+    volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);
+#ifdef __AARCH64EB__
+#define SW(x) __builtin_bswap32(x)
+#else
+#define SW(x) (x)
+#endif
+    uint32_t r = SW(*rstc);
+    *wdog = SW(0x5a000000u | 10u);
+    *rstc = SW(0x5a000000u | (r & ~0x30u) | 0x20u);
+    for (;;) __asm__ volatile("wfi");
+}

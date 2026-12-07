@@ -27,10 +27,13 @@
 #include "fatfs/fat32.h"
 #include "fatfs/mbr.h"
 
-/* kprintf() and standard libc wrappers from the Emu68 support layer.         */
-#include "support.h"
+/* Standard headers must come before support.h: support.h defines __used__ as
+ * a macro which clashes with glibc's __has_attribute(__used__) check in
+ * sys/cdefs.h when that header is pulled in by stdlib.h. */
 #include <stdlib.h>
 #include <string.h>
+/* kprintf() and other Emu68 support layer wrappers.                           */
+#include "support.h"
 
 /* From aga_glue.c — insert an ADF into a drive and optionally populate a
  * swap slot.  Declared here rather than in a header to avoid a header
@@ -47,6 +50,16 @@ aga_preload_slot(int slot, const uint8_t *buf, uint32_t size);
 
 static int          s_ready;   /* 1 after successful mount                     */
 static fat32_fs_t  *s_fs;      /* mounted FAT32 context for the data partition  */
+
+/* ---- ROM list state ------------------------------------------------------- */
+
+#define FRF_ROM_MAX  8          /* max ROMs we track in amiga/rom/             */
+
+static char  s_rom_names[FRF_ROM_MAX][32];  /* filenames, e.g. "kick31.rom"   */
+static int   s_rom_count;                   /* how many found                  */
+static int   s_rom_active_idx;              /* index of active ROM, -1 = none  */
+static uint8_t *s_rom_buf;                  /* loaded ROM bytes (boot only)    */
+static uint32_t s_rom_buf_size;
 
 /* ---- helpers -------------------------------------------------------------- */
 

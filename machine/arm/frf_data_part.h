@@ -37,4 +37,38 @@ int frf_data_part_scan(void);
 /* Returns 1 if the data partition was found and mounted successfully.        */
 int frf_data_part_ready(void);
 
+/* Early ROM pre-load — call BEFORE the initramfs ROM is mapped.
+ *
+ * Mounts the FAT32 data partition, reads amiga/rom/active.txt (if present)
+ * to find the user-selected ROM filename, then loads that ROM file into a
+ * tlsf-allocated buffer.
+ *
+ * If active.txt is absent or the named file is missing, falls back to the
+ * first kick*.rom / aros.rom found in amiga/rom/ (priority: kick31.rom >
+ * kick20.rom > kick13.rom > aros.rom > any other *.rom).
+ *
+ * On success:
+ *   *out_rom  → pointer to ROM bytes in ARM heap (caller must NOT free;
+ *               the buffer is kept for the lifetime of the boot process)
+ *   *out_size → ROM size in bytes (262144, 524288, 1048576 or 2097152)
+ *   returns 1
+ *
+ * On failure (no data partition, no ROM file, unsupported size):
+ *   returns 0, *out_rom / *out_size unchanged.
+ *
+ * Also scans for all available ROMs and stores the list internally so the
+ * OSD can query it with frf_data_part_rom_list().                           */
+int frf_data_part_preload_rom(void **out_rom, uint32_t *out_size);
+
+/* ROM list (populated by frf_data_part_preload_rom or frf_data_part_scan).
+ *
+ * frf_data_part_rom_count() — number of ROMs found in amiga/rom/
+ * frf_data_part_rom_name(i) — filename of ROM i (e.g. "kick31.rom")
+ * frf_data_part_rom_active()— index of the currently active ROM (-1 = default initramfs ROM)
+ * frf_data_part_rom_select(i)—write amiga/rom/active.txt with ROM i's name  */
+int         frf_data_part_rom_count(void);
+const char *frf_data_part_rom_name(int i);
+int         frf_data_part_rom_active(void);
+int         frf_data_part_rom_select(int i);
+
 #endif /* FRF_DATA_PART_H */

@@ -12,9 +12,11 @@
 
 #include "fat32.h"
 #include "bcm_emmc.h"
+/* Standard headers before support.h: support.h defines __used__ which
+ * clashes with glibc cdefs.h's __has_attribute(__used__) check. */
+#include <string.h>
 #include <support.h>    /* kprintf, tlsf_malloc, tlsf_free */
 #include <tlsf.h>
-#include <string.h>
 
 /* ── on-disk structures ─────────────────────────────────────────────────── */
 

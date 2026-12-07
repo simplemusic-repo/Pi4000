@@ -85,7 +85,10 @@ void aga_disk_bridge_poll(void);
 /* control register $DFF1F2 = $ADxx: disk image commands (see aga_disk_command) */
 int  aga_disk_command(unsigned cmd);
 uint16_t aga_disk_status(void);
-int aga_disk_slot_available(int slot); /* 0..3 */
+int aga_disk_slot_available(int slot); /* 0..aga_disk_slot_count()-1 */
+int aga_disk_slot_count(void);
+const char *aga_disk_slot_name(int slot);
+int aga_preload_slot(int slot, const uint8_t *buf, uint32_t size, const char *name);
 int aga_disk_slot_insert(int drive,int slot); /* DF0/DF1, read-only ADF */
 int aga_disk_drive_present(int drive); /* lock-free OSD status */
 int aga_disk_drive_dirty(int drive); /* blocks unsafe OSD eject/overwrite */

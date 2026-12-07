@@ -1,0 +1,735 @@
+/* bm_cfg.c — BM-Amiga: Amiga models as .uae files (see bm_cfg.h).
+ *
+ * Modelled on BMCA's frontend (bmconfig.cpp / osd.cpp): the same folders,
+ * the same .uae keys, the same Kickstart naming and fallback rules.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include "bm_cfg.h"
+#include "bm_sd.h"
+#include "bm_fat.h"
+#include <stddef.h>
+#include <string.h>
+
+#ifdef BM_CFG_HOST_TEST
+#include <stdio.h>
+#include <stdlib.h>
+#define kprintf printf
+#define bm_alloc(n) calloc(1, (n))
+#define bm_free(p)  free(p)
+#else
+#include <support.h>
+#include <tlsf.h>
+extern void *tlsf;
+#define bm_alloc(n) ({ void *_p = tlsf_malloc(tlsf, (n)); if (_p) memset(_p, 0, (n)); _p; })
+#define bm_free(p)  tlsf_free(tlsf, (p))
+#endif
+
+#include "bm_default_cfg.h"
+
+#ifdef BM_CFG_HOST_TEST
+static void frf_boot_progress(unsigned pct) { (void)pct; }
+#else
+extern void frf_boot_progress(unsigned pct);   /* splash progress bar */
+#endif
+
+#define NDEF      ((int)(sizeof bm_default_cfgs / sizeof bm_default_cfgs[0]))
+#define CFG_MAX   16
+#define CFG_CAP   (40u * 1024u)
+#define ROM_MAX   16
+
+/* ---- boot outputs ------------------------------------------------------ */
+
+uint32_t    bm_boot_chip_bytes = 2u << 20;
+int         bm_boot_ntsc;
+int         bm_boot_ecs;
+uint32_t    bm_boot_z3_mb = 128;
+const void *bm_boot_rom;
+uint32_t    bm_boot_rom_size;
+
+/* ---- state ------------------------------------------------------------- */
+
+typedef struct {
+    char  file[64];       /* "A1200.uae"                    */
+    char *text;           /* file contents, NUL-terminated  */
+    uint32_t len;
+} cfg_t;
+
+typedef struct {
+    char     file[64];
+    uint32_t size;
+    int      ver, rev;    /* exec version / revision, 0 = unknown */
+    int      aros;
+} rom_t;
+
+/* system values as the menu edits them */
+typedef struct {
+    int kick;             /* -1 auto, -2 AROS, -3 built-in, >= 0 rom index */
+    int ecs, ntsc, chip_kb, z3_mb;
+} msys_t;
+
+static cfg_t  cfgs[CFG_MAX];
+static int    ncfg, cur_cfg = -1, sel_cfg = -1;
+static rom_t  roms[ROM_MAX];
+static int    nrom, aros_idx = -1, aros_pair_ext = -1;
+static msys_t  msys;
+static int    lang_en;
+static int    sd_ok;
+static char  *ini_text;
+static uint32_t ini_len;
+static char   boot_rom_desc[48];
+
+/* ---- small string helpers --------------------------------------------- */
+
+static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
+static int ieqn(const char *a, const char *b, int n)
+{
+    for (int i = 0; i < n; i++) { if (lc(a[i]) != lc(b[i])) return 0; if (!a[i]) return 1; }
+    return 1;
+}
+static int ieq(const char *a, const char *b) { return strlen(a) == strlen(b) && ieqn(a, b, (int)strlen(a)); }
+static int atoi_s(const char *s)
+{
+    int neg = 0, v = 0;
+    while (*s == ' ') s++;
+    if (*s == '-') { neg = 1; s++; }
+    while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
+    return neg ? -v : v;
+}
+static char *itoa_s(char *p, int v)
+{
+    char t[12]; int n = 0;
+    if (v < 0) { *p++ = '-'; v = -v; }
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (n) *p++ = t[--n];
+    *p = 0;
+    return p;
+}
+static void scopy(char *d, const char *s, int n)
+{
+    int i = 0;
+    for (; s[i] && i < n - 1; i++) d[i] = s[i];
+    d[i] = 0;
+}
+static void sappend(char *d, const char *s, int n)
+{
+    int i = (int)strlen(d);
+    while (*s && i < n - 1) d[i++] = *s++;
+    d[i] = 0;
+}
+static void path2(char *d, int n, const char *dir, const char *file)
+{
+    scopy(d, dir, n);
+    sappend(d, file, n);
+}
+/* basename of a path in any OS notation, without extension */
+static void stem_of(const char *path, char *out, int n)
+{
+    const char *b = path, *dot = NULL;
+    for (const char *p = path; *p; p++) if (*p == '/' || *p == '\\' || *p == ':') b = p + 1;
+    for (const char *p = b; *p; p++) if (*p == '.') dot = p;
+    int i = 0;
+    for (; b[i] && (!dot || b + i < dot) && i < n - 1; i++) out[i] = lc(b[i]);
+    out[i] = 0;
+}
+
+/* ---- .uae / .ini text: key=value lines --------------------------------- */
+
+/* Finds "key=" at the start of a line (comments ';' '#' skipped).
+ * Returns the value start and its length, or NULL. */
+static const char *kv_find(const char *t, const char *key, int *vlen, const char **line, const char **eol)
+{
+    int kl = (int)strlen(key);
+    const char *p = t;
+    while (p && *p) {
+        const char *ls = p;
+        const char *le = p;
+        while (*le && *le != '\n') le++;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p != ';' && *p != '#' && ieqn(p, key, kl)) {
+            const char *q = p + kl;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q == '=') {
+                q++;
+                while (*q == ' ' || *q == '\t') q++;
+                const char *e = le;
+                while (e > q && (e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t')) e--;
+                *vlen = (int)(e - q);
+                if (line) *line = ls;
+                if (eol) *eol = *le ? le + 1 : le;
+                return q;
+            }
+        }
+        p = *le ? le + 1 : le;
+    }
+    return NULL;
+}
+
+static void kv_get(const char *t, const char *key, char *out, int n)
+{
+    int vl;
+    const char *v = t ? kv_find(t, key, &vl, NULL, NULL) : NULL;
+    if (!v) { out[0] = 0; return; }
+    if (vl > n - 1) vl = n - 1;
+    memcpy(out, v, (size_t)vl);
+    out[vl] = 0;
+}
+static int kv_has(const char *t, const char *key)
+{
+    int vl;
+    return t && kv_find(t, key, &vl, NULL, NULL) != NULL;
+}
+static int kv_int(const char *t, const char *key, int def)
+{
+    char b[24];
+    if (!kv_has(t, key)) return def;
+    kv_get(t, key, b, sizeof b);
+    return b[0] ? atoi_s(b) : def;
+}
+
+/* Sets key=value in a text buffer of capacity cap (replacing the line or
+ * appending one). Keeps the file's line endings. */
+static void kv_set(char *t, uint32_t *len, uint32_t cap, const char *key, const char *val)
+{
+    int crlf = strstr(t, "\r\n") != NULL;
+    char line[160];
+    int n = 0;
+    for (const char *s = key; *s && n < 100; s++) line[n++] = *s;
+    line[n++] = '=';
+    for (const char *s = val; *s && n < 150; s++) line[n++] = *s;
+    if (crlf) line[n++] = '\r';
+    line[n++] = '\n';
+    line[n] = 0;
+
+    int vl;
+    const char *ls, *le;
+    const char *v = kv_find(t, key, &vl, &ls, &le);
+    uint32_t start, end;
+    if (v) { start = (uint32_t)(ls - t); end = (uint32_t)(le - t); }
+    else {
+        start = end = *len;
+        if (*len && t[*len - 1] != '\n') {            /* missing final newline */
+            if (*len + 2 >= cap) return;
+            if (crlf) t[(*len)++] = '\r';
+            t[(*len)++] = '\n';
+            start = end = *len;
+        }
+    }
+    uint32_t nl = (uint32_t)n;
+    if (*len - (end - start) + nl + 1 > cap) return;
+    memmove(t + start + nl, t + end, *len - end);
+    memcpy(t + start, line, nl);
+    *len = *len - (end - start) + nl;
+    t[*len] = 0;
+}
+
+/* ---- models ------------------------------------------------------------ */
+
+static const char *def_text_for(const char *file, const char *text)
+{
+    for (int i = 0; i < NDEF; i++)
+        if (ieq(bm_default_cfgs[i].name, file)) return bm_default_cfgs[i].text;
+    /* own .uae: by chipset_compatible, else by the name, else A1200 */
+    char m[16], u[64];
+    kv_get(text, "chipset_compatible", m, sizeof m);
+    scopy(u, file, sizeof u);
+    static const char *const order[] = { "A1200", "A3000", "A4000", "A500" };
+    for (int k = 0; k < 4; k++) {
+        if (ieq(m, order[k])) goto found;
+        for (char *p = u; *p; p++) if (ieqn(p, order[k], (int)strlen(order[k]))) { m[0] = 0; goto byname; }
+        continue;
+    byname:
+        scopy(m, order[k], sizeof m);
+    found:
+        for (int i = 0; i < NDEF; i++)
+            if (ieqn(bm_default_cfgs[i].name, m, (int)strlen(m)) && bm_default_cfgs[i].name[strlen(m)] == '.')
+                return bm_default_cfgs[i].text;
+    }
+    if (ieq(m, "A500+") || ieq(m, "A600") || ieq(m, "A2000") || ieq(m, "A1000"))
+        return bm_default_cfgs[0].text;
+    for (int i = 0; i < NDEF; i++) if (ieq(bm_default_cfgs[i].name, "A1200.uae")) return bm_default_cfgs[i].text;
+    return bm_default_cfgs[0].text;
+}
+
+static int add_cfg(const char *file, const char *text, uint32_t len)
+{
+    int idx = ncfg;
+    for (int i = 0; i < ncfg; i++) if (ieq(cfgs[i].file, file)) idx = i;
+    if (idx == ncfg && ncfg >= CFG_MAX) return -1;
+    cfg_t *c = &cfgs[idx];
+    if (!c->text) c->text = bm_alloc(CFG_CAP);
+    if (!c->text) return -1;
+    if (len > CFG_CAP - 1024) len = CFG_CAP - 1024;
+    memcpy(c->text, text, len);
+    c->text[len] = 0;
+    c->len = (uint32_t)strlen(c->text);
+    scopy(c->file, file, sizeof c->file);
+    if (idx == ncfg) ncfg++;
+    return idx;
+}
+
+/* ---- Kickstart --------------------------------------------------------- */
+
+/* "kick31" -> 40, "kick13" -> 34, "kick40068" -> 40 rev 68,
+   FS-UAE "amiga-os-310-a1200" -> 40.  0: not such a name. */
+static int kick_wanted(const char *stem, int *rev)
+{
+    *rev = 0;
+    const char *d = NULL;
+    if (ieqn(stem, "kick", 4)) d = stem + 4;
+    else if (ieqn(stem, "amiga-os-", 9)) d = stem + 9;
+    if (!d || !*d) return 0;
+    char n[8]; int i = 0;
+    while (d[i] >= '0' && d[i] <= '9' && i < 7) { n[i] = d[i]; i++; }
+    n[i] = 0;
+    if (!i) return 0;
+    if (i == 5) { *rev = atoi_s(n + 2); n[2] = 0; return atoi_s(n); }
+    static const struct { const char *s; int v; } map[] = {
+        {"10",30},{"11",31},{"12",33},{"13",34},{"130",34},{"20",37},{"204",37},{"205",37},
+        {"30",39},{"300",39},{"31",40},{"310",40},{"314",46},{"32",47},{"320",47},{"322",47},
+    };
+    for (unsigned k = 0; k < sizeof map / sizeof map[0]; k++) if (!strcmp(n, map[k].s)) return map[k].v;
+    return 0;
+}
+
+static int model_default_ver(const char *text)
+{
+    char m[16];
+    kv_get(text, "chipset_compatible", m, sizeof m);
+    return (ieq(m, "A500") || ieq(m, "A500+") || ieq(m, "A1000") || ieq(m, "A2000")) ? 34 : 40;
+}
+
+/* Resolves a kickstart_rom_file value to the menu's choice. */
+static int kick_resolve(const char *val, const char *text)
+{
+    char v[96];
+    scopy(v, val, sizeof v);
+    if (ieq(v, ":AROS") || ieq(v, "aros")) return -2;
+    if (ieq(v, ":BUILTIN")) return -3;
+    if (!v[0]) return -1;
+    char st[64];
+    stem_of(v, st, sizeof st);
+    for (int i = 0; i < nrom; i++) {             /* same file / same stem */
+        char s2[64];
+        stem_of(roms[i].file, s2, sizeof s2);
+        if (!strcmp(st, s2)) return i;
+    }
+    int rev, want = kick_wanted(st, &rev);
+    if (!want) return -2;
+    int best = -1, bs = -1;
+    for (int i = 0; i < nrom; i++) {
+        if (roms[i].ver != want) continue;
+        int sc = 1 + (rev && roms[i].rev == rev ? 2 : 0);
+        if (sc > bs) bs = sc, best = i;
+    }
+    (void)text;
+    return best >= 0 ? best : -2;
+}
+
+/* The ROM file that a choice ends up using (or -2 AROS, -3 built-in). */
+static int kick_effective(int k, const char *text)
+{
+    if (k >= 0 && k < nrom) return k;
+    if (k == -1) {
+        int want = model_default_ver(text), best = -1;
+        for (int i = 0; i < nrom; i++) if (roms[i].ver == want) { best = i; break; }
+        if (best >= 0) return best;
+        k = -2;
+    }
+    if (k == -2 && aros_idx >= 0) return -2;
+    return -3;
+}
+
+/* ---- loading from the card --------------------------------------------- */
+
+struct list_ctx { int what; };
+static int rom_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    if (f->is_dir || nrom >= ROM_MAX) return 0;
+    if (f->size != 262144u && f->size != 524288u && f->size != 1048576u && f->size != 2097152u) return 0;
+    rom_t *r = &roms[nrom];
+    memset(r, 0, sizeof *r);
+    scopy(r->file, f->name, sizeof r->file);
+    r->size = f->size;
+    uint8_t h[512];
+    if (bm_fat_read(f, h, sizeof h) == (int)sizeof h) {
+        int norm = h[2] == 0x4e && h[3] == 0xf9;         /* 0x11114EF9 / 0x11144EF9 */
+        int sw   = h[2] == 0xf9 && h[3] == 0x4e;         /* byte-swapped dump       */
+        if (h[0] == 0x11 && norm) { r->ver = h[12] << 8 | h[13]; r->rev = h[14] << 8 | h[15]; }
+        else if (h[1] == 0x11 && sw) { r->ver = h[13] << 8 | h[12]; r->rev = h[15] << 8 | h[14]; }
+    }
+    char st[64];
+    stem_of(r->file, st, sizeof st);
+    if (strstr(st, "aros")) r->aros = 1;
+    if (!r->ver && !r->aros) {                   /* no header: trust the name */
+        int rev;
+        r->ver = kick_wanted(st, &rev);
+        r->rev = rev;
+    }
+    nrom++;
+    return 0;
+}
+
+static int cfg_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    int n = (int)strlen(f->name);
+    if (f->is_dir || n < 5 || !ieq(f->name + n - 4, ".uae") || f->size > CFG_CAP - 1024) return 0;
+    char *buf = bm_alloc(f->size + 1);
+    if (!buf) return 1;
+    int got = bm_fat_read(f, buf, f->size);
+    if (got >= 0) { buf[got] = 0; add_cfg(f->name, buf, (uint32_t)got); }
+    bm_free(buf);
+    return ncfg >= CFG_MAX;
+}
+
+struct adf_ctx { int slot; };
+static int adf_cb(const bm_file_t *f, void *v)
+{
+    struct adf_ctx *a = v;
+    extern int aga_disk_slot_count(void);
+    extern int aga_preload_slot(int, const uint8_t *, uint32_t, const char *);
+    extern const char *aga_disk_slot_name(int);
+    int n = (int)strlen(f->name);
+    if (f->is_dir || n < 5 || !ieq(f->name + n - 4, ".adf")) return 0;
+    if (f->size != 901120u && f->size != 1802240u) return 0;
+    if (a->slot >= aga_disk_slot_count()) return 1;
+    uint8_t *buf = bm_alloc(f->size);
+    if (!buf) return 1;
+    char nm[32];
+    int k = 0;
+    for (; k < n - 4 && k < 31; k++) nm[k] = f->name[k];
+    nm[k] = 0;
+    if (bm_fat_read(f, buf, f->size) == (int)f->size &&
+        aga_preload_slot(a->slot, buf, f->size, nm) == 0) {
+        a->slot++;
+        frf_boot_progress(30u + (a->slot < 10 ? 4u * (unsigned)a->slot : 38u));   /* 30..68 % */
+    }
+    bm_free(buf);
+    return 0;
+}
+
+static uint8_t *load_file(const char *path, uint32_t *size)
+{
+    bm_file_t f;
+    if (bm_fat_find(path, &f) || f.is_dir) return NULL;
+    uint8_t *b = bm_alloc(f.size + 1);
+    if (!b) return NULL;
+    if (bm_fat_read(&f, b, f.size) != (int)f.size) { bm_free(b); return NULL; }
+    b[f.size] = 0;
+    *size = f.size;
+    return b;
+}
+
+/* ---- values of a model ------------------------------------------------- */
+
+static void sys_from_text(msys_t *s, const char *t)
+{
+    char v[96];
+    kv_get(t, "kickstart_rom_file", v, sizeof v);
+    s->kick = kick_resolve(v, t);
+    kv_get(t, "chipset", v, sizeof v);
+    s->ecs = v[0] && !ieq(v, "aga");
+    kv_get(t, "ntsc", v, sizeof v);
+    s->ntsc = ieq(v, "true") || ieq(v, "yes") || ieq(v, "1");
+    int chip = kv_int(t, "chipmem_size", 4);        /* units of 512 KB */
+    int slow = kv_int(t, "bogomem_size", 0);        /* units of 256 KB */
+    int kb = chip * 512 + slow * 256;
+    s->chip_kb = kb <= 512 ? 512 : kb <= 1024 ? 1024 : 2048;
+    int z3 = kv_int(t, "z3mem_size", 0);
+    int fast = kv_int(t, "fastmem_size", 0) + kv_int(t, "a3000mem_size", 0) + kv_int(t, "mbresmem_size", 0);
+    if (!z3 && fast) z3 = fast;                      /* Z2/Mainboard RAM -> Z3 */
+    s->z3_mb = z3 <= 0 ? 0 : z3 <= 16 ? 16 : z3 <= 32 ? 32 : z3 <= 64 ? 64 : 128;
+}
+
+static void sys_to_text(const msys_t *s, cfg_t *c)
+{
+    char b[80];
+    if (s->kick == -1) b[0] = 0;
+    else if (s->kick == -2) scopy(b, ":AROS", sizeof b);
+    else if (s->kick == -3) scopy(b, ":BUILTIN", sizeof b);
+    else scopy(b, roms[s->kick].file, sizeof b);
+    kv_set(c->text, &c->len, CFG_CAP, "kickstart_rom_file", b);
+    char cur[16];
+    kv_get(c->text, "chipset", cur, sizeof cur);
+    if (s->ecs ? ieq(cur, "aga") || !cur[0] : !ieq(cur, "aga"))
+        kv_set(c->text, &c->len, CFG_CAP, "chipset", s->ecs ? "ecs" : "aga");
+    kv_set(c->text, &c->len, CFG_CAP, "ntsc", s->ntsc ? "true" : "false");
+    itoa_s(b, s->chip_kb / 512);
+    kv_set(c->text, &c->len, CFG_CAP, "chipmem_size", b);
+    kv_set(c->text, &c->len, CFG_CAP, "bogomem_size", "0");
+    itoa_s(b, s->z3_mb);
+    kv_set(c->text, &c->len, CFG_CAP, "z3mem_size", b);
+    if (kv_int(c->text, "fastmem_size", 0)) kv_set(c->text, &c->len, CFG_CAP, "fastmem_size", "0");
+    if (kv_int(c->text, "a3000mem_size", 0)) kv_set(c->text, &c->len, CFG_CAP, "a3000mem_size", "0");
+}
+
+static const char *const disp_keys[BMD_N] = {
+    "bm_scanlines", "bm_scan_shape", "bm_crt_mask", "bm_look", "bm_size", "bm_scale",
+    "bm_brightness", "bm_gamma", "bm_flicker_fixer", "bm_hdmi_volume", "bm_soft_h", "bm_soft_v",
+};
+
+void bm_cfg_display_get(int v[BMD_N], int valid[BMD_N])
+{
+    const char *t = cur_cfg >= 0 ? cfgs[cur_cfg].text : NULL;
+    for (int i = 0; i < BMD_N; i++) {
+        valid[i] = kv_has(t, disp_keys[i]);
+        v[i] = valid[i] ? kv_int(t, disp_keys[i], 0) : 0;
+    }
+}
+
+/* ---- boot -------------------------------------------------------------- */
+
+static uint8_t *rom_buf;
+
+static int load_rom(int k)
+{
+    if (k == -2) {
+        if (aros_pair_ext >= 0) {                     /* aros-ext + aros-rom */
+            rom_buf = bm_alloc(1048576u);
+            char p[96];
+            uint32_t s1 = 0, s2 = 0;
+            path2(p, sizeof p, "amiga/rom/", roms[aros_pair_ext].file);
+            uint8_t *e = load_file(p, &s1);
+            path2(p, sizeof p, "amiga/rom/", roms[aros_idx].file);
+            uint8_t *m = load_file(p, &s2);
+            if (rom_buf && e && m && s1 == 524288u && s2 == 524288u) {
+                memcpy(rom_buf, e, 524288u);
+                memcpy(rom_buf + 524288u, m, 524288u);
+                bm_boot_rom = rom_buf;
+                bm_boot_rom_size = 1048576u;
+                scopy(boot_rom_desc, "AROS", sizeof boot_rom_desc);
+            }
+            if (e) bm_free(e);
+            if (m) bm_free(m);
+            return bm_boot_rom ? 0 : -1;
+        }
+        k = aros_idx;
+    }
+    if (k < 0 || k >= nrom) return -1;
+    char p[96];
+    path2(p, sizeof p, "amiga/rom/", roms[k].file);
+    uint32_t sz = 0;
+    rom_buf = load_file(p, &sz);
+    if (!rom_buf) return -1;
+    bm_boot_rom = rom_buf;
+    bm_boot_rom_size = sz;
+    scopy(boot_rom_desc, roms[k].file, sizeof boot_rom_desc);
+    return 0;
+}
+
+void bm_cfg_boot(void)
+{
+    /* the built-in models are always there */
+    for (int i = 0; i < NDEF; i++)
+        add_cfg(bm_default_cfgs[i].name, bm_default_cfgs[i].text, (uint32_t)strlen(bm_default_cfgs[i].text));
+
+    char want[64] = "A1200.uae";
+    frf_boot_progress(10);
+    if (bm_sd_init() == 0 && bm_fat_mount(2) == 0) {
+        sd_ok = 1;
+        uint32_t n = 0;
+        uint8_t *ini = load_file("amiga/bm-amiga.ini", &n);
+        if (ini) {
+            ini_text = bm_alloc(4096);
+            if (ini_text) {
+                if (n > 3000) n = 3000;
+                memcpy(ini_text, ini, n);
+                ini_text[n] = 0;
+                ini_len = n;
+            }
+            bm_free(ini);
+            char c[64];
+            kv_get(ini_text, "config", c, sizeof c);
+            if (c[0]) scopy(want, c, sizeof want);
+            kv_get(ini_text, "lang", c, sizeof c);
+            lang_en = ieq(c, "en");
+        }
+        /* files on the card replace the built-in texts of the same name */
+        bm_fat_list("amiga/config", cfg_cb, NULL);
+        bm_fat_list("amiga/rom", rom_cb, NULL);
+        for (int i = 0; i < nrom; i++) {
+            if (!roms[i].aros) continue;
+            char st[64];
+            stem_of(roms[i].file, st, sizeof st);
+            if (strstr(st, "ext")) { if (aros_pair_ext < 0) aros_pair_ext = i; }
+            else if (aros_idx < 0) aros_idx = i;
+        }
+        if (aros_pair_ext >= 0 && (aros_idx < 0 || roms[aros_idx].size != 524288u)) aros_pair_ext = -1;
+        kprintf("[BM-CFG] %d model(s), %d ROM(s) on the card\n", ncfg, nrom);
+    } else {
+        kprintf("[BM-CFG] no SD access - built-in A1200 settings\n");
+    }
+
+    cur_cfg = -1;
+    for (int i = 0; i < ncfg; i++) if (ieq(cfgs[i].file, want)) cur_cfg = i;
+    if (cur_cfg < 0) for (int i = 0; i < ncfg; i++) if (ieq(cfgs[i].file, "A1200.uae")) cur_cfg = i;
+    if (cur_cfg < 0) cur_cfg = 0;
+    sel_cfg = cur_cfg;
+    sys_from_text(&msys, cfgs[cur_cfg].text);
+
+    bm_boot_chip_bytes = (uint32_t)msys.chip_kb << 10;
+    bm_boot_ntsc = msys.ntsc;
+    bm_boot_ecs = msys.ecs;
+    bm_boot_z3_mb = (uint32_t)msys.z3_mb;
+
+    frf_boot_progress(20);
+    int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);
+    if (sd_ok && eff != -3 && load_rom(eff) != 0)
+        kprintf("[BM-CFG] Kickstart could not be loaded - built-in ROM\n");
+    if (!bm_boot_rom) scopy(boot_rom_desc, "built-in", sizeof boot_rom_desc);
+    frf_boot_progress(30);
+
+    kprintf("[BM-CFG] model %s: Kickstart %s, %s, %s, chip %d KB, Z3 %d MB\n",
+            cfgs[cur_cfg].file, boot_rom_desc, msys.ecs ? "ECS" : "AGA",
+            msys.ntsc ? "NTSC" : "PAL", msys.chip_kb, msys.z3_mb);
+}
+
+void bm_cfg_boot_late(void)
+{
+    extern void aga_chipset_ecs(int mode);
+    extern int aga_disk_slot_count(void);
+    extern const char *aga_disk_slot_name(int);
+    extern int aga_disk_slot_available(int);
+    if (bm_boot_ecs) aga_chipset_ecs(3);
+    if (!sd_ok) return;
+    /* slot 1 may hold the boot disk from the initramfs */
+    struct adf_ctx a = { aga_disk_slot_available(0) ? 1 : 0 };
+    bm_fat_list("amiga/adf", adf_cb, &a);
+    kprintf("[BM-CFG] %d ADF(s) in the floppy menu\n", a.slot);
+    frf_boot_progress(70);
+    /* floppy0 / floppy1 from the .uae: any path, matched by file name */
+    extern int aga_disk_slot_insert(int drive, int slot);
+    for (int d = 0; d < 2; d++) {
+        char v[96], st[64];
+        kv_get(cfgs[cur_cfg].text, d ? "floppy1" : "floppy0", v, sizeof v);
+        if (!v[0]) continue;
+        stem_of(v, st, sizeof st);
+        for (int i = 0; i < aga_disk_slot_count(); i++) {
+            char s2[64];
+            stem_of(aga_disk_slot_name(i), s2, sizeof s2);
+            if (aga_disk_slot_available(i) && !strcmp(st, s2)) {
+                aga_disk_slot_insert(d, i);
+                break;
+            }
+        }
+    }
+}
+
+/* ---- F11 menu ---------------------------------------------------------- */
+
+int bm_osd_model_count(void) { return ncfg; }
+const char *bm_osd_model_name(int i)
+{
+    static char n[CFG_MAX][24];
+    if (i < 0 || i >= ncfg) return "";
+    int k = 0;
+    for (; cfgs[i].file[k] && cfgs[i].file[k] != '.' && k < 23; k++) n[i][k] = cfgs[i].file[k];
+    n[i][k] = 0;
+    return n[i];
+}
+int  bm_osd_model(void) { return sel_cfg; }
+int  bm_osd_model_changed(void) { return sel_cfg != cur_cfg; }
+void bm_osd_model_set(int i)
+{
+    if (i < 0 || i >= ncfg) return;
+    sel_cfg = i;
+    sys_from_text(&msys, cfgs[i].text);
+}
+
+void bm_osd_kick_text(char *buf, int n)
+{
+    const char *t = sel_cfg >= 0 ? cfgs[sel_cfg].text : "";
+    int eff = kick_effective(msys.kick, t);
+    char b[80];
+    const char *name = eff >= 0 ? roms[eff].file : eff == -2 ? "AROS" : (lang_en ? "BUILT-IN" : "EINGEBAUT");
+    if (msys.kick == -1) {
+        scopy(b, "AUTO ", sizeof b);
+        sappend(b, name, sizeof b);
+    } else if (msys.kick == -2 && eff != -2) {
+        scopy(b, lang_en ? "AROS MISSING" : "AROS FEHLT", sizeof b);
+    } else scopy(b, name, sizeof b);
+    scopy(buf, b, n);
+}
+
+void bm_osd_kick_step(int dir)
+{
+    /* AUTO, the files, AROS (if there), built-in */
+    int list[ROM_MAX + 3], n = 0, at = 0;
+    list[n++] = -1;
+    for (int i = 0; i < nrom; i++) if (!roms[i].aros) list[n++] = i;
+    if (aros_idx >= 0) list[n++] = -2;
+    list[n++] = -3;
+    for (int i = 0; i < n; i++) if (list[i] == msys.kick) at = i;
+    msys.kick = list[(at + dir + n) % n];
+}
+
+int  bm_osd_ecs(void) { return msys.ecs; }
+void bm_osd_ecs_set(int on) { msys.ecs = !!on; }
+int  bm_osd_ntsc(void) { return msys.ntsc; }
+void bm_osd_ntsc_set(int on) { msys.ntsc = !!on; }
+int  bm_osd_chip_kb(void) { return msys.chip_kb; }
+void bm_osd_chip_step(int dir)
+{
+    static const int v[3] = { 512, 1024, 2048 };
+    int i = msys.chip_kb == 512 ? 0 : msys.chip_kb == 1024 ? 1 : 2;
+    i += dir;
+    msys.chip_kb = v[i < 0 ? 0 : i > 2 ? 2 : i];
+}
+int  bm_osd_z3_mb(void) { return msys.z3_mb; }
+void bm_osd_z3_step(int dir)
+{
+    static const int v[5] = { 0, 16, 32, 64, 128 };
+    int i = 0;
+    for (int k = 0; k < 5; k++) if (v[k] == msys.z3_mb) i = k;
+    i += dir;
+    msys.z3_mb = v[i < 0 ? 0 : i > 4 ? 4 : i];
+}
+int  bm_osd_lang_en(void) { return lang_en; }
+void bm_osd_lang_set(int en) { lang_en = !!en; }
+int  bm_osd_sd_ok(void) { return sd_ok; }
+
+void bm_osd_defaults(void)
+{
+    if (sel_cfg < 0) return;
+    sys_from_text(&msys, def_text_for(cfgs[sel_cfg].file, cfgs[sel_cfg].text));
+}
+
+void bm_osd_restart(void)
+{
+    kprintf("[BM-CFG] restart\n");
+    bm_pi_reboot();
+}
+
+int bm_osd_save_restart(const int disp[BMD_N])
+{
+    if (!sd_ok || sel_cfg < 0) return -1;
+    cfg_t *c = &cfgs[sel_cfg];
+    sys_to_text(&msys, c);
+    if (disp)
+        for (int i = 0; i < BMD_N; i++) {
+            char b[16];
+            itoa_s(b, disp[i]);
+            kv_set(c->text, &c->len, CFG_CAP, disp_keys[i], b);
+        }
+    if (!ini_text) {
+        ini_text = bm_alloc(4096);
+        if (!ini_text) return -2;
+        ini_len = 0;
+    }
+    kv_set(ini_text, &ini_len, 4096, "config", c->file);
+    kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
+
+    /* the Amiga's driver owned the card until now: start over */
+    if (bm_sd_init() || bm_fat_mount(2)) return -3;
+    char p[96];
+    bm_file_t f;
+    path2(p, sizeof p, "amiga/config/", c->file);
+    if (bm_fat_find(p, &f)) return -4;          /* built-in only, no file */
+    if (bm_fat_rewrite(&f, c->text, c->len)) return -5;
+    if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -6;
+    if (bm_fat_rewrite(&f, ini_text, ini_len)) return -7;
+    kprintf("[BM-CFG] saved %s, restarting\n", c->file);
+    bm_pi_reboot();
+}

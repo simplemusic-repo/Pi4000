@@ -69,6 +69,7 @@ void LRU_InvalidateAll(void);
 #ifdef FRF_VIRTUAL_AGA
 extern int frf_vcia_guest_soft_reset_take(void);
 extern void frf_vcia_guest_soft_reset_hardware(void);
+extern int frf_osd_cpu_pause_take(void);
 /* True guest restart, not aga_reboot(): Kickstart reset vectors, new 68k
  * exception state, ROM overlay, CIA/AGA reset, preserved RAM + ADF media.
  * This must be invoked at a JIT block boundary on the guest CPU core. */
@@ -426,6 +427,17 @@ void MainLoop()
 #ifdef FRF_VIRTUAL_AGA
         if(unlikely(frf_vcia_guest_soft_reset_take())) {
             frf_68k_warm_reset(ctx);
+            continue;
+        }
+        /* OSD open: pause M68k JIT until OSD closes.
+         * WFE sleeps until a SEV from frf_osd_set_cpu_pause(0). */
+        if(unlikely(frf_osd_cpu_pause_take())) {
+            M68K_SaveContext(ctx);
+            do {
+                __asm__ volatile("wfe" ::: "memory");
+            } while(frf_osd_cpu_pause_take());
+            M68K_LoadContext(ctx);
+            setLastPC(~0u);
             continue;
         }
 #endif

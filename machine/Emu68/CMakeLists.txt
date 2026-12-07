@@ -450,7 +450,7 @@ if(FRF_USB_HOST)
                     portable/synopsys/dwc2/hcd_dwc2.c
                     portable/synopsys/dwc2/dwc2_common.c)
                 set_property(SOURCE ${FRF_TUSB}/${FRF_TINYUSB_SRC} APPEND PROPERTY
-                    COMPILE_OPTIONS -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+                    COMPILE_OPTIONS -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wno-error=stringop-overflow -Wno-error=array-bounds)
             endforeach()
             set_source_files_properties(
                 ${FRF_TUSB}/portable/synopsys/dwc2/hcd_dwc2.c
@@ -509,7 +509,7 @@ endif()
 if(AGA_PISTORM)
     file(GLOB AGA_CORE_SRC ${AGA_PISTORM}/core/src/*.c)
     target_sources(Emu68.elf PRIVATE ${AGA_CORE_SRC} ${AGA_PISTORM}/arm/aga_glue.c ${AGA_PISTORM}/arm/aga_hvs.c ${AGA_PISTORM}/arm/aga_audio.c ${AGA_PISTORM}/arm/aga_diag.c ${AGA_PISTORM}/arm/aga_rgbout.c ${AGA_PISTORM}/arm/aga_hdmi.c)
-    target_include_directories(Emu68.elf PRIVATE ${AGA_PISTORM}/core/include ${AGA_PISTORM}/arm)
+    target_include_directories(Emu68.elf PRIVATE ${AGA_PISTORM}/core/include ${AGA_PISTORM}/arm ${CMAKE_SOURCE_DIR}/src/pistorm)
     target_compile_definitions(Emu68.elf PRIVATE AGA_PISTORM=1)
     if(FRF_VIRTUAL_AGA)
         target_compile_definitions(Emu68.elf PRIVATE FRF_VIRTUAL_AGA=1)
@@ -575,22 +575,19 @@ if(AGA_PISTORM)
     set_source_files_properties(${AGA_CORE_SRC} ${AGA_PISTORM}/arm/aga_glue.c ${AGA_PISTORM}/arm/aga_hvs.c ${AGA_PISTORM}/arm/aga_audio.c ${AGA_PISTORM}/arm/aga_diag.c ${AGA_PISTORM}/arm/aga_rgbout.c ${AGA_PISTORM}/arm/aga_hdmi.c
         PROPERTIES COMPILE_FLAGS "-Wno-error -Wno-unused-parameter -Wno-unused-function")
 
-    # BM-Amiga: FAT32 data-partition scanner — pre-loads ADFs from the PC-
-    # writable data partition into OSD swap slots at ARM boot time.
+    # BM-Amiga: Amiga models (.uae), Kickstart, ADFs and settings from the
+    # FAT32 data partition - SD access (Pi 3 SDHOST), FAT32, config.
     if(FRF_VIRTUAL_AGA)
         target_sources(Emu68.elf PRIVATE
-            ${AGA_PISTORM}/arm/frf_data_part.c
-            ${AGA_PISTORM}/arm/fatfs/bcm_emmc.c
-            ${AGA_PISTORM}/arm/fatfs/fat32.c
-            ${AGA_PISTORM}/arm/fatfs/mbr.c
+            ${AGA_PISTORM}/arm/bm_sd.c
+            ${AGA_PISTORM}/arm/bm_fat.c
+            ${AGA_PISTORM}/arm/bm_cfg.c
         )
-        target_include_directories(Emu68.elf PRIVATE ${AGA_PISTORM}/arm/fatfs)
         set_source_files_properties(
-            ${AGA_PISTORM}/arm/frf_data_part.c
-            ${AGA_PISTORM}/arm/fatfs/bcm_emmc.c
-            ${AGA_PISTORM}/arm/fatfs/fat32.c
-            ${AGA_PISTORM}/arm/fatfs/mbr.c
-            PROPERTIES COMPILE_FLAGS "-Wno-error -Wno-unused-parameter")
+            ${AGA_PISTORM}/arm/bm_sd.c
+            ${AGA_PISTORM}/arm/bm_fat.c
+            ${AGA_PISTORM}/arm/bm_cfg.c
+            PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
     endif()
 endif()
 

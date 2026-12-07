@@ -968,7 +968,10 @@ int aga_glue_init(uint8_t *chipram_va, uint32_t size, uint8_t *fb_va, uintptr_t 
         kprintf("[AGA] coherent MMU Chip-RAM mode armed; OVL will map 2 MB at zero\n");
     } else if (enable) {
         redirect_lo = 0;
-        redirect_hi = size;
+        /* BM-Amiga: with 512 KB or 1 MB the chip RAM repeats up to 2 MB,
+           like on a real Agnus - Kickstart sizes chip RAM by looking for
+           that mirror. aga_chip_read/write mask the address. */
+        redirect_hi = size < 0x200000u ? 0x200000u : size;
         aga_chip_redirect = 1;
 
         /* Do NOT publish aga_code_chip yet: OVL still maps Kickstart at zero.
@@ -1659,7 +1662,7 @@ int aga_chip_read(uint64_t far, int size, uint64_t *value, uint64_t *value2)
        uopće prestane napredovati. I nije odgovorio ništa: fetch lista se
        vraćala prazna, jer WHDLoad igrin kod radi iz fast RAMa, koji je mapiran
        i nikad ne faulta kroz ova vrata. */
-    const uint8_t *p = chip_va + far;
+    const uint8_t *p = chip_va + (far & (chip_size - 1));
     switch (size) {
     case 1:  *value = *(const uint8_t  *)p; break;
     case 2:  *value = *(const uint16_t *)p; break;
@@ -1681,7 +1684,7 @@ int aga_chip_write(uint64_t far, int size, uint64_t value, uint64_t value2)
     aga_diag_ctr[AGA_D_CHIPW_B0 + (unsigned)(far >> 18 & 7)]++;
 #endif
     last_chip_wr = (uint32_t)far;
-    uint8_t *p = chip_va + far;
+    uint8_t *p = chip_va + (far & (chip_size - 1));
     switch (size) {
     case 1:  *(uint8_t  *)p = (uint8_t)value;  break;
     case 2:  *(uint16_t *)p = (uint16_t)value; break;
@@ -3657,9 +3660,15 @@ void aga_chipset_main(void)
 
 /* ---- virtual floppy: CIA lines, image commands, disk-swap hotkey ----------- */
 /* Lock-free display indicators: OSD renderer must never take the AGA lock. */
-#define DSK_SLOTS 4
+#define DSK_SLOTS 16                 /* BM-Amiga: ADFs from amiga/adf, loaded at boot */
 static uint8_t *dsk_slot[DSK_SLOTS];
 static uint32_t dsk_slot_size[DSK_SLOTS];
+static char dsk_slot_name[DSK_SLOTS][32];
+int aga_disk_slot_count(void) { return DSK_SLOTS; }
+const char *aga_disk_slot_name(int slot)
+{
+    return (slot >= 0 && slot < DSK_SLOTS) ? dsk_slot_name[slot] : "";
+}
 static volatile uint8_t frf_disk_present[2];
 int aga_disk_drive_present(int drive)
 {
@@ -3683,6 +3692,7 @@ int aga_boot_insert_adf(int drive, const uint8_t *adf, uint32_t size, int wprot)
         if(dsk_slot[0]) {
             memcpy(dsk_slot[0],adf,size);
             dsk_slot_size[0]=size;
+            if(!dsk_slot_name[0][0]) memcpy(dsk_slot_name[0],"BOOT-DISK",10);
         }
     }
     if (r == 0)
@@ -3753,18 +3763,27 @@ static int slot_insert(int n)
     return aga_disk_slot_insert(0,n)==1;
 }
 
-/* Pre-load an ADF image into a swap slot from ARM init code (before M68k
- * starts).  Called by frf_data_part.c via the weak-symbol declaration there.
- * slot 0 is handled by aga_boot_insert_adf(); slots 1..DSK_SLOTS-1 here.    */
-void aga_preload_slot(int slot, const uint8_t *buf, uint32_t size)
+/* Kernels built without a USB host (Pi 4 for now) still reference this from
+ * vectors.c and the mouse path; the USB stacks override it with a strong
+ * definition. */
+__attribute__((weak)) int frf_usb_early_startup_active(void) { return 0; }
+
+/* Pre-load an ADF image into a swap slot from ARM init code (before the
+ * 68k starts). BM-Amiga: called by bm_cfg.c for every ADF in amiga/adf.   */
+int aga_preload_slot(int slot, const uint8_t *buf, uint32_t size, const char *name)
 {
-    if (slot < 0 || slot >= DSK_SLOTS || !buf || !size) return;
-    if (size != 901120u && size != 1802240u) return;
-    if (!dsk_slot[slot]) dsk_slot[slot] = calloc(1, 1802240u);
-    if (!dsk_slot[slot]) { kprintf("[AGA] aga_preload_slot(%d): alloc failed\n", slot); return; }
+    if (slot < 0 || slot >= DSK_SLOTS || !buf || !size) return -1;
+    if (size != 901120u && size != 1802240u) return -1;
+    if (dsk_slot[slot] && dsk_slot_size[slot] < size) { free(dsk_slot[slot]); dsk_slot[slot] = NULL; }
+    if (!dsk_slot[slot]) dsk_slot[slot] = calloc(1, size);
+    if (!dsk_slot[slot]) { kprintf("[AGA] ADF slot %d: out of memory\n", slot + 1); return -2; }
     memcpy(dsk_slot[slot], buf, size);
     dsk_slot_size[slot] = size;
-    kprintf("[AGA] swap slot %d pre-loaded (%u KB)\n", slot, size >> 10);
+    int i = 0;
+    if (name) for (; name[i] && i < (int)sizeof dsk_slot_name[0] - 1; i++) dsk_slot_name[slot][i] = name[i];
+    dsk_slot_name[slot][i] = 0;
+    kprintf("[AGA] ADF slot %d: %s (%u KB)\n", slot + 1, dsk_slot_name[slot], size >> 10);
+    return 0;
 }
 
 /* RGB2HDMI-SEL (1.121): HDMI switch vođen SEL linijom paralelnog porta -

@@ -1,7 +1,5 @@
 # EMU68AGA BARE METAL AMIGA
 
-![EMU68AGA Bare Metal boot splash](assets/EMU68AGA_Bare_Metal_Splash.png)
-
 **Future Retro Fusion** — standalone, bare-metal Amiga/AGA system for Raspberry Pi 3A+, integrating Emu68 and AGA-PiStorm virtual chipset work. No physical Amiga or PiStorm adapter required.
 
 ## What we are doing
