@@ -55,6 +55,19 @@ int  bm_osd_z3_mb(void);     void bm_osd_z3_step(int dir);
 int  bm_osd_lang_en(void);   void bm_osd_lang_set(int en);
 int  bm_osd_sd_ok(void);                   /* settings can be saved        */
 
+/* ---- F12 floppy browser (core 3, 68k paused) -------------------------- */
+int         bm_flp_list(void);              /* (re)read the current folder; <0 error */
+int         bm_flp_count(void);
+const char *bm_flp_name(int i);             /* file name or folder name      */
+int         bm_flp_is_dir(int i);
+const char *bm_flp_dir(void);               /* "ADF/GAMES"                   */
+int         bm_flp_at_root(void);
+int         bm_flp_open(int i);             /* into folder i                 */
+int         bm_flp_up(void);                /* one folder up                 */
+int         bm_flp_insert(int i, int drive);/* 1 ok, -2 dirty, <0 error      */
+void        bm_flp_eject(int drive);
+const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
+
 void bm_osd_defaults(void);                /* built-in values of the model */
 /* Writes ini + .uae (system + display values), then restarts the Pi.
  * Returns only on error (<0). */

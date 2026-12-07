@@ -47,6 +47,8 @@ static uint8_t *load(uint32_t lba)
     return sec;
 }
 
+void bm_fat_invalidate(void) { sec_lba = 0xffffffffu; sec_dirty = 0; }
+
 static uint32_t clus_lba(uint32_t c) { return f_data + (c - 2) * f_spc; }
 
 static uint32_t fat_get(uint32_t c)

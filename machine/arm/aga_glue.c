@@ -3758,6 +3758,20 @@ int aga_disk_slot_insert(int drive,int slot)
             drive,slot+1,dsk_slot_size[slot]>>10);
     return 1;
 }
+/* BM-Amiga F12: insert an image read from amiga/adf (the core copies it).
+ * 1 ok, -2 the image in the drive was written to, 0 failed. */
+int aga_disk_insert_image(int drive, const uint8_t *buf, uint32_t size)
+{
+    if (!aga_enabled || !aga || drive < 0 || drive >= 2 || !buf) return 0;
+    if (aga_disk_drive_dirty(drive)) return -2;
+    lock();
+    int rc = aga_disk_swap(aga, drive, buf, size, 1);
+    unlock();
+    __atomic_store_n(&frf_disk_present[drive], (uint8_t)(rc == 0), __ATOMIC_RELEASE);
+    kprintf("[AGA] F12: DF%d <- %u KB image, rc=%d\n", drive, size >> 10, rc);
+    return rc == 0 ? 1 : 0;
+}
+
 static int slot_insert(int n)
 {
     return aga_disk_slot_insert(0,n)==1;

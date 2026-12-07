@@ -87,6 +87,7 @@ int  aga_disk_command(unsigned cmd);
 uint16_t aga_disk_status(void);
 int aga_disk_slot_available(int slot); /* 0..aga_disk_slot_count()-1 */
 int aga_disk_slot_count(void);
+int aga_disk_insert_image(int drive, const uint8_t *buf, uint32_t size);
 const char *aga_disk_slot_name(int slot);
 int aga_preload_slot(int slot, const uint8_t *buf, uint32_t size, const char *name);
 int aga_disk_slot_insert(int drive,int slot); /* DF0/DF1, read-only ADF */

@@ -61,6 +61,7 @@
 #define FSM_WRITESTART1 0xa
 
 static int      s_ready;
+static int      s_shared;       /* see bm_sd_set_shared() */
 static int      s_hc;           /* 1 = SDHC/SDXC (block addressing) */
 static uint32_t s_rca;
 static uint32_t s_hcfg;
@@ -271,7 +272,7 @@ static int xfer_block(uint32_t lba, uint8_t *buf, int is_read)
     if (wait_fsm_idle(is_read)) return -4;
     uint32_t h = rd(SDHSTS);
     if (h & HSTS_ERR_MASK) { wr(SDHSTS, h); return -5; }
-    if (!is_read && wait_tran()) return -6;
+    if (!is_read && !s_shared && wait_tran()) return -6;
     return 0;
 }
 
@@ -286,7 +287,7 @@ static int xfer(uint32_t lba, uint32_t count, uint8_t *buf, int is_read)
         int rc = -1;
         for (int tries = 0; tries < 3 && rc; tries++) {
             rc = xfer_block(lba + i, aligned ? b : (uint8_t *)tmp, is_read);
-            if (rc) { wait_tran(); }
+            if (rc && !s_shared) wait_tran();
         }
         if (rc) {
             kprintf("[BM-SD] %s LBA %u failed (%d)\n", is_read ? "read" : "write", lba + i, rc);
@@ -297,13 +298,30 @@ static int xfer(uint32_t lba, uint32_t count, uint8_t *buf, int is_read)
     return 0;
 }
 
+void bm_sd_set_shared(int on) { s_shared = !!on; }
+
 int bm_sd_read(uint32_t lba, uint32_t count, void *buf)
 {
-    return xfer(lba, count, (uint8_t *)buf, 1);
+    if (!s_shared) return xfer(lba, count, (uint8_t *)buf, 1);
+    /* the Amiga driver's controller state, to be put back as it was */
+    uint64_t t0 = now_us();
+    for (;;) {
+        uint32_t f = EDM_FSM(rd(SDEDM));
+        if (!(rd(SDCMD) & CMD_NEW) && (f == FSM_DATA || f == FSM_IDENT)) break;
+        if (now_us() - t0 > 200000) return -20;          /* busy: try later */
+    }
+    uint32_t hcfg = rd(SDHCFG), cdiv = rd(SDCDIV), tout = rd(SDTOUT);
+    uint32_t hbct = rd(SDHBCT), hblc = rd(SDHBLC), arg = rd(SDARG);
+    int rc = xfer(lba, count, (uint8_t *)buf, 1);
+    wr(SDHSTS, 0x7f8);
+    wr(SDHCFG, hcfg); wr(SDCDIV, cdiv); wr(SDTOUT, tout);
+    wr(SDHBCT, hbct); wr(SDHBLC, hblc); wr(SDARG, arg);
+    return rc;
 }
 
 int bm_sd_write(uint32_t lba, uint32_t count, const void *buf)
 {
+    if (s_shared) return -21;
     return xfer(lba, count, (uint8_t *)(uintptr_t)buf, 0);
 }
 

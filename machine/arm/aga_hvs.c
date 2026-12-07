@@ -2083,6 +2083,53 @@ static void osd_show(int level, int cat, int row)
     osd_adf_result = 0;
 }
 
+/* ---- F12: floppy browser like BMCA's ------------------------------------
+   Tabs DF0 / DF1 / RESET (Left/Right), list: eject, "..", folders, ADFs
+   (Up/Down), Enter inserts / opens, Backspace one folder up. Files are read
+   from amiga/adf when inserted, while the 68k is paused. */
+static int flp_drive, flp_row, flp_msg;
+enum { FLP_EJECT = -3, FLP_UP = -2 };
+static int flp_n(void)
+{
+    if (flp_drive == 2) return 1;
+    return 1 + (bm_flp_at_root() ? 0 : 1) + bm_flp_count();
+}
+static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list index */
+{
+    if (r == 0) return FLP_EJECT;
+    r--;
+    if (!bm_flp_at_root()) { if (r == 0) return FLP_UP; r--; }
+    return r;
+}
+static void flp_open(void)
+{
+    flp_row = 0;
+    flp_msg = bm_flp_list() < 0 ? -20 : 0;
+}
+static void flp_enter(void)
+{
+    if (flp_drive == 2) {                        /* RESET: Enter twice */
+        if (flp_msg != 3) { flp_msg = 3; return; }
+        osd_set_open(0);
+        frf_vcia_guest_soft_reset_request();
+        return;
+    }
+    int e = flp_entry(flp_row);
+    if (e == FLP_EJECT) {
+        if (aga_disk_drive_dirty(flp_drive)) { flp_msg = -2; return; }
+        bm_flp_eject(flp_drive); flp_msg = 2; return;
+    }
+    if (e == FLP_UP) { bm_flp_up(); flp_row = 0; flp_msg = 0; return; }
+    if (bm_flp_is_dir(e)) { flp_msg = bm_flp_open(e) < 0 ? -20 : 0; flp_row = 0; return; }
+    int rc = bm_flp_insert(e, flp_drive);
+    flp_msg = rc == 1 ? 1 : rc == -2 ? -2 : rc == -20 ? -20 : -1;
+}
+static void flp_back(void)
+{
+    if (!bm_flp_at_root()) { bm_flp_up(); flp_row = 0; flp_msg = 0; }
+    else osd_set_open(0);
+}
+
 static void osd_disp_gather(int d[BMD_N])
 {
     int b, g, w;
@@ -2133,6 +2180,7 @@ static void osd_action(int item)
 
 static void osd_back(void)
 {
+    if (osd_direct == 1) { osd_set_open(0); return; }
     if (osd_level && !osd_direct) {
         int r = 0;
         for (int k = 0; k < (int)sizeof osd_list_top; k++) if (osd_list_top[k] == osd_cat) r = k;
@@ -2142,6 +2190,7 @@ static void osd_back(void)
 
 static void osd_enter(void)
 {
+    if (osd_direct == 1) { flp_enter(); return; }
     int it = osd_item();
     if (osd_level == 0) {
         if (it >= OI_CAT_SYSTEM) { osd_show(1, it, 0); return; }
@@ -2164,6 +2213,12 @@ static void osd_enter(void)
 
 static void osd_move(int d)
 {
+    if (osd_direct == 1) {
+        int n = flp_n();
+        flp_row = (flp_row + n + d) % n;
+        if (flp_msg != -20) flp_msg = 0;
+        return;
+    }
     osd_reset_confirm = 0; osd_adf_result = 0; osd_confirm = 0;
     if (osd_act_result == 1) osd_act_result = 0;
     osd_row = (osd_row + osd_list_n + d) % osd_list_n;
@@ -2171,6 +2226,12 @@ static void osd_move(int d)
 
 static void osd_lr(int d)
 {
+    if (osd_direct == 1) {
+        flp_drive = (flp_drive + 3 + d) % 3;
+        if (flp_row >= flp_n()) flp_row = 0;
+        if (flp_msg != -20) flp_msg = 0;
+        return;
+    }
     if (osd_level == 0) { if (d > 0) osd_enter(); else osd_set_open(0); return; }
     osd_confirm = 0;
     osd_change(osd_item(), d);
@@ -2199,7 +2260,7 @@ int aga_osd_key(int code, int up)
         }
         /* F12: floppy menu */
         if (code == 0x7e) {
-            osd_set_open(1); osd_direct = 1; osd_show(1, OI_CAT_FLOPPY, 0); return 1;
+            osd_set_open(1); osd_direct = 1; osd_show(1, OI_CAT_FLOPPY, 0); flp_open(); return 1;
         }
         /* F11: settings */
         if (code == 0x7f) {
@@ -2214,7 +2275,8 @@ int aga_osd_key(int code, int up)
     case 0x4F: osd_lr(-1); break;                                /* Left */
     case 0x4E: osd_lr(+1); break;                                /* Right */
     case 0x44: case 0x43: case 0x40: osd_enter(); break;         /* Return, Enter, Space */
-    case 0x45: case 0x41: osd_back(); break;                     /* Esc, Backspace */
+    case 0x45: osd_back(); break;                                /* Esc */
+    case 0x41: if (osd_direct == 1) flp_back(); else osd_back(); break;   /* Backspace */
     case 0x7e: case 0x7f: osd_set_open(0); break;                /* F12, F11 close */
     }
     return 1;
@@ -2445,8 +2507,97 @@ static void hud_draw(const struct osd_fb *f)
     osd_text(f, x, y, t, col);
 }
 
+static void flp_draw(const struct osd_fb *f)
+{
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
+                   orange = 0xFFFF8800u, blue = 0xFF0055AAu;
+    const int cols = 36;
+    int n = flp_n();
+    int max_visible = (f->h - 38) / OSD_CH - 8;
+    if (max_visible < 5) max_visible = 5;
+    if (max_visible > 14) max_visible = 14;
+    int visible = n < max_visible ? n : max_visible;
+    int first = flp_row >= visible ? flp_row - visible + 1 : 0;
+    int w = cols * OSD_CW + 16, h = (visible + 6) * OSD_CH + 14;
+    int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
+    if (x < f->x0) x = f->x0;
+    if (y < f->y0) y = f->y0;
+    int en = osd_en();
+    osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
+    osd_fill(f, x, y, w, h, back);
+    osd_text(f, x + 10, y + 4, en ? "FLOPPY DISKS" : "DISKETTEN", white);
+    {   /* folder, right-aligned, its end if too long */
+        const char *d = bm_flp_dir();
+        int l = osd_len(d);
+        if (l > 20) d += l - 20, l = 20;
+        osd_text(f, x + w - 10 - l * OSD_CW, y + 4, d, dim);
+    }
+    osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
+    /* tabs */
+    static const char *const tabs[3] = { "DF0", "DF1", "RESET" };
+    int tx = x + 10, ty = y + 4 + 2 * OSD_CH;
+    for (int t = 0; t < 3; t++) {
+        int tw = osd_len(tabs[t]) * OSD_CW;
+        if (t == flp_drive) osd_fill(f, tx - 4, ty - 1, tw + 8, OSD_CH, white);
+        osd_text(f, tx, ty, tabs[t], t == flp_drive ? blue : white);
+        tx += tw + 3 * OSD_CW;
+    }
+    /* what is in the drive */
+    char info[48]; int k = 0;
+    if (flp_drive < 2) {
+        const char *in = bm_flp_drive_name(flp_drive);
+        const char *pre = in[0] ? (en ? "IN DF" : "IN DF") : "DF";
+        for (; *pre; pre++) info[k++] = *pre;
+        info[k++] = (char)('0' + flp_drive); info[k++] = ':'; info[k++] = ' ';
+        const char *v = in[0] ? in : (en ? "EMPTY" : "LEER");
+        for (int i = 0; v[i] && k < cols - 1; i++) info[k++] = v[i];
+    } else {
+        const char *v = en ? "SOFT RESET OF THE AMIGA" : "AMIGA NEU STARTEN (RESET)";
+        for (; *v; v++) info[k++] = *v;
+    }
+    info[k] = 0;
+    osd_text(f, x + 10, ty + OSD_CH + 2, info, dim);
+    /* list */
+    int ly0 = ty + 2 * OSD_CH + 6;
+    for (int j = 0; j < visible; j++) {
+        int r = first + j, ly = ly0 + j * OSD_CH;
+        char t[48]; int m = 0;
+        if (flp_drive == 2) {
+            const char *v = flp_msg == 3 ? (en ? "ENTER AGAIN = RESET" : "NOCHMAL ENTER = RESET")
+                                         : (en ? "ENTER = RESET" : "ENTER = RESET");
+            for (; *v; v++) t[m++] = *v;
+        } else {
+            int e = flp_entry(r);
+            const char *v = e == FLP_EJECT ? (en ? "( EJECT )" : "( AUSWERFEN )") : e == FLP_UP ? "( .. )" : bm_flp_name(e);
+            int dir = e >= 0 && bm_flp_is_dir(e);
+            if (dir) t[m++] = '/';
+            int l = osd_len(v);
+            if (e >= 0 && !dir && l > 4) l -= 4;                    /* no ".adf" */
+            for (int i = 0; i < l && m < cols - 2; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
+        }
+        t[m] = 0;
+        int sel = r == flp_row;
+        if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
+        int e = flp_drive < 2 ? flp_entry(r) : 0;
+        osd_text(f, x + 10, ly, t, sel ? blue : (e < 0 ? dim : (e >= 0 && flp_drive < 2 && bm_flp_is_dir(e)) ? orange : white));
+    }
+    if (first > 0) osd_text(f, x + w - 22, ly0, "<", orange);
+    if (first + visible < n) osd_text(f, x + w - 22, ly0 + (visible - 1) * OSD_CH, ">", orange);
+    int by = ly0 + visible * OSD_CH;
+    osd_fill(f, x + 8, by + 2, w - 16, 1, dim);
+    const char *msg =
+        flp_msg == 1  ? (en ? "INSERTED" : "EINGELEGT") :
+        flp_msg == 2  ? (en ? "EJECTED" : "AUSGEWORFEN") :
+        flp_msg == -2 ? (en ? "DISK WAS WRITTEN - KEPT" : "DISKETTE BESCHRIEBEN - BLEIBT") :
+        flp_msg == -20? (en ? "SD BUSY - PRESS F12 AGAIN" : "SD BELEGT - F12 NOCHMAL") :
+        flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") : NULL;
+    if (msg) osd_text(f, x + 10, by + 6, msg, orange);
+    else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
+}
+
 static void osd_draw(const struct osd_fb *f)
 {
+    if (osd_direct == 1) { flp_draw(f); return; }
     /* BMCA's colours: Workbench 1.3 blue and white, plus Amiga orange */
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;

@@ -32,4 +32,7 @@ int bm_fat_read(const bm_file_t *f, void *buf, uint32_t max);
  * chain and updates the size in the directory entry. 0 = ok. */
 int bm_fat_rewrite(bm_file_t *f, const void *data, uint32_t len);
 
+/* Forget the cached sector (before reading at run time). */
+void bm_fat_invalidate(void);
+
 #endif

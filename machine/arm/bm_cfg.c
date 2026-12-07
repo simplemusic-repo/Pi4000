@@ -384,32 +384,6 @@ static int cfg_cb(const bm_file_t *f, void *v)
     return ncfg >= CFG_MAX;
 }
 
-struct adf_ctx { int slot; };
-static int adf_cb(const bm_file_t *f, void *v)
-{
-    struct adf_ctx *a = v;
-    extern int aga_disk_slot_count(void);
-    extern int aga_preload_slot(int, const uint8_t *, uint32_t, const char *);
-    extern const char *aga_disk_slot_name(int);
-    int n = (int)strlen(f->name);
-    if (f->is_dir || n < 5 || !ieq(f->name + n - 4, ".adf")) return 0;
-    if (f->size != 901120u && f->size != 1802240u) return 0;
-    if (a->slot >= aga_disk_slot_count()) return 1;
-    uint8_t *buf = bm_alloc(f->size);
-    if (!buf) return 1;
-    char nm[32];
-    int k = 0;
-    for (; k < n - 4 && k < 31; k++) nm[k] = f->name[k];
-    nm[k] = 0;
-    if (bm_fat_read(f, buf, f->size) == (int)f->size &&
-        aga_preload_slot(a->slot, buf, f->size, nm) == 0) {
-        a->slot++;
-        frf_boot_progress(20u + (a->slot < 6 ? 3u * (unsigned)a->slot : 18u));    /* 20..38 % */
-    }
-    bm_free(buf);
-    return 0;
-}
-
 static uint8_t *load_file(const char *path, uint32_t *size)
 {
     bm_file_t f;
@@ -625,35 +599,156 @@ void bm_cfg_boot(void)
             msys.ntsc ? "NTSC" : "PAL", msys.chip_kb, msys.z3_mb);
 }
 
+/* ---- floppies --------------------------------------------------------- */
+
+#define FLP_MAX 256
+typedef struct { char name[64]; uint8_t dir; } flp_ent_t;
+static flp_ent_t *flp;
+static int    nflp;
+static char   flp_dir[160] = "amiga/adf";
+static uint8_t *flp_buf;                    /* one image, 1.76 MB */
+static char   drv_path[2][160];             /* what is in DF0/DF1, for the .uae */
+
+static int is_adf(const char *n)
+{
+    int l = (int)strlen(n);
+    return l > 4 && ieq(n + l - 4, ".adf");
+}
+
+static int flp_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    if (nflp >= FLP_MAX) return 1;
+    if (f->name[0] == '_' || f->name[0] == '.') return 0;   /* _info.txt, hidden */
+    if (!f->is_dir && (!is_adf(f->name) || (f->size != 901120u && f->size != 1802240u))) return 0;
+    scopy(flp[nflp].name, f->name, sizeof flp[0].name);
+    flp[nflp].dir = f->is_dir;
+    nflp++;
+    return 0;
+}
+
+static int flp_less(const flp_ent_t *a, const flp_ent_t *b)
+{
+    if (a->dir != b->dir) return a->dir > b->dir;
+    for (int i = 0;; i++) {
+        char x = lc(a->name[i]), y = lc(b->name[i]);
+        if (x != y || !x) return x < y;
+    }
+}
+
+int bm_flp_list(void)
+{
+    if (!sd_ok || !flp) return -1;
+    nflp = 0;
+    bm_sd_set_shared(1);
+    bm_fat_invalidate();
+    int rc = bm_fat_list(flp_dir, flp_cb, NULL);
+    bm_sd_set_shared(0);
+    if (rc < 0) return rc;
+    for (int i = 1; i < nflp; i++) {                         /* insertion sort */
+        flp_ent_t e = flp[i];
+        int k = i - 1;
+        while (k >= 0 && flp_less(&e, &flp[k])) { flp[k + 1] = flp[k]; k--; }
+        flp[k + 1] = e;
+    }
+    return nflp;
+}
+int  bm_flp_count(void) { return nflp; }
+const char *bm_flp_name(int i) { return i >= 0 && i < nflp ? flp[i].name : ""; }
+int  bm_flp_is_dir(int i) { return i >= 0 && i < nflp && flp[i].dir; }
+const char *bm_flp_dir(void) { return flp_dir + 6; }        /* without "amiga/" */
+int  bm_flp_at_root(void) { return ieq(flp_dir, "amiga/adf"); }
+int  bm_flp_open(int i)
+{
+    if (!bm_flp_is_dir(i) || strlen(flp_dir) + strlen(flp[i].name) + 2 > sizeof flp_dir) return -1;
+    sappend(flp_dir, "/", sizeof flp_dir);
+    sappend(flp_dir, flp[i].name, sizeof flp_dir);
+    int rc = bm_flp_list();
+    if (rc < 0) bm_flp_up();
+    return rc;
+}
+int  bm_flp_up(void)
+{
+    if (bm_flp_at_root()) return 0;
+    char *p = flp_dir + strlen(flp_dir);
+    while (p > flp_dir && *p != '/') p--;
+    *p = 0;
+    return bm_flp_list();
+}
+
+static int load_adf(const char *path, int drive, int shared)
+{
+    extern int aga_disk_insert_image(int, const uint8_t *, uint32_t);
+    extern int aga_boot_insert_adf(int, const uint8_t *, uint32_t, int);
+    bm_file_t f;
+    if (!flp_buf) return -1;
+    if (shared) { bm_sd_set_shared(1); bm_fat_invalidate(); }
+    int rc = bm_fat_find(path, &f);
+    if (rc == 0 && (f.is_dir || (f.size != 901120u && f.size != 1802240u))) rc = -2;
+    if (rc == 0 && bm_fat_read(&f, flp_buf, f.size) != (int)f.size) rc = -3;
+    if (shared) bm_sd_set_shared(0);
+    if (rc) return rc;
+    rc = shared ? aga_disk_insert_image(drive, flp_buf, f.size)
+                : (aga_boot_insert_adf(drive, flp_buf, f.size, 1) == 0 ? 1 : 0);
+    if (rc == 1) scopy(drv_path[drive], path, sizeof drv_path[0]);
+    return rc == 1 ? 1 : rc == -2 ? -2 : -4;
+}
+
+int bm_flp_insert(int i, int drive)
+{
+    if (drive < 0 || drive > 1 || i < 0 || i >= nflp || flp[i].dir) return -1;
+    char p[224];
+    scopy(p, flp_dir, sizeof p);
+    sappend(p, "/", sizeof p);
+    sappend(p, flp[i].name, sizeof p);
+    return load_adf(p, drive, 1);
+}
+
+void bm_flp_eject(int drive)
+{
+    extern int aga_disk_command(unsigned cmd);
+    if (drive < 0 || drive > 1) return;
+    aga_disk_command(drive ? 0xE1u : 0xE0u);
+    drv_path[drive][0] = 0;
+}
+
+const char *bm_flp_drive_name(int drive)
+{
+    extern int aga_disk_drive_present(int drive);
+    if (drive < 0 || drive > 1 || !aga_disk_drive_present(drive)) return "";
+    const char *p = drv_path[drive], *b = p;
+    for (; *p; p++) if (*p == '/') b = p + 1;
+    return b;
+}
+
+/* floppy0/floppy1 of the .uae: "amiga/adf/x.adf", or any path (WinUAE:
+   C:\Games\x.adf) - then the file of that name in amiga/adf */
+static void boot_floppy(int d, const char *v)
+{
+    char p[224];
+    if (!v[0]) return;
+    if (ieqn(v, "amiga/adf/", 10)) { scopy(p, v, sizeof p); if (load_adf(p, d, 0) == 1) return; }
+    const char *b = v;
+    for (const char *q = v; *q; q++) if (*q == '/' || *q == '\\' || *q == ':') b = q + 1;
+    path2(p, sizeof p, "amiga/adf/", b);
+    if (load_adf(p, d, 0) != 1)
+        kprintf("[BM-CFG] floppy%d: %s not found in amiga/adf\n", d, b);
+}
+
 void bm_cfg_boot_late(void)
 {
     extern void aga_chipset_ecs(int mode);
-    extern int aga_disk_slot_count(void);
-    extern const char *aga_disk_slot_name(int);
-    extern int aga_disk_slot_available(int);
     if (bm_boot_ecs) aga_chipset_ecs(3);
     if (!sd_ok) return;
-    /* slot 1 may hold the boot disk from the initramfs */
-    struct adf_ctx a = { aga_disk_slot_available(0) ? 1 : 0 };
-    bm_fat_list("amiga/adf", adf_cb, &a);
-    kprintf("[BM-CFG] %d ADF(s) in the floppy menu\n", a.slot);
-    frf_boot_progress(39);
-    /* floppy0 / floppy1 from the .uae: any path, matched by file name */
-    extern int aga_disk_slot_insert(int drive, int slot);
+    flp = bm_alloc(FLP_MAX * sizeof *flp);
+    flp_buf = bm_alloc(1802240u);
     for (int d = 0; d < 2; d++) {
-        char v[96], st[64];
+        char v[160];
         kv_get(cfgs[cur_cfg].text, d ? "floppy1" : "floppy0", v, sizeof v);
-        if (!v[0]) continue;
-        stem_of(v, st, sizeof st);
-        for (int i = 0; i < aga_disk_slot_count(); i++) {
-            char s2[64];
-            stem_of(aga_disk_slot_name(i), s2, sizeof s2);
-            if (aga_disk_slot_available(i) && !strcmp(st, s2)) {
-                aga_disk_slot_insert(d, i);
-                break;
-            }
-        }
+        boot_floppy(d, v);
+        frf_boot_progress(30u + 5u * (unsigned)d);
     }
+    frf_boot_progress(39);
 }
 
 /* ---- F11 menu ---------------------------------------------------------- */
@@ -746,6 +841,10 @@ int bm_osd_save_restart(const int disp[BMD_N])
     if (!sd_ok || sel_cfg < 0) return -1;
     cfg_t *c = &cfgs[sel_cfg];
     sys_to_text(&msys, c);
+    if (sel_cfg == cur_cfg)                      /* the disks in the drives now */
+        for (int d = 0; d < 2; d++)
+            kv_set(c->text, &c->len, CFG_CAP, d ? "floppy1" : "floppy0",
+                   bm_flp_drive_name(d)[0] ? drv_path[d] : "");
     if (disp)
         for (int i = 0; i < BMD_N; i++) {
             char b[16];
@@ -761,6 +860,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
 
     /* the Amiga's driver owned the card until now: start over */
+    bm_sd_set_shared(0);
     if (bm_sd_init() || bm_fat_mount(2)) return -3;
     char p[96];
     bm_file_t f;

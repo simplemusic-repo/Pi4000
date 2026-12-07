@@ -21,6 +21,13 @@ int bm_sd_init(void);
 int bm_sd_read(uint32_t lba, uint32_t count, void *buf);
 int bm_sd_write(uint32_t lba, uint32_t count, const void *buf);
 
+/* While the Amiga runs, its brcm-sdhc.device owns the card (selected, in
+ * transfer state, its own clock and bus width). Shared mode reads without
+ * touching that: no re-init, single-block reads only (no RCA needed), only
+ * when the controller is idle, registers restored afterwards. The 68k must
+ * be paused (OSD open). Writes are refused in shared mode. */
+void bm_sd_set_shared(int on);
+
 /* Full Pi reset through the PM watchdog. Does not return. */
 void bm_pi_reboot(void) __attribute__((noreturn));
 
