@@ -1,0 +1,219 @@
+/* bm_log.c — Pi4000: keyboard timing log on the card (amiga/log.txt).
+ *
+ * Diagnosis for "the menu sticks / keys get lost". Every core drops small
+ * binary events into a lock-free ring (bm_log_ev); core 2 turns them into
+ * text once a second, adds that second's worst timings, and every 5 s
+ * rewrites amiga/log.txt with everything since boot. The file must exist
+ * (make-image.sh creates it); without it nothing is written.
+ *
+ * Times are ms since boot, with three decimals.
+ */
+#include <stdint.h>
+#include <string.h>
+#include <support.h>
+#include <tlsf.h>
+#include "bm_fat.h"
+#include "bm_version.h"
+
+#define EV_N     4096u               /* power of two */
+#define TXT_CAP  (384u * 1024u)      /* the file holds at most this much */
+
+struct ev { uint32_t seq; uint32_t t; uint8_t type, code; uint16_t aux; uint32_t val; };
+static struct ev ring[EV_N];
+static volatile uint32_t ev_wr;      /* next free slot (fetch_add) */
+static uint32_t ev_rd;               /* core 2 only */
+static volatile uint32_t ev_lost;
+
+/* per-second worst values, set by the cores, taken (and reset) by core 2 */
+volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames;
+
+static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
+static inline uint64_t frq(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
+static uint64_t t0;
+
+static uint32_t now_us(void)
+{
+    uint64_t t = cnt();
+    if (!t0) t0 = t;                 /* first event: close to boot */
+    return (uint32_t)((t - t0) * 1000000u / frq());
+}
+
+/* type: 1 USB key change, 2 menu/Amiga took the code, 3 menu repeat step,
+         4 keyboard report, 5 menu opened/closed */
+void bm_log_ev(int type, int code, int aux, uint32_t val)
+{
+    uint32_t i = __atomic_load_n(&ev_wr, __ATOMIC_ACQUIRE);
+    do {    /* claim a slot only if there is room: no gaps for core 2 to wait on */
+        if (i - __atomic_load_n(&ev_rd, __ATOMIC_ACQUIRE) >= EV_N) { ev_lost++; return; }
+    } while (!__atomic_compare_exchange_n(&ev_wr, &i, i + 1u, 1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+    struct ev *e = &ring[i & (EV_N - 1u)];
+    e->t = now_us(); e->type = (uint8_t)type; e->code = (uint8_t)code;
+    e->aux = (uint16_t)aux; e->val = val;
+    __atomic_store_n(&e->seq, i + 1u, __ATOMIC_RELEASE);
+}
+
+static char *txt;
+static uint32_t txt_len;
+static int full;
+
+static void put(const char *s)
+{
+    uint32_t n = (uint32_t)strlen(s);
+    if (full || !txt) return;
+    if (txt_len + n + 40u > TXT_CAP) {
+        const char *m = "--- Protokoll voll ---\r\n";
+        memcpy(txt + txt_len, m, strlen(m)); txt_len += (uint32_t)strlen(m);
+        full = 1;
+        return;
+    }
+    memcpy(txt + txt_len, s, n); txt_len += n;
+}
+
+static char *num(char *p, uint32_t v, int w)
+{
+    char b[12]; int n = 0;
+    do { b[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
+    while (n < w) b[n++] = '0';
+    while (n) *p++ = b[--n];
+    return p;
+}
+
+static char *stamp(char *p, uint32_t us)
+{
+    uint32_t ms = us / 1000u;
+    char b[12]; int n = 0; uint32_t s = ms / 1000u;
+    do { b[n++] = (char)('0' + s % 10u); s /= 10u; } while (s);
+    for (int i = n; i < 5; i++) *p++ = ' ';
+    while (n) *p++ = b[--n];
+    *p++ = '.';
+    p = num(p, ms % 1000u, 3);
+    *p++ = ' ';
+    return p;
+}
+
+static const char *key_name(int c)
+{
+    switch (c & 0x7f) {
+    case 0x4C: return "HOCH";
+    case 0x4D: return "RUNTER";
+    case 0x4E: return "RECHTS";
+    case 0x4F: return "LINKS";
+    case 0x44: return "RETURN";
+    case 0x43: return "ENTER";
+    case 0x45: return "ESC";
+    case 0x40: return "LEER";
+    case 0x41: return "BACKSP";
+    case 0x7e: return "F12";
+    case 0x7f: return "F11";
+    case 0x63: return "STRG";
+    case 0x60: return "SHIFT";
+    default:   return 0;
+    }
+}
+
+static char *key(char *p, int c)
+{
+    const char *n = key_name(c);
+    static const char hex[] = "0123456789ABCDEF";
+    if (n) { while (*n) *p++ = *n++; }
+    else { *p++ = '$'; *p++ = hex[(c >> 4) & 7]; *p++ = hex[c & 15]; }
+    return p;
+}
+
+static char *lstr(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
+
+static void drain(void)
+{
+    char l[96];
+    for (;;) {
+        struct ev *e = &ring[ev_rd & (EV_N - 1u)];
+        if (__atomic_load_n(&e->seq, __ATOMIC_ACQUIRE) != ev_rd + 1u) break;
+        struct ev c = *e;
+        __atomic_store_n(&ev_rd, ev_rd + 1u, __ATOMIC_RELEASE);
+        char *p = stamp(l, c.t);
+        switch (c.type) {
+        case 1:
+            p = lstr(p, "USB    "); p = key(p, c.code);
+            p = lstr(p, c.aux ? " los" : " gedrueckt");
+            break;
+        case 2:
+            p = lstr(p, c.aux ? "MENUE  " : "AMIGA  "); p = key(p, c.code & 0x7f);
+            p = lstr(p, (c.code & 0x80) ? " los" : " gedrueckt");
+            p = lstr(p, "  (nach "); p = num(p, c.val / 1000u, 1); *p++ = '.'; p = num(p, c.val % 1000u / 100u, 1);
+            p = lstr(p, " ms)");
+            break;
+        case 3:
+            p = lstr(p, "MENUE  Wiederholung "); p = key(p, c.code);
+            break;
+        case 4: {
+            static const char hex[] = "0123456789ABCDEF";
+            p = lstr(p, "USB    Bericht, Tasten:");
+            for (int i = 0; i < 4; i++) {
+                uint8_t k = (uint8_t)(c.val >> (24 - 8 * i));
+                if (!k) continue;
+                *p++ = ' '; *p++ = hex[k >> 4]; *p++ = hex[k & 15];
+            }
+            if (!c.val) p = lstr(p, " keine");
+            break;
+        }
+        case 5:
+            p = lstr(p, c.aux ? "MENUE  offen" : "MENUE  zu");
+            break;
+        default:
+            p = lstr(p, "?");
+        }
+        *p++ = '\r'; *p++ = '\n'; *p = 0;
+        put(l);
+    }
+}
+
+static void second_line(void)
+{
+    char l[128], *p;
+    uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
+    uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
+    uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
+    uint32_t fr = __atomic_exchange_n(&bm_iv_frames, 0u, __ATOMIC_ACQ_REL);
+    p = stamp(l, now_us());
+    p = lstr(p, "-- Sekunde: Bilder "); p = num(p, fr, 1);
+    p = lstr(p, ", Bildluecke "); p = num(p, g / 1000u, 1);
+    p = lstr(p, " ms, USB-Runde "); p = num(p, u / 1000u, 1);
+    p = lstr(p, " ms, Tastenabholung-Pause "); p = num(p, c / 1000u, 1);
+    p = lstr(p, " ms");
+    if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
+    *p++ = '\r'; *p++ = '\n'; *p = 0;
+    put(l);
+}
+
+/* core 2, every round */
+void bm_log_service(void)
+{
+    static int state;                /* 0 start, 1 running, -1 off */
+    static bm_file_t f;
+    static uint64_t next_sec, next_write;
+    if (state < 0) return;
+    uint64_t t = cnt(), hz = frq();
+    if (state == 0) {
+        extern int bm_osd_sd_ok(void);
+        if (!t0) t0 = t;
+        if (t - t0 < hz * 2u) return;                /* let the boot settle */
+        if (!bm_osd_sd_ok() || bm_fat_find("amiga/log.txt", &f) || f.is_dir) { state = -1; return; }
+        txt = tlsf_malloc(tlsf, TXT_CAP);
+        if (!txt) { state = -1; return; }
+        txt_len = 0;
+        put("Pi4000 v" BM_VERSION " - Tastatur-Protokoll (Zeit in Sekunden seit Start)\r\n");
+        put("USB = was die Tastatur meldet, MENUE/AMIGA = wann es dort ankam\r\n\r\n");
+        next_sec = t + hz; next_write = t + hz * 5u;
+        state = 1;
+    }
+    if (t >= next_sec) {
+        next_sec += hz;
+        drain();
+        second_line();
+    }
+    if (t >= next_write) {
+        next_write = t + hz * 5u;
+        drain();
+        if (bm_fat_rewrite(&f, txt, txt_len) != 0) state = -1;
+    }
+}

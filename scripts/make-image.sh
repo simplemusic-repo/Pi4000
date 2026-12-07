@@ -239,6 +239,10 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
         [[ -f "$cfg" ]] && mcopy -i "$P2" "$cfg" "::amiga/config/"
     done
     mcopy -i "$P2" "$REPO_ROOT/image/bm-amiga.ini" "::amiga/bm-amiga.ini"
+    # Tastatur-Protokoll (Diagnose): Pi4000 schreibt es alle 5 s neu
+    printf 'noch leer\r\n' > "$OUT/log.txt"
+    mcopy -i "$P2" "$OUT/log.txt" "::amiga/log.txt"
+    rm -f "$OUT/log.txt"
 
     info "Daten-Partition (FAT32) fertig."
 fi

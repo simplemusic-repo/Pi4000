@@ -541,6 +541,7 @@ void secondary_boot(void)
             aga_hdmi_service();
             bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
+            { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
             aga_nap();
         }
     }

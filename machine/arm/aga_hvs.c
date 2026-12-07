@@ -2461,6 +2461,7 @@ void aga_osd_tick(void)
         if (frf_usb_arrow_held && !frf_usb_arrow_held(osd_rep_code)) { osd_rep_code = 0; return; }
     }
     osd_rep_at = osd_now() + osd_hz() * 3 / 25;   /* every 0.12 s */
+    { extern void bm_log_ev(int, int, int, uint32_t); bm_log_ev(3, osd_rep_code, 0, 0); }
     switch (osd_rep_code) {
     case 0x4C: osd_move(-1); break;
     case 0x4D: osd_move(+1); break;
@@ -2547,6 +2548,7 @@ extern void frf_osd_set_cpu_pause(int on);
 extern void aga_dim(int on);
 static void osd_set_open(int on)
 {
+    if (!on != !osd_open) { extern void bm_log_ev(int, int, int, uint32_t); bm_log_ev(5, 0, on ? 1 : 0, 0); }
     osd_pick = -1;
     if (on && !osd_open) osd_hd_scanned = 0;
     if (on && !osd_open) { osd_direct = 0; osd_show(0, 0, 0); }
@@ -3117,6 +3119,14 @@ static uint32_t osd_plane(uint32_t o)
 /* aga_video_present, core 3: HUD - and on a Pi 4 the menu too - into this frame */
 static void osd_render(uint32_t *dst, int woven)
 {
+    {   /* Pi4000 log: frames and the longest gap between two, per second */
+        extern volatile uint32_t bm_iv_frame_gap_us, bm_iv_frames;
+        static uint64_t last;
+        uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_iv_frame_gap_us) bm_iv_frame_gap_us = us; }
+        last = t;
+        __atomic_add_fetch(&bm_iv_frames, 1u, __ATOMIC_RELAXED);
+    }
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
     int menu = !osd_plane_ok() && (osd_open || toast_on());

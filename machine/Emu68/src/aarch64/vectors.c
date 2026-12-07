@@ -823,15 +823,17 @@ static void frf_vcia_tod_step_locked(struct frf_vcia *c, int is_a, uint64_t n)
     }
 }
 
+extern void bm_log_ev(int, int, int, uint32_t);
 void frf_vcia_service(void)
 {
     /* Drain at most 16 USB raw codes per pump on the guest CPU.
      * Do not hold CIA lock across AGA video functions. */
-    uint8_t pending[16];unsigned got=0;
+    uint8_t pending[16];unsigned got=0;uint32_t lat[16];
     {   /* Pi4000 diagnosis: how long nobody looked at the key queue */
         static uint64_t last;
         uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
-        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_vcia_gap_max_us) bm_vcia_gap_max_us = us; }
+        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_vcia_gap_max_us) bm_vcia_gap_max_us = us;
+                    extern volatile uint32_t bm_iv_vcia_gap_us; if (us > bm_iv_vcia_gap_us) bm_iv_vcia_gap_us = us; }
         last = t;
     }
     frf_vcia_lock();
@@ -841,6 +843,7 @@ void frf_vcia_service(void)
             uint32_t us = (uint32_t)((t - frf_osd_stamp[frf_osd_rd]) * 1000000u / f);
             if (us > bm_key_latency_us) bm_key_latency_us = us;
             if (us > bm_key_latency_max_us) bm_key_latency_max_us = us;
+            lat[got] = us;
         }
         pending[got++]=frf_osd_pending[frf_osd_rd];
         frf_osd_rd=(uint8_t)((frf_osd_rd+1u)&(FRF_KBD_QN-1u));
@@ -857,8 +860,11 @@ void frf_vcia_service(void)
             frf_vcia_keyboard_now((uint8_t)((raw&0x80u)|0x63u));
             continue;
         }
-        if(aga_osd_keyboard_active() && aga_osd_key((int)code,(int)(raw>>7)))
+        if(aga_osd_keyboard_active() && aga_osd_key((int)code,(int)(raw>>7))) {
+            bm_log_ev(2,(int)raw,1,lat[i]);
             continue;
+        }
+        bm_log_ev(2,(int)raw,0,lat[i]);
         if(code==0x7eu)continue;  /* F12: OSD floppy, never an Amiga key */
         if(code==0x7fu)continue;  /* F11: OSD settings, never an Amiga key */
         frf_vcia_keyboard_now((uint8_t)raw);

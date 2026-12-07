@@ -64,6 +64,10 @@ static void output(struct frf_native_keyboard *state, frf_key_emit_fn emit,
         emit(ctx, raw | (release ? 0x80u : 0u));
         state->transitions++;
 #if defined(__aarch64__)
+        {   extern void bm_log_ev(int, int, int, uint32_t) __attribute__((weak));
+            if (bm_log_ev) bm_log_ev(1, raw, release, 0); }
+#endif
+#if defined(__aarch64__)
         extern volatile uint32_t bm_kbd_hold_max_us __attribute__((weak));
         if (raw >= 0x4C && raw <= 0x4F && &bm_kbd_hold_max_us) {
             /* Pi4000 diagnosis: how long a cursor key stayed down in the
@@ -94,6 +98,11 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
                                 frf_key_emit_fn emit, void *ctx)
 {
     if (!s || !report || !emit) return;
+#if defined(__aarch64__)
+    {   extern void bm_log_ev(int, int, int, uint32_t) __attribute__((weak));
+        if (bm_log_ev) bm_log_ev(4, report[0], 0, ((uint32_t)report[2] << 24) | ((uint32_t)report[3] << 16) |
+                                                  ((uint32_t)report[4] << 8) | report[5]); }
+#endif
     const uint8_t modifiers = report[0];
     const uint8_t *keys = report + 2;
     static const uint8_t mod_map[8] = {
