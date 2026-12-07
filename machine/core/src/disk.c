@@ -146,7 +146,10 @@ static void decode_track(disk_drive_t *dr)
         found++;
         p += 540;
     }
-    if (found) dr->dirty = 1;
+    if (found) {
+        dr->dirty = 1;
+        if (dr->mfm_track >= 0 && dr->mfm_track < 176) dr->tdirty[dr->mfm_track >> 3] |= (uint8_t)(1u << (dr->mfm_track & 7));
+    }
 }
 
 /* ---- API pogona (glue) ----------------------------------------------------- */
@@ -168,6 +171,7 @@ int aga_disk_insert(aga_t *a, int drive, const uint8_t *adf, uint32_t size, int 
     dr->changed = 1;                 /* CHNG ostaje aktivan dok step impuls ne vidi disk */
     dr->mfm_valid = 0;
     dr->dirty = 0;
+    memset(dr->tdirty, 0, sizeof dr->tdirty);
     aga_logf(a, "disk: DF%d: %u KB image inserted%s", drive, size >> 10, wprot ? " (write protected)" : "");
     return 0;
 }
@@ -249,6 +253,25 @@ int aga_disk_active(const aga_t *a)
     for (int i = 0; i < AGA_MAX_DRIVES; i++)
         if (a->dsk->drv[i].inserted) return 1;
     return 0;
+}
+
+/* Pi4000: the written tracks of a drive, for saving them to the ADF file.
+   need_idle: only when the motor is off and no disk DMA runs. Copies the
+   image to out (size bytes), the track bits to bits[22], clears both
+   marks and returns 1; 0 when there is nothing (yet) to save. */
+int aga_disk_take_dirty(aga_t *a, int drive, int need_idle, uint8_t *out, uint32_t max,
+                        uint32_t *size, uint8_t *bits)
+{
+    if (!a->dsk || drive < 0 || drive >= AGA_MAX_DRIVES) return 0;
+    disk_drive_t *dr = &a->dsk->drv[drive];
+    if (!dr->inserted || !dr->dirty || !dr->image || dr->size > max) return 0;
+    if (need_idle && (dr->motor || a->dsk->dma_active)) return 0;
+    memcpy(bits, dr->tdirty, sizeof dr->tdirty);
+    memset(dr->tdirty, 0, sizeof dr->tdirty);
+    dr->dirty = 0;
+    memcpy(out, dr->image, dr->size);
+    *size = dr->size;
+    return 1;
 }
 
 const uint8_t *aga_disk_image(const aga_t *a, int drive, uint32_t *size, int *dirty)
@@ -460,6 +483,7 @@ void dsk_line_tick(aga_t *a)
             pd->pending_size=0; pd->pending_wprot=0;
             pd->inserted=1; pd->changed=1;
             pd->dirty=0; pd->mfm_valid=0; pd->pos=0;
+            memset(pd->tdirty,0,sizeof pd->tdirty);
             pd->cyl=0; pd->side=0;
             /* A selected drive may not receive another PRB edge after an
              * OSD swap. Restore its motor state from the held line. */

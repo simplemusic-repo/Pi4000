@@ -112,3 +112,11 @@ Pi4000 startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.
 PNG-/JPEG-Decoder von Sean Barrett, Version 2.34, für das eigene Startbild
 (`amiga/startbild`). Lizenz: wahlweise Public Domain (Unlicense) oder MIT,
 https://github.com/nothings/stb. Unverändert übernommen.
+
+## exFAT-Großbuchstabentabelle (`machine/arm/bm_exfat_upcase.h`)
+
+Die empfohlene Up-case-Tabelle aus der exFAT-Spezifikation von Microsoft
+(Abschnitt 7.2.5.1), so wie Windows und mkfs.exfat sie schreiben. Pi4000
+schreibt sie beim Anlegen der Datenpartition. Die Tabelle ist reine
+Zuordnung von Unicode-Zeichen zu ihren Großbuchstaben (Prüfsumme
+0xE619D30D).

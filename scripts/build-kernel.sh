@@ -19,7 +19,11 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/work/build"
 SRC_DIR="$REPO_ROOT/machine"
-PI="${PI:-3}"   # 3 = Pi 3/3+/Zero 2 W, 4 = Pi 4/400/CM4
+# 3 = Pi 3/3+/Zero 2 W, 4 = Pi 4/400/CM4; ohne PI: beide (sonst veraltet einer im Image)
+if [[ -z "${PI:-}" ]]; then
+    PI=3 "$0" "$@" && PI=4 "$0" "$@"
+    exit $?
+fi
 OUT_IMG="$BUILD_DIR/Emu68-pi$PI.img"
 
 DEBUG="${1:-${DEBUG:-0}}"

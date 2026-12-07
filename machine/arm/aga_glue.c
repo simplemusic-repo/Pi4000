@@ -3795,6 +3795,16 @@ int aga_disk_drive_dirty(int drive)
     unlock();
     return dirty;
 }
+/* Pi4000: written tracks of a drive for bm_cfg's ADF saving (see disk.c) */
+int aga_disk_writeback_take(int drive, int need_idle, uint8_t *out, uint32_t max,
+                            uint32_t *size, uint8_t *bits)
+{
+    if(!aga_enabled || !aga || drive<0 || drive>=AGA_MAX_DRIVES) return 0;
+    lock();
+    int r=aga_disk_take_dirty(aga,drive,need_idle,out,max,size,bits);
+    unlock();
+    return r;
+}
 int aga_disk_slot_insert(int drive,int slot)
 {
     if (!aga_enabled || !aga || drive<0 || drive>=AGA_MAX_DRIVES ||
@@ -3819,7 +3829,7 @@ int aga_disk_insert_image(int drive, const uint8_t *buf, uint32_t size)
     if (!aga_enabled || !aga || drive < 0 || drive >= AGA_MAX_DRIVES || !buf) return 0;
     if (aga_disk_drive_dirty(drive)) return -2;
     lock();
-    int rc = aga_disk_swap(aga, drive, buf, size, 1);
+    int rc = aga_disk_swap(aga, drive, buf, size, 0);   /* Pi4000: writable, saved back (bm_cfg.c) */
     unlock();
     __atomic_store_n(&frf_disk_present[drive], (uint8_t)(rc == 0), __ATOMIC_RELEASE);
     kprintf("[AGA] F12: DF%d <- %u KB image, rc=%d\n", drive, size >> 10, rc);

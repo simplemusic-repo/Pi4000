@@ -527,6 +527,11 @@ void bm_cfg_boot(void)
     char want[64] = "A4000.uae";
     frf_boot_progress(10);
     int rc_sd = bm_sd_init(), rc_fat = rc_sd ? 0 : bm_fat_mount(2);
+    if (!rc_sd && rc_fat == -2) {                /* first start: no data partition yet */
+        extern int bm_mkfs_first_start(void);
+        kprintf("[BM-CFG] first start: making the data partition\n");
+        rc_fat = bm_mkfs_first_start();
+    }
     sd_err = rc_sd ? rc_sd : rc_fat ? -100 + rc_fat : 0;
     if (!rc_sd && !rc_fat) {
         sd_ok = 1;
@@ -906,9 +911,53 @@ static int load_adf(const char *path, int drive, int shared)
     if (rc == 0 && bm_fat_read(&f, flp_buf, f.size) != (int)f.size) rc = -3;
     if (rc) return rc;
     rc = shared ? aga_disk_insert_image(drive, flp_buf, f.size)
-                : (aga_boot_insert_adf(drive, flp_buf, f.size, 1) == 0 ? 1 : 0);
+                : (aga_boot_insert_adf(drive, flp_buf, f.size, 0) == 0 ? 1 : 0);   /* writable */
     if (rc == 1) scopy(drv_path[drive], path, sizeof drv_path[0]);
     return rc == 1 ? 1 : rc == -2 ? -2 : -4;
+}
+
+/* ---- saving what the Amiga wrote to a floppy back into its ADF file ----
+   Only the tracks it wrote; in the background (core 2) once the drive's
+   motor is off, and at once before a swap, an eject or a restart. */
+static uint8_t *wb_buf;                     /* a copy of the image while saving */
+static volatile uint32_t wb_busy;
+
+int bm_adf_flush(int drive, int need_idle)
+{
+    extern int aga_disk_writeback_take(int, int, uint8_t *, uint32_t, uint32_t *, uint8_t *);
+    if (!sd_ok || drive < 0 || drive > 3 || !drv_path[drive][0]) return 0;
+    if (!wb_buf) return 0;
+    if (__atomic_exchange_n(&wb_busy, 1u, __ATOMIC_ACQUIRE)) return -1;
+    uint8_t bits[22];
+    uint32_t size = 0;
+    int r = 0;
+    if (aga_disk_writeback_take(drive, need_idle, wb_buf, 1802240u, &size, bits)) {
+        bm_file_t f;
+        uint32_t tb = size == 1802240u ? 22u * 512u : 11u * 512u, ntr = size / tb, n = 0;
+        if (bm_fat_find(drv_path[drive], &f) || f.is_dir || f.size != size) r = -2;
+        for (uint32_t t = 0; !r && t < ntr; t++) {
+            if (!(bits[t >> 3] & (1u << (t & 7)))) continue;
+            uint32_t k = 1;                     /* written tracks in a row: one write */
+            while (t + k < ntr && (bits[(t + k) >> 3] & (1u << ((t + k) & 7)))) k++;
+            if (bm_fat_write_at(&f, (uint64_t)t * tb, wb_buf + t * tb, k * tb)) r = -3;
+            n += k; t += k - 1;
+        }
+        kprintf("[BM-CFG] DF%d: %u track(s) saved to %s%s\n", drive, n, drv_path[drive], r ? " - FAILED" : "");
+    }
+    __atomic_store_n(&wb_busy, 0u, __ATOMIC_RELEASE);
+    return r;
+}
+void bm_adf_flush_all(void) { for (int d = 0; d < 4; d++) bm_adf_flush(d, 0); }
+/* core 2, every round: once a second, drives whose motor is off */
+void bm_adf_service(void)
+{
+    static uint64_t next;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    if (t < next) return;
+    next = t + f;
+    for (int d = 0; d < 4; d++) bm_adf_flush(d, 1);
 }
 
 int bm_flp_insert(int i, int drive)
@@ -918,6 +967,7 @@ int bm_flp_insert(int i, int drive)
     scopy(p, flp_dir, sizeof p);
     sappend(p, "/", sizeof p);
     sappend(p, flp[i].name, sizeof p);
+    bm_adf_flush(drive, 0);                     /* what was written to the old one first */
     return load_adf(p, drive, 1);
 }
 
@@ -925,6 +975,7 @@ void bm_flp_eject(int drive)
 {
     extern int aga_disk_command(unsigned cmd);
     if (drive < 0 || drive > 3) return;
+    bm_adf_flush(drive, 0);
     aga_disk_command(0xE0u | (unsigned)drive);
     drv_path[drive][0] = 0;
 }
@@ -970,6 +1021,7 @@ void bm_cfg_boot_late(void)
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
+    wb_buf = bm_alloc(1802240u);
     for (int d = 0; d < nfloppy_boot; d++) {
         char v[160], k[8] = "floppy0";
         k[6] = (char)('0' + d);

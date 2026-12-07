@@ -14,25 +14,27 @@ Was du brauchst
 Einrichten
 ----------
 1. Picasso96 installieren. Im Installer mindestens EINE Grafikkarte
-   auswaehlen (egal welche, z.B. PicassoIV), sonst fehlt spaeter die
-   Datei in DEVS:Monitors. Danach NICHT neu starten.
+   auswaehlen (egal welche, z.B. PicassoIV oder UAE), sonst fehlt
+   spaeter die Datei in DEVS:Monitors. Danach NICHT neu starten.
 
-2. Den Treiber kopieren (Shell):
+2. Hier im Laufwerk RTG: das Symbol "VideoCore-Einrichten" doppelt
+   anklicken. Es kopiert VideoCore.card nach LIBS:Picasso96/ und
+   legt in DEVS:Monitors das Symbol VideoCore mit BOARDTYPE=VideoCore
+   an (die Karte vom Installer kommt nach SYS:Storage/Monitors).
+
+   Von Hand ginge es so:
      Copy RTG:VideoCore.card LIBS:Picasso96/
+   und beim Symbol in DEVS:Monitors (Piktogramm > Informationen) das
+   Merkmal BOARDTYPE=VideoCore eintragen.
 
-3. In DEVS:Monitors das neue Symbol (z.B. PicassoIV) auswaehlen,
-   Menue Piktogramm > Informationen. Bei den Merkmalen (Tool Types)
-   BOARDTYPE=VideoCore eintragen und speichern. Den Namen des Symbols
-   kannst du z.B. in VideoCore aendern.
-
-4. Neu starten. In Prefs/Picasso96Mode:
+3. Neu starten. In Prefs/Picasso96Mode:
    - "New Item" in die Settings ziehen, Namen geben (z.B. VC4)
      und im Menue der VideoCore-Karte zuordnen
    - eine Aufloesung anlegen (z.B. 640x480 oder 1280x720) und ihr
      Farbmodi geben (256 Farben, HiColor, TrueColor)
    - "Test" zeigt den Modus sofort ueber HDMI. Speichern, neu starten.
 
-5. In Prefs/ScreenMode den neuen Modus fuer die Workbench waehlen.
+4. In Prefs/ScreenMode den neuen Modus fuer die Workbench waehlen.
 
 Hinweise
 --------

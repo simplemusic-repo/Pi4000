@@ -19,9 +19,13 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
 - Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   Erkennung auch am Inhalt
-- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
+- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**;
+  was der Amiga auf eine Diskette schreibt (Spielstände …), landet in der `.adf`-Datei
 - Bis zu 4 Festplatten DH0–DH3: `.hdf`-Images aus `amiga/hdf` (auch mit RDB,
-  PFS3/SFS aus dem Image) und Unterordner von `amiga/hdd`; DH0 bootet
+  PFS3/SFS aus dem Image, auch über 4 GB) und Unterordner von `amiga/hdd`
+  (lesen und schreiben); DH0 bootet
+- Datenpartition **exFAT** (Laufwerk PI4000, am PC unter Windows, macOS und
+  Linux lesbar) – legt Pi4000 beim ersten Start selbst an, über die ganze Karte
 - Ton über Klinke (Standard) oder HDMI, Tastatur-Joystick (Pfeile + linke Strg u. a.)
 - Einstellungsmenü **F11**: System, Speicher, Display, Laufwerke, Menü, Speichern
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
@@ -29,18 +33,23 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
   des Monitors)
 - USB-Tastatur, -Maus und -Controller (Pi 3)
+- RTG (Picasso96) mit VideoCore.card – Treiber und Einrichtungsskript liegen bei
 - solange ein Menü offen ist, steht der Amiga still
 
 ## Schnellstart
 
 1. Das Image (`Pi4000v….img`) mit dem Raspberry Pi Imager oder
    balenaEtcher auf eine SD-Karte schreiben.
-2. Die Karte in den PC stecken. Das Laufwerk **PI4000** öffnen und eigene
-   Dateien ablegen:
+2. Karte in den Pi, Strom an. **Beim ersten Start** richtet Pi4000 auf dem
+   Rest der Karte die Datenpartition **PI4000** (exFAT) ein und kopiert die
+   Startdateien hinein – je nach Kartengröße dauert das einige Sekunden.
+   Danach startet der Amiga mit AROS.
+3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
+   eigene Dateien ablegen:
    - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
-   - Disketten nach `amiga/adf`
-3. Karte in den Pi, Strom an. Nach dem Ladebalken erscheint der
-   Kickstart-Bildschirm. Mit **F12** eine Diskette einlegen.
+   - Disketten nach `amiga/adf`, Festplatten-Images nach `amiga/hdf`
+4. Karte wieder in den Pi. Mit **F12** eine Diskette einlegen, mit **F11**
+   alles andere einstellen.
 
 Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 
@@ -52,8 +61,8 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/adf` | Disketten-Images (`.adf`), gern in Unterordnern |
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
-| `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (vorerst nur lesend) |
-| `amiga/hdd/RTG` | RTG-Treiber VideoCore.card für Picasso96 und eine Anleitung (`LIESMICH.txt`) – als Laufwerk `RTG:` einbinden |
+| `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
+| `amiga/hdd/RTG` | RTG-Treiber VideoCore.card für Picasso96, das Einrichtungsskript `VideoCore-Einrichten` (Doppelklick auf dem Amiga) und eine Anleitung (`LIESMICH.txt`) – als Laufwerk `RTG:` einbinden |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
 | `amiga/log.txt` | Nur zur Fehlersuche: eine leere Datei dieses Namens anlegen, dann schreibt Pi4000 alle 5 s ein Tastatur-Protokoll hinein |

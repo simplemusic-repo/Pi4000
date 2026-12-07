@@ -28,7 +28,15 @@ enum { BMHD_READ = 1, BMHD_WRITE = 2,
        BMHD_FS_EXAMINE = 4,  /* lba = key -> fsinfo                                      */
        BMHD_FS_NEXT = 5,     /* lba = dir key, count = index -> fsinfo, result <0 at end  */
        BMHD_FS_READ = 6,     /* lba = key, arg = offset, count = bytes -> data, result n  */
-       BMHD_FS_PARENT = 7 }; /* lba = key -> result parent key, 0 = none                  */
+       BMHD_FS_PARENT = 7,   /* lba = key -> result parent key, 0 = none                  */
+       /* writing (folder drives opened rw); errors come back as -(AmigaDOS error code) */
+       BMHD_FS_CREATE = 8,   /* lba = parent key, data = name, arg: 1 = keep an existing
+                                file (FINDUPDATE), 0 = empty it (FINDOUTPUT) -> fsinfo, key */
+       BMHD_FS_MKDIR = 9,    /* lba = parent key, data = name -> fsinfo, result key        */
+       BMHD_FS_WRITE = 10,   /* lba = key, arg = offset, count = bytes in data -> result n  */
+       BMHD_FS_SETSIZE = 11, /* lba = key, arg = new size -> result 0                        */
+       BMHD_FS_DELETE = 12,  /* lba = parent key, data = name -> result 0                    */
+       BMHD_FS_RENAME = 13 };/* lba = key 1, arg = key 2, data = name1 \0 name2 -> result 0 */
 
 #define BMHD_UF_FOLDER 1u    /* bmhd_unit.flags: a folder, not an image */
 

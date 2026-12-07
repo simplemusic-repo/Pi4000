@@ -144,6 +144,7 @@ typedef struct disk_drive {
     uint8_t  *image;                  /* ADF slika (kopija) */
     uint32_t  size;
     int       inserted, wprot, dirty;
+    uint8_t   tdirty[22];             /* Pi4000: tracks written since the last save (bit per track) */
     int       sectors;                /* 11 (DD) ili 22 (HD) po stazi */
     int       cyl, side, motor, changed;
     uint32_t  id_shift;

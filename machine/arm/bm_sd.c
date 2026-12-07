@@ -1,4 +1,4 @@
-/* bm_sd.c — BM-Amiga: minimal polled SD driver for the Pi 3 SDHOST controller.
+/* bm_sd.c — Pi4000: minimal polled SD driver: Pi 3 SDHOST, Pi 4 EMMC2 (bm_sd_emmc2.h).
  *
  * On the Pi 3 the SD slot is wired to SDHOST (0x7e202000); the Arasan
  * controller at 0x7e300000 drives the WLAN chip.  Register layout and the
@@ -14,11 +14,16 @@
 #include <stddef.h>
 #include <support.h>
 
+static int      s_ready;
+static int      s_shared;       /* see bm_sd_set_shared() */
+static int      s_hc;           /* 1 = SDHC/SDXC (block addressing) */
+static uint32_t s_rca;
+static uint32_t s_sectors;                  /* the card's size (CSD), 0 = unknown */
+uint32_t bm_sd_sectors(void) { return s_sectors; }
+
 #ifdef AGA_PI3
+/* ---- Pi 3: SDHOST ------------------------------------------------------- */
 #define PERI        0xf2000000ul            /* Emu68 mapping of 0x3f000000 */
-#else
-#define PERI        0                       /* Pi 4: not supported yet     */
-#endif
 #define SDHOST      (PERI + 0x202000ul)
 #define PM_BASE     (0xf2000000ul + 0x100000ul)
 #define GPIO_BASE   (PERI + 0x200000ul)   /* same offset on Pi 3 and Pi 4 */
@@ -61,10 +66,6 @@
 #define FSM_READWAIT 0x4
 #define FSM_WRITESTART1 0xa
 
-static int      s_ready;
-static int      s_shared;       /* see bm_sd_set_shared() */
-static int      s_hc;           /* 1 = SDHC/SDXC (block addressing) */
-static uint32_t s_rca;
 static uint32_t s_hcfg;
 static uint32_t s_core_hz;
 
@@ -274,6 +275,19 @@ static int sd_init(void)
     if (cmd(3, 0, 0, 0)) return -14;
     s_rca = rd(SDRSP0) >> 16;
 
+    /* the card's size from its CSD (Pi4000: for making the data partition) */
+    if (cmd(9, s_rca << 16, CMD_LONG_RESP, 0) == 0) {
+        uint32_t r[4] = { rd(SDRSP0), rd(SDRSP1), rd(SDRSP2), rd(SDRSP3) };
+        #define CSD(hi, lo) ((uint32_t)(((((uint64_t)r[(hi) / 32] << 32) | r[(lo) / 32]) >> ((lo) % 32)) & ((1ull << ((hi) - (lo) + 1)) - 1)))
+        uint32_t st = (r[3] >> 30) & 3;
+        if (st == 1) s_sectors = (CSD(69, 48) + 1u) * 1024u;                      /* SDHC/SDXC */
+        else if (st == 0) {                                                       /* SDSC */
+            uint64_t b = (uint64_t)(CSD(73, 62) + 1u) << (CSD(49, 47) + 2u + CSD(83, 80));
+            s_sectors = (uint32_t)(b / 512u);
+        }
+        #undef CSD
+    }
+
     set_clock(25000000);
     if (cmd(7, s_rca << 16, 0, 0)) return -15;
     if (wait_tran()) return -16;
@@ -287,8 +301,8 @@ static int sd_init(void)
 
     wr(SDHBCT, 512);
     s_ready = 1;
-    kprintf("[BM-SD] card ready: %s, RCA %04x, core %u MHz\n",
-            s_hc ? "SDHC" : "SDSC", s_rca, s_core_hz / 1000000u);
+    kprintf("[BM-SD] card ready: %s, RCA %04x, core %u MHz, %u MB\n",
+            s_hc ? "SDHC" : "SDSC", s_rca, s_core_hz / 1000000u, s_sectors / 2048u);
     return 0;
 }
 
@@ -348,6 +362,11 @@ static int xfer(uint32_t lba, uint32_t count, uint8_t *buf, int is_read)
     return 0;
 }
 
+#else
+/* ---- Pi 4: EMMC2 (SDHCI) ------------------------------------------------ */
+#include "bm_sd_emmc2.h"
+#endif
+
 void bm_sd_set_shared(int on) { s_shared = !!on; }
 
 /* The card has several users on different cores: settings and floppies
@@ -387,6 +406,10 @@ int bm_sd_write(uint32_t lba, uint32_t count, const void *buf)
 
 void bm_pi_reboot(void)
 {
+    {   /* Pi4000: floppies the Amiga wrote to go back to their ADF files first */
+        extern void bm_adf_flush_all(void) __attribute__((weak));
+        if (bm_adf_flush_all) bm_adf_flush_all();
+    }
     volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
     volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);
 #ifdef __AARCH64EB__

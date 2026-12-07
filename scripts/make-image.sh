@@ -3,7 +3,8 @@
 #
 # Partitionslayout:
 #   Partition 1: FAT32  256 MB   PI4000-BOOT  — Pi-Firmware, Emu68, Kickstart initramfs
-#   Partition 2: FAT32  Rest     PI4000       — amiga/rom|adf|config|hdf|hdd/ (PC-lesbar)
+#   Partition 2: exFAT  Rest     PI4000       — legt der Kernel beim ersten Start an
+#                (amiga/rom|adf|config|hdf|hdd/ aus pi4000/daten der Boot-Partition)
 #
 # Der Amiga hat KEINEN direkten Zugriff auf die SD-Karte: nur der Kernel liest
 # und schreibt sie und gibt dem Amiga ADFs (und künftig HDFs / Ordner) weiter.
@@ -25,7 +26,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # Versionsname: Pi4000v0.17, Pi4000v0.18 ... aus der Datei VERSION
 VERSION=$(cat "$REPO_ROOT/VERSION" 2>/dev/null || echo "0.00")
 OUT="$REPO_ROOT/work/out"
-SIZE_MB=${SIZE_MB:-2048}
+SIZE_MB=${SIZE_MB:-256}   # nur die Boot-Partition: die Datenpartition (exFAT) legt Pi4000 beim ersten Start selbst an
 
 IMG="$OUT/Pi4000v${VERSION}.img"
 
@@ -52,6 +53,8 @@ printf " Größe   : %d MB gesamt\n" "$SIZE_MB"
 printf " Part 1  : %d MB FAT32 (Boot)\n" "$BOOT_MB"
 if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     printf " Part 2  : %d MB FAT32 (Daten, PC-lesbar)\n" "$DATA_MB"
+else
+    printf " Part 2  : exFAT (Daten) - legt Pi4000 beim ersten Start an\n"
 fi
 if [[ $HDD_MB -gt 0 ]]; then
     printf " Part 3  : %d MB Typ-0x76 (AmigaOS HDD)\n" "$HDD_MB"
@@ -196,20 +199,24 @@ mcopy -i "$P1" "$KERNEL4" ::kernel-pi4.img
 info "Kopiere initramfs..."
 mcopy -i "$P1" "$INITRAMFS" ::initramfs
 
-# --- Daten-Partition (FAT32, PC-lesbar) ---
-if [[ $SIZE_MB -gt $BOOT_MB ]]; then
-    DATA_OFFSET_B=$(( (BOOT_MB + 1) * 1024 * 1024 ))
-    DATA_SIZE_B=$(( DATA_MB * 1024 * 1024 ))
-    DATA_SECTORS=$(( (DATA_MB - 1) * 1024 * 2 ))
-    P2="$IMG@@${DATA_OFFSET_B}"
-
-    info "Formatiere Daten-Partition (FAT32, ${DATA_MB} MB)..."
-    mformat -i "$P2" -F -T "$DATA_SECTORS" -v "PI4000" -h 255 -s 63 ::
-
-    info "Erstelle Verzeichnisstruktur auf Daten-Partition..."
-    mmd -i "$P2" ::amiga 2>/dev/null || true
+# --- Daten: eigene Partition (SIZE_MB > BOOT_MB, alt) oder - normal -
+#     als Startdateien in pi4000/daten der Boot-Partition; daraus füllt der
+#     Kernel beim ersten Start die neue exFAT-Datenpartition ---
+if true; then
+    if [[ $SIZE_MB -gt $BOOT_MB ]]; then
+        DATA_OFFSET_B=$(( (BOOT_MB + 1) * 1024 * 1024 ))
+        DATA_SECTORS=$(( (DATA_MB - 1) * 1024 * 2 ))
+        D="$IMG@@${DATA_OFFSET_B}"; R="::"
+        info "Formatiere Daten-Partition (FAT32, ${DATA_MB} MB)..."
+        mformat -i "$D" -F -T "$DATA_SECTORS" -v "PI4000" -h 255 -s 63 ::
+    else
+        D="$P1"; R="::pi4000/daten"
+        info "Startdateien für die Datenpartition nach pi4000/daten..."
+        mmd -i "$D" ::pi4000 ::pi4000/daten
+    fi
+    mmd -i "$D" "$R/amiga" 2>/dev/null || true
     for subdir in rom adf config hdf hdd startbild; do
-        mmd -i "$P2" "::amiga/$subdir" 2>/dev/null || true
+        mmd -i "$D" "$R/amiga/$subdir" 2>/dev/null || true
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
     TMPI=$(mktemp -d)
@@ -220,22 +227,22 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
     printf 'Eigenes Startbild: start.png oder start.jpg hier ablegen.\r\nEs ersetzt beim Start das eingebaute Bild und wird passend\r\nauf den Bildschirm skaliert (ohne Verzerren). Bild loeschen = wieder\r\ndas eingebaute Startbild. Hoechstens 16 Megapixel.\r\n' > "$TMPI/startbild.txt"
     for subdir in rom adf config hdf hdd startbild; do
-        mcopy -i "$P2" "$TMPI/$subdir.txt" "::amiga/$subdir/_info.txt" 2>/dev/null || true
+        mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"
 
     # AROS (frei, AROS Public License) als Kickstart; eigene ROMs legt der
     # Nutzer selbst in amiga/rom ab. Keine Commodore-ROMs im Image.
     for rom in "$REPO_ROOT/image/roms/aros-ext.bin" "$REPO_ROOT/image/roms/aros-rom.bin"; do
-        mcopy -i "$P2" "$rom" "::amiga/rom/"
+        mcopy -i "$D" "$rom" "$R/amiga/rom/"
         info "  ROM: $(basename "$rom")"
     done
 
     # RTG: VideoCore.card (Emu68-tools 1.1, MPL-2.0) und Anleitung als
     # Ordner-Laufwerk RTG: (amiga/hdd/RTG)
-    mmd -i "$P2" "::amiga/hdd/RTG" 2>/dev/null || true
+    mmd -i "$D" "$R/amiga/hdd/RTG" 2>/dev/null || true
     for f in "$REPO_ROOT/image/rtg/"*; do
-        mcopy -i "$P2" "$f" "::amiga/hdd/RTG/"
+        mcopy -i "$D" "$f" "$R/amiga/hdd/RTG/"
     done
     info "  RTG: VideoCore.card + LIESMICH.txt in amiga/hdd/RTG"
 
@@ -244,11 +251,11 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
 
     # Die Konfiguration des Amiga (A4000.uae) und Menü-Einstellungen
     for cfg in "$REPO_ROOT/image/config/"*.uae; do
-        [[ -f "$cfg" ]] && mcopy -i "$P2" "$cfg" "::amiga/config/"
+        [[ -f "$cfg" ]] && mcopy -i "$D" "$cfg" "$R/amiga/config/"
     done
-    mcopy -i "$P2" "$REPO_ROOT/image/bm-amiga.ini" "::amiga/bm-amiga.ini"
+    mcopy -i "$D" "$REPO_ROOT/image/bm-amiga.ini" "$R/amiga/bm-amiga.ini"
 
-    info "Daten-Partition (FAT32) fertig."
+    info "Daten fertig."
 fi
 
 # --- Partition-3-Info (AmigaOS HDD) ---

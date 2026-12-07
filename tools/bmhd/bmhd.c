@@ -383,9 +383,10 @@ struct FS {
     struct bmhd_fsinfo fi;
 };
 
-/* one request on the page with the fsinfo / data coming back */
-static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
-                    const char *name, void *out, ULONG outmax)
+/* one request on the page with the fsinfo / data coming back;
+   in: inlen bytes to put on the page first (writes, two names) */
+static LONG fs_call_in(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
+                       const char *name, const void *in, ULONG inlen, void *out, ULONG outmax)
 {
     struct BMHDDev *d = fs->d;
     volatile struct bmhd_shared *m = d->mb;
@@ -396,6 +397,7 @@ static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
         for (; name[i] && i < 255; i++) m->data[i] = (UBYTE)name[i];
         m->data[i] = 0;
     }
+    if (in && inlen) CopyMem((APTR)in, (void *)m->data, inlen);
     m->cmd = cmd; m->unit = fs->unit; m->lba = lba; m->count = count; m->arg = arg;
     m->seq = ++d->seq;
     m->state = BMHD_REQ;
@@ -413,6 +415,13 @@ static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
     ReleaseSemaphore(&d->sem);
     return res;
 }
+static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
+                    const char *name, void *out, ULONG outmax)
+{
+    return fs_call_in(fs, cmd, lba, count, arg, name, 0, 0, out, outmax);
+}
+/* a kernel result <0 as an AmigaDOS error code */
+static LONG fs_err(LONG r, LONG dflt) { return r <= -100 && r > -400 ? -r : dflt; }
 
 static BPTR new_lock(struct FS *fs, ULONG key)
 {
@@ -459,9 +468,9 @@ static void info_fill(struct FS *fs, struct InfoData *id)
 {
     memset(id, 0, sizeof *id);
     id->id_UnitNumber = (LONG)fs->unit;
-    id->id_DiskState = 80;                       /* ID_WRITE_PROTECTED */
-    id->id_NumBlocks = 2000000;
-    id->id_NumBlocksUsed = 1000000;
+    id->id_DiskState = fs->d->mb->unit_info[fs->unit].readonly ? 80 : 82;   /* ID_WRITE_PROTECTED / ID_VALIDATED */
+    id->id_NumBlocks = 8000000;                  /* about 4 GB, half of it free: the card's real */
+    id->id_NumBlocksUsed = 4000000;              /* numbers would cost a scan of the whole FAT */
     id->id_BytesPerBlock = 512;
     id->id_DiskType = 0x444F5300;                /* ID_DOS_DISK */
     id->id_VolumeNode = MKBADDR(fs->vol);
@@ -564,15 +573,22 @@ void fs_main(struct BMHDDev *d, ULONG unit)
                 r1 = DOSTRUE;
                 break;
             }
-            case 1005: case 1004: case 1026: {                /* FINDINPUT, FINDUPDATE, FH_FROM_LOCK */
+            case 1005: case 1004: case 1006: case 1026: {     /* FINDINPUT, FINDUPDATE, FINDOUTPUT, FH_FROM_LOCK */
                 struct FileHandleA *fh = BADDR(pk->dp_Arg1);
                 ULONG key;
                 if (pk->dp_Type == 1026) key = lock_key(fs, pk->dp_Arg2);
                 else {
                     char nm[256];
                     bstr_from(BADDR(pk->dp_Arg3), nm, sizeof nm);
-                    LONG k = fs_call(fs, BMHD_FS_LOOKUP, lock_key(fs, pk->dp_Arg2), 0, 0, nm, &fs->fi, sizeof fs->fi);
-                    if (k <= 0) { r2 = ERR_NOT_FOUND; break; }
+                    LONG k = -205;
+                    if (pk->dp_Type != 1005)                  /* may create: OUTPUT empties, UPDATE keeps */
+                        k = fs_call(fs, BMHD_FS_CREATE, lock_key(fs, pk->dp_Arg2), 0, pk->dp_Type == 1004 ? 1 : 0,
+                                    nm, &fs->fi, sizeof fs->fi);
+                    if (pk->dp_Type == 1006 && k <= 0) { r2 = fs_err(k, ERR_UNKNOWN); break; }
+                    if (k <= 0 && pk->dp_Type == 1004 && k != -214) { r2 = fs_err(k, ERR_UNKNOWN); break; }
+                    if (k <= 0)                               /* FINDINPUT, or UPDATE on a read-only drive */
+                        k = fs_call(fs, BMHD_FS_LOOKUP, lock_key(fs, pk->dp_Arg2), 0, 0, nm, &fs->fi, sizeof fs->fi);
+                    if (k <= 0) { r2 = fs_err(k, ERR_NOT_FOUND); break; }
                     key = (ULONG)k;
                 }
                 struct FH *h = open_fh(fs, key, &r2);
@@ -629,10 +645,68 @@ void fs_main(struct BMHDDev *d, ULONG unit)
             case 1027: case 27: case 31: case 5:              /* IS_FILESYSTEM, FLUSH, INHIBIT, DIE */
                 r1 = DOSTRUE;
                 break;
-            case 1006: case 87: case 16: case 17: case 22:    /* FINDOUTPUT WRITE DELETE RENAME CREATE_DIR */
-            case 21: case 28: case 34: case 1022: case 1001:  /* SET_PROTECT SET_COMMENT SET_DATE SET_FILE_SIZE */
-                r1 = pk->dp_Type == 87 ? -1 : 0;
-                r2 = ERR_WRITE_PROT;
+            case 87: {                                        /* WRITE */
+                struct FH *h = (struct FH *)pk->dp_Arg1;
+                const UBYTE *buf = (const UBYTE *)pk->dp_Arg2;
+                LONG want = pk->dp_Arg3, done = 0;
+                while (want > 0) {
+                    ULONG n = (ULONG)want > BMHD_BUF - 512 ? BMHD_BUF - 512 : (ULONG)want;
+                    LONG w = fs_call_in(fs, BMHD_FS_WRITE, h->key, n, h->pos, 0, buf + done, n, 0, 0);
+                    if (w < 0) { r2 = fs_err(w, ERR_UNKNOWN); break; }
+                    h->pos += (ULONG)w; done += w; want -= w;
+                    if (h->pos > h->size) h->size = h->pos;
+                }
+                r1 = r2 ? -1 : done;
+                break;
+            }
+            case 1022: {                                      /* SET_FILE_SIZE */
+                struct FH *h = (struct FH *)pk->dp_Arg1;
+                LONG ns = pk->dp_Arg2;
+                if (pk->dp_Arg3 == 0) ns += (LONG)h->pos;           /* OFFSET_CURRENT */
+                else if (pk->dp_Arg3 == 1) ns += (LONG)h->size;     /* OFFSET_END */
+                if (ns < 0) { r1 = -1; r2 = ERR_SEEK; break; }
+                LONG r = fs_call(fs, BMHD_FS_SETSIZE, h->key, 0, (ULONG)ns, 0, 0, 0);
+                if (r < 0) { r1 = -1; r2 = fs_err(r, ERR_UNKNOWN); break; }
+                h->size = (ULONG)ns;
+                if (h->pos > h->size) h->pos = h->size;
+                r1 = ns;
+                break;
+            }
+            case 16: {                                        /* DELETE_OBJECT */
+                char nm[256];
+                bstr_from(BADDR(pk->dp_Arg2), nm, sizeof nm);
+                LONG r = fs_call(fs, BMHD_FS_DELETE, lock_key(fs, pk->dp_Arg1), 0, 0, nm, 0, 0);
+                if (r < 0) r2 = fs_err(r, ERR_NOT_FOUND); else r1 = DOSTRUE;
+                break;
+            }
+            case 17: {                                        /* RENAME_OBJECT */
+                char two[512];
+                bstr_from(BADDR(pk->dp_Arg2), two, 256);
+                ULONG l1 = 0;
+                while (two[l1]) l1++;
+                bstr_from(BADDR(pk->dp_Arg4), two + l1 + 1, 256);
+                ULONG l2 = 0;
+                while (two[l1 + 1 + l2]) l2++;
+                LONG r = fs_call_in(fs, BMHD_FS_RENAME, lock_key(fs, pk->dp_Arg1), 0, lock_key(fs, pk->dp_Arg3),
+                                    0, two, l1 + l2 + 2, 0, 0);
+                if (r < 0) r2 = fs_err(r, ERR_NOT_FOUND); else r1 = DOSTRUE;
+                break;
+            }
+            case 22: {                                        /* CREATE_DIR */
+                char nm[256];
+                bstr_from(BADDR(pk->dp_Arg2), nm, sizeof nm);
+                LONG k = fs_call(fs, BMHD_FS_MKDIR, lock_key(fs, pk->dp_Arg1), 0, 0, nm, &fs->fi, sizeof fs->fi);
+                if (k <= 0) { r2 = fs_err(k, ERR_UNKNOWN); break; }
+                r1 = new_lock(fs, (ULONG)k);
+                if (!r1) r2 = ERR_NOMEM;
+                break;
+            }
+            case 21: case 28: case 34:                        /* SET_PROTECT SET_COMMENT SET_DATE: FAT keeps none */
+                if (fs->d->mb->unit_info[fs->unit].readonly) r2 = ERR_WRITE_PROT;
+                else r1 = DOSTRUE;
+                break;
+            case 1001:                                        /* SET_OWNER */
+                r1 = DOSTRUE;
                 break;
             default:
                 r1 = 0; r2 = ERR_UNKNOWN;

@@ -1,0 +1,96 @@
+; Pi4000: VideoCore.card fuer Picasso96 einrichten
+; Doppelklick auf das Symbol genuegt (laeuft ueber IconX).
+;  1. VideoCore.card nach LIBS:Picasso96/ kopieren
+;  2. in DEVS:Monitors ein Monitor-Symbol VideoCore mit BOARDTYPE=VideoCore
+;     anlegen (die Karte, die der Picasso96-Installer angelegt hat, wird
+;     nach SYS:Storage/Monitors verschoben)
+FailAt 21
+Echo "Pi4000: VideoCore fuer Picasso96 einrichten"
+Echo ""
+IF NOT EXISTS LIBS:Picasso96
+  Echo "Picasso96 ist noch nicht installiert."
+  Echo "Bitte zuerst Picasso96 installieren (siehe LIESMICH.txt)."
+  Skip Ende
+ENDIF
+IF EXISTS VideoCore.card
+  Copy VideoCore.card LIBS:Picasso96/ QUIET
+ELSE
+  Copy RTG:VideoCore.card LIBS:Picasso96/ QUIET
+ENDIF
+IF NOT EXISTS LIBS:Picasso96/VideoCore.card
+  Echo "VideoCore.card konnte nicht nach LIBS:Picasso96 kopiert werden."
+  Skip Ende
+ENDIF
+Echo "1. VideoCore.card -> LIBS:Picasso96/          ok"
+IF EXISTS DEVS:Monitors/VideoCore
+  Echo "2. DEVS:Monitors/VideoCore war schon da."
+ELSE
+  Set vorlage ""
+  IF EXISTS DEVS:Monitors/uaegfx
+    Set vorlage "uaegfx"
+  ENDIF
+  IF EXISTS DEVS:Monitors/PicassoII
+    Set vorlage "PicassoII"
+  ENDIF
+  IF EXISTS DEVS:Monitors/PicassoIV
+    Set vorlage "PicassoIV"
+  ENDIF
+  IF EXISTS DEVS:Monitors/PicassoIV_Z3
+    Set vorlage "PicassoIV_Z3"
+  ENDIF
+  IF EXISTS DEVS:Monitors/CyberVision64
+    Set vorlage "CyberVision64"
+  ENDIF
+  IF EXISTS DEVS:Monitors/CVision3D
+    Set vorlage "CVision3D"
+  ENDIF
+  IF EXISTS DEVS:Monitors/PiccoloSD64
+    Set vorlage "PiccoloSD64"
+  ENDIF
+  IF EXISTS DEVS:Monitors/Piccolo
+    Set vorlage "Piccolo"
+  ENDIF
+  IF EXISTS DEVS:Monitors/Spectrum
+    Set vorlage "Spectrum"
+  ENDIF
+  IF EXISTS DEVS:Monitors/Domino
+    Set vorlage "Domino"
+  ENDIF
+  IF EXISTS DEVS:Monitors/Retina
+    Set vorlage "Retina"
+  ENDIF
+  IF EXISTS DEVS:Monitors/RetinaZ3
+    Set vorlage "RetinaZ3"
+  ENDIF
+  IF EXISTS DEVS:Monitors/Merlin
+    Set vorlage "Merlin"
+  ENDIF
+  IF "$vorlage" EQ ""
+    Echo "In DEVS:Monitors fehlt die Karte vom Picasso96-Installer."
+    Echo "Picasso96 nochmal installieren und dabei eine Karte waehlen"
+    Echo "(z.B. PicassoIV oder UAE), dann dieses Skript erneut starten."
+    Skip Ende
+  ENDIF
+  Copy "DEVS:Monitors/$vorlage" DEVS:Monitors/VideoCore QUIET
+  IF NOT EXISTS SYS:Storage/Monitors
+    MakeDir SYS:Storage/Monitors
+  ENDIF
+  Copy "DEVS:Monitors/$vorlage" SYS:Storage/Monitors/ QUIET
+  Copy "DEVS:Monitors/$vorlage.info" SYS:Storage/Monitors/ QUIET
+  Delete "DEVS:Monitors/$vorlage" "DEVS:Monitors/$vorlage.info" QUIET
+  Echo "2. DEVS:Monitors/VideoCore (aus $vorlage)        ok"
+ENDIF
+IF EXISTS Monitor-VideoCore.icon
+  Copy Monitor-VideoCore.icon DEVS:Monitors/VideoCore.info QUIET
+ELSE
+  Copy RTG:Monitor-VideoCore.icon DEVS:Monitors/VideoCore.info QUIET
+ENDIF
+Echo "3. BOARDTYPE=VideoCore                          ok"
+Echo ""
+Echo "Fertig! Jetzt den Amiga neu starten und danach in"
+Echo "Prefs/Picasso96Mode einen Bildschirmmodus anlegen"
+Echo "(Schritt 3 in LIESMICH.txt)."
+Lab Ende
+Echo ""
+Echo "Dieses Fenster schliesst sich in 20 Sekunden."
+Wait 20
