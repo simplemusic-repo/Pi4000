@@ -1,0 +1,47 @@
+Pi4000 - RTG (Picasso96) mit VideoCore.card
+============================================
+
+Mit RTG bekommt die Workbench hohe Aufloesungen und viele Farben
+(z.B. 1280x720 in 16 oder 24 Bit), direkt von der Grafik des Pi.
+
+Was du brauchst
+---------------
+- Ein Kickstart 3.x in amiga/rom (mit dem AROS-ROM geht es nicht)
+- Picasso96: Aminet driver/video/Picasso96 oder die aktuelle
+  Version von iComp (www.icomp.de)
+- VideoCore.card: liegt hier in diesem Laufwerk
+
+Einrichten
+----------
+1. Picasso96 installieren. Im Installer mindestens EINE Grafikkarte
+   auswaehlen (egal welche, z.B. PicassoIV), sonst fehlt spaeter die
+   Datei in DEVS:Monitors. Danach NICHT neu starten.
+
+2. Den Treiber kopieren (Shell):
+     Copy RTG:VideoCore.card LIBS:Picasso96/
+
+3. In DEVS:Monitors das neue Symbol (z.B. PicassoIV) auswaehlen,
+   Menue Piktogramm > Informationen. Bei den Merkmalen (Tool Types)
+   BOARDTYPE=VideoCore eintragen und speichern. Den Namen des Symbols
+   kannst du z.B. in VideoCore aendern.
+
+4. Neu starten. In Prefs/Picasso96Mode:
+   - "New Item" in die Settings ziehen, Namen geben (z.B. VC4)
+     und im Menue der VideoCore-Karte zuordnen
+   - eine Aufloesung anlegen (z.B. 640x480 oder 1280x720) und ihr
+     Farbmodi geben (256 Farben, HiColor, TrueColor)
+   - "Test" zeigt den Modus sofort ueber HDMI. Speichern, neu starten.
+
+5. In Prefs/ScreenMode den neuen Modus fuer die Workbench waehlen.
+
+Hinweise
+--------
+- Pi4000 schaltet automatisch um: oeffnet Picasso96 einen Bildschirm,
+  zeigt HDMI ihn; geht er zu, kommt wieder das AGA-Bild.
+- Beim Einschalten muss ein Monitor am HDMI haengen.
+- Dieses Laufwerk ist der Ordner amiga/hdd/RTG auf der Karte. Damit es
+  in der Workbench erscheint, in F11 > LAUFWERKE ein DH-Laufwerk auf
+  [RTG] stellen und SPEICHERN.
+
+VideoCore.card: Michal Schulz und Mitwirkende, Mozilla Public License 2.0,
+aus Emu68-tools 1.1. Quellcode: https://github.com/michalsc/VideoCore.card
