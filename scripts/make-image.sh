@@ -238,18 +238,8 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     done
     [[ $ROM_COPIED -eq 0 ]] && warn "Keine ROM-Dateien in work/amiga/rom/ — bitte manuell in BM-AMIGA/amiga/rom/ ablegen"
 
-    # ADFs kopieren
-    ADF_COUNT=0
-    if [[ -d "$REPO_ROOT/work/amiga/adf" ]]; then
-        for adf in "$REPO_ROOT/work/amiga/adf/"*.adf; do
-            if [[ -f "$adf" ]]; then
-                mcopy -i "$P2" "$adf" "::amiga/adf/"
-                info "  ADF: $(basename "$adf")"
-                ADF_COUNT=$(( ADF_COUNT + 1 ))
-            fi
-        done
-    fi
-    [[ $ADF_COUNT -eq 0 ]] && warn "Keine ADF-Dateien in work/amiga/adf/ — bitte manuell ablegen"
+    # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
+    # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
 
     # Amiga-Modelle (.uae wie bei BMCA) und gewähltes Modell
     for cfg in "$REPO_ROOT/image/config/"*.uae; do
