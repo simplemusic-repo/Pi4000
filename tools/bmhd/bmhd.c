@@ -521,7 +521,9 @@ static void fs_dos(struct FS *fs)
     }
     if (fs->vol) return;
     struct BMHDDev *d = fs->d;
+    dbg("[BMHD] Ordner-Treiber: Datentraeger anlegen\n");
     struct DosListV *vol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[fs->unit].volname, 2, 0);
+    dbg("[BMHD] Ordner-Treiber: MakeDosEntry "); dbg_hex((ULONG)vol); dbg("\n");
     if (!vol) return;
     vol->dol_Task = fs->port;
     vol->dol_DiskType = 0x444F5300;
@@ -560,7 +562,9 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     dn->dn_Task = fs->port;
     reply_pkt(fs, pk, DOSTRUE, 0);
     dbg("[BMHD] folder handler up\n");
-    fs_dos(fs);                                  /* now if dos.library is already there */
+    /* the volume only once the first packet comes: while DOS is still
+       starting up, MakeDosEntry/AddDosEntry from here broke the boot
+       (alert 0100000F, then a reset) */
 
     ULONG npk = 0;
     for (;;) {
