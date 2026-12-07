@@ -2357,9 +2357,8 @@ void boot(void *dtree)
         do {
             __asm__ volatile("yield");
             __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(now));
-            /* splash bar while USB comes up: 40 % -> towards 80 %,
-               fast at first, then slower (60 % after 2 s, 70 % after 6 s) */
-            { uint64_t t = now - t0; frf_boot_progress(40u + (unsigned)(40u * t / (t + 2u * f))); }
+            /* splash bar while USB comes up: 20 % -> towards 40 % */
+            { uint64_t t = now - t0; frf_boot_progress(20u + (unsigned)(20u * t / (t + 2u * f))); }
         } while (!__atomic_load_n(&frf_usb_boot_ready, __ATOMIC_ACQUIRE)
 #ifdef FRF_USB_NATIVE_DWC2
                  && (now - t0) < f * 18u);
@@ -2386,17 +2385,8 @@ void boot(void *dtree)
 #endif
 #if defined(FRF_USB_HOST) && defined(FRF_VIRTUAL_AGA)
     {
-        /* Give keyboard HID a brief boot-time window for Ctrl+Shift+F12.
-           Keyboard is already enumerated by the USB boot gate above. */
-        uint64_t begin, now, hz;
-        __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(begin));
-        __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(hz));
-        extern void frf_boot_progress(unsigned pct);
-        do {
-            __asm__ volatile("yield");
-            __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(now));
-            frf_boot_progress(80u + (unsigned)(18u * (now - begin) / (hz * 2u)));   /* 80 -> 98 % */
-        } while ((now - begin) < hz * 2u);
+        /* BM-Amiga: the old 2 s window for the Ctrl+Shift+F12 boot shortcut
+           is gone - F11/F12 work at any time and pause the Amiga. */
         extern void frf_usb_guest_start(void);
         frf_usb_guest_start();
         frf_boot_stage(4);

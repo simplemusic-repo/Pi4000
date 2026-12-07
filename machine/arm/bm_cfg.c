@@ -74,6 +74,7 @@ static rom_t  roms[ROM_MAX];
 static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
+static int    pause_on = 1;     /* Amiga stands still while a menu is open */
 static int    sd_ok;
 static char  *ini_text;
 static uint32_t ini_len;
@@ -554,6 +555,8 @@ void bm_cfg_boot(void)
             if (c[0]) scopy(want, c, sizeof want);
             kv_get(ini_text, "lang", c, sizeof c);
             lang_en = ieq(c, "en");
+            kv_get(ini_text, "pause", c, sizeof c);
+            if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
         }
         /* files on the card replace the built-in texts of the same name */
         bm_fat_list("amiga/config", cfg_cb, NULL);
@@ -824,6 +827,8 @@ void bm_osd_z3_step(int dir)
 int  bm_osd_lang_en(void) { return lang_en; }
 void bm_osd_lang_set(int en) { lang_en = !!en; }
 int  bm_osd_sd_ok(void) { return sd_ok; }
+int  bm_osd_pause(void) { return pause_on; }
+void bm_osd_pause_set(int on) { pause_on = !!on; }
 
 void bm_osd_defaults(void)
 {
@@ -859,6 +864,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     kv_set(ini_text, &ini_len, 4096, "config", c->file);
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
+    kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
 
     /* the card belongs to the kernel alone (no Amiga SD driver) */
     bm_fat_invalidate();

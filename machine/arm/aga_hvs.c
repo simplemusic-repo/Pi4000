@@ -1466,6 +1466,10 @@ static void hud_compose(uintptr_t frame_phys)
 
 static void show_frame(uintptr_t frame_phys, int compose_hud)
 {
+    {   /* the splash is replaced from here on */
+        extern void frf_boot_splash_done(void);
+        frf_boot_splash_done();
+    }
     uint32_t live = reg_rd(REG_DISPLIST1);
     if (aga_program_mode && cur_list &&
         live != LIST_A && live != LIST_B && !aga_program_rtg_yield) {
@@ -1761,7 +1765,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_DISPLAY_DETAIL, OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT,
        OI_DF1_INSERT, OI_DF1_EJECT, OI_AMIGA_RESET, OI_SOFT_H, OI_SOFT_V, OI_CLOSE,
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
-       OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG,
+       OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1770,7 +1774,7 @@ static const char *const osd_label[OI_N] = {
     "LOAD STATE", "HDMI VOLUME", "DISPLAY DETAIL", "DISK",
     "DF0 INSERT", "DF0 EJECT", "DF1 INSERT", "DF1 EJECT",
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
-    "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE",
+    "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
     "SAVE", "DEFAULTS", "RESTART",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU",
 };
@@ -1780,7 +1784,7 @@ static const char *const osd_label_de[OI_N] = {
     "LOAD STATE", "HDMI-LAUTSTAERKE", "DETAIL", "DISKETTE",
     "DF0 EINLEGEN", "DF0 AUSWERFEN", "DF1 EINLEGEN", "DF1 AUSWERFEN",
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
-    "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE",
+    "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
     "SPEICHERN", "STANDARD", "NEUSTART",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE",
 };
@@ -1797,7 +1801,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG };
+static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
 #define OSD_LIST(a) a, (int)sizeof(a)
 static const uint8_t *osd_list = osd_list_top;
 static int osd_list_n = (int)sizeof osd_list_top;
@@ -1940,6 +1944,7 @@ static void osd_value_text(int item, char *buf)
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
         return;
     case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
+    case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
     case OI_ACT_SAVE:
         if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD" : "KEINE SD";
         else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
@@ -1959,6 +1964,7 @@ static void osd_value_text(int item, char *buf)
 }
 
 /* Left (-1) / Right (+1) na liniji: isto kao agabootov control word */
+extern void frf_osd_set_cpu_pause(int on);
 static void osd_change(int item, int dir)
 {
     int v = osd_value(item);
@@ -2023,6 +2029,10 @@ static void osd_change(int item, int dir)
     case OI_CHIPRAM: bm_osd_chip_step(dir); return;
     case OI_FASTRAM: bm_osd_z3_step(dir); return;
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
+    case OI_PAUSE:
+        bm_osd_pause_set(!bm_osd_pause());
+        frf_osd_set_cpu_pause(bm_osd_pause() && osd_open);
+        return;
     case OI_DF0_INSERT: case OI_DF1_INSERT: {
         int rc=aga_disk_slot_insert(item==OI_DF0_INSERT ? 0 : 1,osd_adf_slot-1);
         osd_adf_result=rc==1 ? 2 : rc==-2 ? 3 : 1;
@@ -2315,7 +2325,7 @@ static void osd_set_open(int on)
     if (on) {
         osd_saved=0;osd_ss_unavailable=0;osd_adf_result=0;
         osd_reset_confirm=0;aga_osd_hide=1;
-        frf_osd_set_cpu_pause(1);    /* pause M68k JIT while OSD is open */
+        if (bm_osd_pause()) frf_osd_set_cpu_pause(1);   /* pause M68k JIT while OSD is open */
     }
     else {
         osd_reset_confirm=0;aga_osd_hide=0;osd_wait_release=0;
@@ -2510,6 +2520,16 @@ static void hud_draw(const struct osd_fb *f)
     osd_text(f, x, y, t, col);
 }
 
+static uint32_t osd_fps, osd_fps_n;    /* menu frames per second (diagnosis) */
+static uint64_t osd_fps_t;
+static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
+{
+    char b[12];
+    char *p = osd_num(b, (int)osd_fps);
+    p[0] = 0;
+    osd_text(f, x + w - 10 - osd_len(b) * OSD_CW, y, b, col);
+}
+
 static void flp_draw(const struct osd_fb *f)
 {
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
@@ -2596,6 +2616,7 @@ static void flp_draw(const struct osd_fb *f)
         flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") : NULL;
     if (msg) osd_text(f, x + 10, by + 6, msg, orange);
     else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
+    osd_fps_draw(f, x, ty, w, dim);
 }
 
 static void osd_draw(const struct osd_fb *f)
@@ -2649,6 +2670,7 @@ static void osd_draw(const struct osd_fb *f)
     else
         hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
     osd_text(f, x + 10, by + 6, hl, dim);
+    osd_fps_draw(f, x, by + 6, w, dim);
 }
 
 /* Allow overlay composition even without debug HUD enabled. */
@@ -2663,6 +2685,14 @@ static void osd_render(uint32_t *dst, int woven)
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
     if (!osd_open && !hud_on) return;
+    if (osd_open) {                     /* how often the menu really reaches HDMI */
+        uint64_t now, fq;
+        __asm__ volatile("mrs %0, cntvct_el0" : "=r"(now));
+        __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(fq));
+        osd_fps_n++;
+        if (!osd_fps_t) osd_fps_t = now;
+        else if (now - osd_fps_t >= fq) { osd_fps = osd_fps_n; osd_fps_n = 0; osd_fps_t = now; }
+    }
     if(osd_open && frf_osd_render_count++ < 3u)
         kprintf("[FRF OSD] draw=%u fb=%p mode=%d\n",
                 frf_osd_render_count,dst,(int)osd_mode);
@@ -3164,6 +3194,10 @@ void aga_video_request_rtg_return(void)
 
 void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, uint64_t copper, int display_lines, int had_data, int x0, int x1, int y0, int y1)
 {
+    {   /* splash progress bar until the first Amiga picture */
+        extern void frf_boot_progress_tick(void);
+        frf_boot_progress_tick();
+    }
     if (native_active) osd_disp_apply_once();
     (void)vbr;(void)copper;(void)display_lines;(void)had_data;
     (void)x0;(void)x1;(void)y0;(void)y1;

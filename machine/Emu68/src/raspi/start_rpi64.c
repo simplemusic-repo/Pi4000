@@ -447,9 +447,11 @@ static void post_expanded(uint32_t flags)
    Kickstart, floppies); it only ever moves forward. */
 static uint32_t pb_x, pb_y, pb_w, pb_h;
 static volatile uint32_t pb_pct;
+static volatile uint32_t pb_stop;       /* the Amiga's first picture is up */
+static uint64_t pb_handoff;             /* CNTVCT at the 68k start          */
 static void pb_draw(void)
 {
-    if (!framebuffer || !pb_w || __atomic_load_n(&post_stop,__ATOMIC_ACQUIRE)) return;
+    if (!framebuffer || !pb_w || __atomic_load_n(&pb_stop,__ATOMIC_ACQUIRE)) return;
     if (__atomic_exchange_n(&post_lock,1u,__ATOMIC_ACQUIRE)) return;
     const uint16_t frame = 0xc618u, track = 0x0000u, fill = 0xfb20u, shine = 0xfd80u;
     uint32_t pct = __atomic_load_n(&pb_pct,__ATOMIC_ACQUIRE);
@@ -467,6 +469,30 @@ static void pb_draw(void)
     __asm__ volatile("dsb ishst" ::: "memory");
     __atomic_store_n(&post_lock,0u,__ATOMIC_RELEASE);
 }
+/* After the 68k has started, Kickstart takes a few seconds until the first
+   Amiga picture: called from the chipset loop (core 3), the bar keeps going
+   45 % -> towards 100 % (75 % after 2.5 s, 90 % after 10 s). */
+void frf_boot_progress_tick(void)
+{
+    if (!pb_handoff || __atomic_load_n(&pb_stop,__ATOMIC_ACQUIRE)) return;
+    uint64_t now, hz;
+    __asm__ volatile("mrs %0, CNTVCT_EL0":"=r"(now));
+    __asm__ volatile("mrs %0, CNTFRQ_EL0":"=r"(hz));
+    uint64_t t = now - pb_handoff, k = hz * 5u / 2u;
+    unsigned pct = 45u + (unsigned)(55u * t / (t + k));
+    if (pct > 99u) pct = 99u;
+    if (pct > __atomic_load_n(&pb_pct,__ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&pb_pct,pct,__ATOMIC_RELEASE);
+        pb_draw();
+    }
+}
+/* The Amiga's own picture replaced the splash: no more drawing into it. */
+void frf_boot_splash_done(void)
+{
+    if (__atomic_exchange_n(&pb_stop,1u,__ATOMIC_ACQ_REL)) return;
+    while (__atomic_load_n(&post_lock,__ATOMIC_ACQUIRE)) __asm__ volatile("yield");
+}
+
 void frf_boot_progress(unsigned pct)
 {
     uint32_t cur = __atomic_load_n(&pb_pct,__ATOMIC_ACQUIRE);
@@ -1018,12 +1044,13 @@ void frf_boot_stage(unsigned stage)
     }
     __atomic_fetch_or(&post_flags,1u<<stage,__ATOMIC_ACQ_REL);
     {
-        static const uint8_t pct[6] = { 0, 5, 40, 80, 98, 100 };
+        static const uint8_t pct[6] = { 0, 5, 20, 40, 42, 45 };
         if (stage <= 5u) frf_boot_progress(pct[stage]);
     }
     frf_post_draw();
     /* Stop all CPU1 framebuffer writes before Amiga owns video memory. */
     if (stage==5u) {
+        uint64_t hv; __asm__ volatile("mrs %0, CNTVCT_EL0":"=r"(hv)); pb_handoff = hv;
         __atomic_store_n(&post_stop,1u,__ATOMIC_RELEASE);
         while(__atomic_load_n(&post_lock,__ATOMIC_ACQUIRE)) __asm__ volatile("yield");
     }

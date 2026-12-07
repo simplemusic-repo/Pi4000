@@ -55,6 +55,7 @@ int  bm_osd_chip_kb(void);   void bm_osd_chip_step(int dir);
 int  bm_osd_z3_mb(void);     void bm_osd_z3_step(int dir);
 int  bm_osd_lang_en(void);   void bm_osd_lang_set(int en);
 int  bm_osd_sd_ok(void);                   /* settings can be saved        */
+int  bm_osd_pause(void);   void bm_osd_pause_set(int on);   /* Amiga pauses in menus */
 
 /* ---- F12 floppy browser (core 3, 68k paused) -------------------------- */
 int         bm_flp_list(void);              /* (re)read the current folder; <0 error */
