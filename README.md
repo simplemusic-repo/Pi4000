@@ -4,9 +4,9 @@
 
 **Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
 
-BM-Amiga startet direkt („bare metal“) auf dem Raspberry Pi. Ein 68k-JIT
-(Emu68) führt den Amiga-Code aus, ein virtueller AGA-Chipsatz (aus AGA-Storm)
-erzeugt Bild und Ton. Der Pi liefert HDMI für Bild und Ton, USB für Tastatur,
+BM-Amiga startet direkt („bare metal“) auf dem Raspberry Pi und ist im Kern
+ein **Amiga 4000**: Ein 68040-JIT (Emu68) führt den Amiga-Code aus, ein
+virtueller AGA-Chipsatz (aus AGA-Storm) erzeugt Bild und Ton. Der Pi liefert HDMI für Bild und Ton, USB für Tastatur,
 Maus und Controller und die SD-Karte als Speicher. Bedienung und Ordner
 orientieren sich an [BMCA](https://github.com/simplemusic-repo/bmca).
 
@@ -16,14 +16,13 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
 ## Was er kann
 
-- Amiga-Modelle als `.uae`-Dateien wie bei WinUAE/Amiberry: A500, A1200,
-  A3000, A4000 oder eigene Configs, umschaltbar mit **Shift+F12**
+- Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
 - Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   Erkennung auch am Inhalt
 - Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
 - Einstellungsmenü **F11**: System, Speicher, Display, Speichern
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
-- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt dem Modell
+- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der Einstellung
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
   des Monitors)
 - USB-Tastatur, -Maus und -Controller (Pi 3)
@@ -48,10 +47,10 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 |---|---|
 | `amiga/rom` | Kickstart-ROMs, am besten benannt als `kick13.rom`, `kick20.rom`, `kick30.rom`, `kick31.rom`; AROS als `aros.rom` |
 | `amiga/adf` | Disketten-Images (`.adf`), gern in Unterordnern |
-| `amiga/config` | Amiga-Modelle als `.uae` – eigene `.uae` einfach dazulegen |
+| `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`) – *in Arbeit* |
 | `amiga/hdd` | Ordner, die der Amiga als Festplatte sieht – *in Arbeit* |
-| `amiga/bm-amiga.ini` | gewähltes Modell und Menüsprache |
+| `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
 
 Die SD-Karte gehört allein BM-Amiga. Der Amiga selbst hat keinen direkten
 Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
@@ -62,12 +61,12 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 |---|---|
 | **F11** | Einstellungen |
 | **F12** | Diskettenmenü |
-| **Shift+F12** | Amiga-Modell wählen (startet neu) |
 | **Ctrl + linke Alt + F11** | Amiga-Reset |
 | **Ctrl + linke Shift + F11** | Pi komplett neu starten |
 
 In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
-**Enter** öffnen/ausführen, **Esc** zurück bzw. schließen.
+**Enter** öffnen/ausführen, **Rücktaste** zurück, **Esc** schließen.
+Gehaltene Pfeiltasten wiederholen sich.
 
 ### Einstellungen (F11)
 
@@ -75,17 +74,17 @@ In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
 
 | Bereich | Inhalt |
 |---|---|
-| System | Amiga-Modell, Kickstart, CPU (immer 68040-JIT), Chipsatz, Videonorm, Amiga-Reset |
+| System | Kickstart, CPU (immer 68040-JIT), Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
 | Speicher | Chip-RAM, Fast-RAM (Zorro III) |
 | Display | Scanlines, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, HDMI-Lautstärke … |
-| Menü | Sprache Deutsch / English |
+| Menü | Sprache Deutsch / English, Amiga bei offenem Menü anhalten |
 
 Darunter die Aktionen:
 
-- **Speichern** – schreibt alles in die `.uae` des Modells. Bei Änderungen
-  an Modell, Kickstart, Chipsatz, Videonorm oder RAM startet der Pi danach
-  neu (im Menü steht dann „+ NEUSTART“).
-- **Standard** – setzt das Modell auf den Auslieferungszustand zurück
+- **Speichern** – schreibt alles in die `A4000.uae`. Bei Änderungen an
+  Kickstart, Chipsatz, Videonorm oder RAM startet der Pi danach neu (im Menü
+  steht dann „+ NEUSTART“).
+- **Standard** – setzt die Einstellungen auf den Auslieferungszustand zurück
 - **Neustart** – startet ohne zu speichern neu
 - **Schließen**
 
@@ -97,14 +96,15 @@ Links/Rechts wählt **DF0**, **DF1** oder **RESET**, Hoch/Runter das Image,
 Enter legt ein bzw. öffnet einen Ordner, die Rücktaste geht einen Ordner
 zurück. Beim Speichern (F11) merkt sich BM-Amiga, was in den Laufwerken liegt.
 
-## Amiga-Modelle (.uae)
+## Die Konfiguration (A4000.uae)
 
-Die Modelle liegen als `.uae`-Dateien in `amiga/config`, im selben Format wie
-bei WinUAE und Amiberry. BM-Amiga wertet diese Einträge aus:
+Die Einstellungen liegen in `amiga/config/A4000.uae`, im selben Format wie bei
+WinUAE und Amiberry. Eine eigene Config kann man unter diesem Namen dort
+ablegen. BM-Amiga wertet diese Einträge aus:
 
 | Eintrag | Bedeutung |
 |---|---|
-| `kickstart_rom_file` | Datei in `amiga/rom` (`kick31`, `kick13` … oder voller Name; auch WinUAE-Pfade wie `C:\…\kick40068.A1200`). Leer = passende Version zum Modell, `:AROS` = AROS |
+| `kickstart_rom_file` | Datei in `amiga/rom` (`kick31`, `kick13` … oder voller Name; auch WinUAE-Pfade wie `C:\…\kick40068.A1200`). Leer = Kickstart 3.1, `:AROS` = AROS |
 | `chipset` | `aga` oder `ecs` (`ocs`, `ecs_agnus`, `ecs_denise` laufen als ECS) |
 | `ntsc` | `false` = PAL (50 Hz), `true` = NTSC (60 Hz) |
 | `chipmem_size` | `1` = 512 KB, `2` = 1 MB, `4` = 2 MB |
@@ -114,12 +114,13 @@ bei WinUAE und Amiberry. BM-Amiga wertet diese Einträge aus:
 | `bm_*` | Display-Einstellungen (werden beim Speichern geschrieben) |
 
 Die CPU ist immer der 68040-JIT von Emu68, `cpu_*`-Einträge werden ignoriert.
-Alle übrigen Zeilen bleiben beim Speichern unverändert erhalten.
+Alle übrigen Zeilen bleiben beim Speichern unverändert erhalten. Ältere Spiele,
+die einen langsamen 68000 erwarten, startet man über WHDLoad.
 
 ## Bild
 
-Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. Stellt man ein
-Modell auf NTSC und speichert, schaltet BM-Amiga in der `config.txt` auf 60 Hz
+Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. Stellt man auf
+NTSC und speichert, schaltet BM-Amiga in der `config.txt` auf 60 Hz
 um (und zurück). Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
 werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
 Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
@@ -148,8 +149,9 @@ scripts/build-initramfs.sh work/amiga/rom/kick31.rom # eingebautes Standard-ROM
 scripts/make-image.sh                                # SD-Image nach work/out/
 ```
 
-Die Standard-Modelle stehen in `image/config/*.uae`; sie werden beim Bauen
-zusätzlich in den Kernel eingebettet (`scripts/gen-default-cfg.py`).
+Die Standard-Konfiguration steht in `image/config/A4000.uae`; sie wird beim
+Bauen zusätzlich in den Kernel eingebettet (`scripts/gen-default-cfg.py`), die
+Versionsnummer kommt aus `VERSION`.
 Die Bilder dieser Seite erzeugt `tools/render-doc-bilder.py`.
 
 ## Herkunft, Dank und Lizenzen

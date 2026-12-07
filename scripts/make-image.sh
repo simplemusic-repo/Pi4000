@@ -215,7 +215,7 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     TMPI=$(mktemp -d)
     printf 'Kickstart-ROMs, benannt als kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS: aros.rom\r\n' > "$TMPI/rom.txt"
     printf 'Disketten-Images (.adf)\r\n' > "$TMPI/adf.txt"
-    printf 'Amiga-Modelle als .uae (A500, A1200, A3000, A4000).\r\nEigene .uae (z. B. aus WinUAE/Amiberry) einfach dazulegen.\r\n' > "$TMPI/config.txt"
+    printf 'A4000.uae: die Einstellungen des Amiga (68040, AGA).\r\nEine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hierher.\r\n' > "$TMPI/config.txt"
     printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
     printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
     for subdir in rom adf config hdf hdd; do
@@ -238,7 +238,7 @@ if [[ $SIZE_MB -gt $BOOT_MB ]]; then
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
 
-    # Amiga-Modelle (.uae wie bei BMCA) und gewähltes Modell
+    # Die Konfiguration des Amiga (A4000.uae) und Menü-Einstellungen
     for cfg in "$REPO_ROOT/image/config/"*.uae; do
         [[ -f "$cfg" ]] && mcopy -i "$P2" "$cfg" "::amiga/config/"
     done
@@ -270,4 +270,4 @@ echo "   Windows: balenaEtcher"
 echo ""
 echo " ROMs ablegen:  Laufwerk BM-AMIGA → amiga/rom/kick31.rom"
 echo " ADFs ablegen:  Laufwerk BM-AMIGA → amiga/adf/*.adf"
-echo " Tasten:        F11 Einstellungen, F12 Disketten, Shift+F12 Amiga-Modell"
+echo " Tasten:        F11 Einstellungen, F12 Disketten"

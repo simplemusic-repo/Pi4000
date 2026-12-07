@@ -1798,8 +1798,8 @@ static const char *const osd_label_de[OI_N] = {
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
                                         OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
-static const uint8_t osd_list_system[] = { OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
-                                           OI_AMIGA_RESET };
+static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
+                                           OI_AMIGA_RESET };   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
@@ -2261,6 +2261,26 @@ static void osd_lr(int d)
     osd_change(osd_item(), d);
 }
 
+/* key repeat for the arrows (USB keyboards send no repeats themselves) */
+static int osd_rep_code;
+static uint32_t osd_keys_seen;          /* key presses that reached the menu (diagnosis) */
+static uint64_t osd_rep_at;
+static uint64_t osd_now(void) { uint64_t t; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t; }
+static uint64_t osd_hz(void)  { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); return f; }
+/* from the chipset loop (core 3), with the keyboard service */
+void aga_osd_tick(void)
+{
+    if (!osd_open) { osd_rep_code = 0; return; }
+    if (!osd_rep_code || osd_now() < osd_rep_at) return;
+    osd_rep_at = osd_now() + osd_hz() * 3 / 25;   /* every 0.12 s */
+    switch (osd_rep_code) {
+    case 0x4C: osd_move(-1); break;
+    case 0x4D: osd_move(+1); break;
+    case 0x4F: osd_lr(-1); break;
+    case 0x4E: osd_lr(+1); break;
+    }
+}
+
 int aga_osd_key(int code, int up)
 {
     __atomic_add_fetch(&frf_osd_key_calls,1u,__ATOMIC_RELAXED);
@@ -2278,10 +2298,6 @@ int aga_osd_key(int code, int up)
         if (code == 0x7e && lctrl && (lalt || lshift)) {
             osd_set_open(1); osd_direct = 0; osd_show(0, 0, 0); return 1;
         }
-        /* Shift+F12: Amiga model (restarts) - BMCA */
-        if (code == 0x7e && (lshift || rshift)) {
-            osd_set_open(1); osd_direct = 2; osd_show(1, OI_CAT_SYSTEM, 0); return 1;
-        }
         /* F12: floppy menu */
         if (code == 0x7e) {
             osd_set_open(1); osd_direct = 1; osd_show(1, OI_CAT_FLOPPY, 0); flp_open(); return 1;
@@ -2292,6 +2308,11 @@ int aga_osd_key(int code, int up)
         }
         return 0;
     }
+    if (!up && osd_open) osd_keys_seen++;
+    if (code >= 0x4C && code <= 0x4F) {          /* arrows repeat while held */
+        if (up) { if (osd_rep_code == code) osd_rep_code = 0; }
+        else { osd_rep_code = code; osd_rep_at = osd_now() + osd_hz() * 2 / 5; }
+    }
     if (up) return 1;
     switch (code) {
     case 0x4C: osd_move(-1); break;                              /* Up */
@@ -2299,8 +2320,8 @@ int aga_osd_key(int code, int up)
     case 0x4F: osd_lr(-1); break;                                /* Left */
     case 0x4E: osd_lr(+1); break;                                /* Right */
     case 0x44: case 0x43: case 0x40: osd_enter(); break;         /* Return, Enter, Space */
-    case 0x45: osd_back(); break;                                /* Esc */
-    case 0x41: if (osd_direct == 1) flp_back(); else osd_back(); break;   /* Backspace */
+    case 0x45: osd_set_open(0); break;                           /* Esc: close */
+    case 0x41: if (osd_direct == 1) flp_back(); else osd_back(); break;   /* Backspace: back */
     case 0x7e: case 0x7f: osd_set_open(0); break;                /* F12, F11 close */
     }
     return 1;
@@ -2537,8 +2558,10 @@ static uint32_t osd_fps, osd_fps_n;    /* menu frames per second (diagnosis) */
 static uint64_t osd_fps_t;
 static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
 {
-    char b[12];
+    char b[24];
     char *p = osd_num(b, (int)osd_fps);
+    *p++ = ' '; *p++ = 'K';
+    p = osd_num(p, (int)(osd_keys_seen % 1000u));
     p[0] = 0;
     osd_text(f, x + w - 10 - osd_len(b) * OSD_CW, y, b, col);
 }
@@ -2681,7 +2704,7 @@ static void osd_draw(const struct osd_fb *f)
     else if (osd_direct == 2)
         hl = osd_en() ? "<> MODEL   ENTER RESTART" : "<> MODELL   ENTER NEUSTART";
     else
-        hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
+        hl = osd_en() ? "<> CHANGE  BKSP BACK  ESC CLOSE" : "<> AENDERN  BKSP ZURUECK  ESC ZU";
     osd_text(f, x + 10, by + 6, hl, dim);
     osd_fps_draw(f, x, by + 6, w, dim);
 }

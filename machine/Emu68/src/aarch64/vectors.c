@@ -854,6 +854,7 @@ void frf_vcia_service(void)
         }
     }
     if(__atomic_load_n(&aga_osd_pend,__ATOMIC_ACQUIRE))aga_osd_run();
+    { extern void aga_osd_tick(void); aga_osd_tick(); }   /* BM-Amiga: arrow key repeat */
     uint64_t now = frf_cntvct(), freq = frf_cntfrq();
     frf_vcia_lock();
 

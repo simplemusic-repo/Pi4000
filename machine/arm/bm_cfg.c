@@ -1,4 +1,4 @@
-/* bm_cfg.c — BM-Amiga: Amiga models as .uae files (see bm_cfg.h).
+/* bm_cfg.c — BM-Amiga: the machine as amiga/config/A4000.uae (see bm_cfg.h).
  *
  * Modelled on BMCA's frontend (bmconfig.cpp / osd.cpp): the same folders,
  * the same .uae keys, the same Kickstart naming and fallback rules.
@@ -50,7 +50,7 @@ uint32_t    bm_boot_rom_size;
 /* ---- state ------------------------------------------------------------- */
 
 typedef struct {
-    char  file[64];       /* "A1200.uae"                    */
+    char  file[64];       /* "A4000.uae"                    */
     char *text;           /* file contents, NUL-terminated  */
     uint32_t len;
 } cfg_t;
@@ -227,29 +227,10 @@ static void kv_set(char *t, uint32_t *len, uint32_t cap, const char *key, const 
 
 /* ---- models ------------------------------------------------------------ */
 
+/* the built-in A4000.uae (image/config, embedded by gen-default-cfg.py) */
 static const char *def_text_for(const char *file, const char *text)
 {
-    for (int i = 0; i < NDEF; i++)
-        if (ieq(bm_default_cfgs[i].name, file)) return bm_default_cfgs[i].text;
-    /* own .uae: by chipset_compatible, else by the name, else A1200 */
-    char m[16], u[64];
-    kv_get(text, "chipset_compatible", m, sizeof m);
-    scopy(u, file, sizeof u);
-    static const char *const order[] = { "A1200", "A3000", "A4000", "A500" };
-    for (int k = 0; k < 4; k++) {
-        if (ieq(m, order[k])) goto found;
-        for (char *p = u; *p; p++) if (ieqn(p, order[k], (int)strlen(order[k]))) { m[0] = 0; goto byname; }
-        continue;
-    byname:
-        scopy(m, order[k], sizeof m);
-    found:
-        for (int i = 0; i < NDEF; i++)
-            if (ieqn(bm_default_cfgs[i].name, m, (int)strlen(m)) && bm_default_cfgs[i].name[strlen(m)] == '.')
-                return bm_default_cfgs[i].text;
-    }
-    if (ieq(m, "A500+") || ieq(m, "A600") || ieq(m, "A2000") || ieq(m, "A1000"))
-        return bm_default_cfgs[0].text;
-    for (int i = 0; i < NDEF; i++) if (ieq(bm_default_cfgs[i].name, "A1200.uae")) return bm_default_cfgs[i].text;
+    (void)file; (void)text;
     return bm_default_cfgs[0].text;
 }
 
@@ -377,7 +358,7 @@ static int cfg_cb(const bm_file_t *f, void *v)
 {
     (void)v;
     int n = (int)strlen(f->name);
-    if (f->is_dir || n < 5 || !ieq(f->name + n - 4, ".uae") || f->size > CFG_CAP - 1024) return 0;
+    if (f->is_dir || n < 5 || !ieq(f->name, "A4000.uae") || f->size > CFG_CAP - 1024) return 0;
     char *buf = bm_alloc(f->size + 1);
     if (!buf) return 1;
     int got = bm_fat_read(f, buf, f->size);
@@ -536,7 +517,8 @@ void bm_cfg_boot(void)
     for (int i = 0; i < NDEF; i++)
         add_cfg(bm_default_cfgs[i].name, bm_default_cfgs[i].text, (uint32_t)strlen(bm_default_cfgs[i].text));
 
-    char want[64] = "A1200.uae";
+    /* one machine: an A4000 (68040, AGA) - amiga/config/A4000.uae */
+    char want[64] = "A4000.uae";
     frf_boot_progress(10);
     int rc_sd = bm_sd_init(), rc_fat = rc_sd ? 0 : bm_fat_mount(2);
     sd_err = rc_sd ? rc_sd : rc_fat ? -100 + rc_fat : 0;
@@ -554,8 +536,6 @@ void bm_cfg_boot(void)
             }
             bm_free(ini);
             char c[64];
-            kv_get(ini_text, "config", c, sizeof c);
-            if (c[0]) scopy(want, c, sizeof want);
             kv_get(ini_text, "lang", c, sizeof c);
             lang_en = ieq(c, "en");
             kv_get(ini_text, "pause", c, sizeof c);
@@ -572,14 +552,14 @@ void bm_cfg_boot(void)
             else if (aros_idx < 0) aros_idx = i;
         }
         if (aros_pair_ext >= 0 && (aros_idx < 0 || roms[aros_idx].size != 524288u)) aros_pair_ext = -1;
-        kprintf("[BM-CFG] %d model(s), %d ROM(s) on the card\n", ncfg, nrom);
+        kprintf("[BM-CFG] %d ROM(s) on the card\n", nrom);
     } else {
-        kprintf("[BM-CFG] no SD access (%d) - built-in A1200 settings\n", sd_err);
+        kprintf("[BM-CFG] no SD access (%d) - built-in A4000 settings\n", sd_err);
     }
 
     cur_cfg = -1;
     for (int i = 0; i < ncfg; i++) if (ieq(cfgs[i].file, want)) cur_cfg = i;
-    if (cur_cfg < 0) for (int i = 0; i < ncfg; i++) if (ieq(cfgs[i].file, "A1200.uae")) cur_cfg = i;
+
     if (cur_cfg < 0) cur_cfg = 0;
     sel_cfg = cur_cfg;
     sys_from_text(&msys, cfgs[cur_cfg].text);
@@ -601,7 +581,7 @@ void bm_cfg_boot(void)
     if (!bm_boot_rom) scopy(boot_rom_desc, "built-in", sizeof boot_rom_desc);
     frf_boot_progress(20);
 
-    kprintf("[BM-CFG] model %s: Kickstart %s, %s, %s, chip %d KB, Z3 %d MB\n",
+    kprintf("[BM-CFG] %s: Kickstart %s, %s, %s, chip %d KB, Z3 %d MB\n",
             cfgs[cur_cfg].file, boot_rom_desc, msys.ecs ? "ECS" : "AGA",
             msys.ntsc ? "NTSC" : "PAL", msys.chip_kb, msys.z3_mb);
 }
@@ -866,7 +846,6 @@ int bm_osd_save_restart(const int disp[BMD_N])
         if (!ini_text) return -2;
         ini_len = 0;
     }
-    kv_set(ini_text, &ini_len, 4096, "config", c->file);
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
 
