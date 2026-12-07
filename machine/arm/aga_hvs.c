@@ -1473,11 +1473,16 @@ static void hud_compose(uintptr_t frame_phys)
     if(!frame_woven && ovl_on)ovl_draw(dst);   /* the diagnostic digits only when asked for */
 }
 
+/* Pi4000: F11 does nothing until the Amiga's first picture is on the screen -
+   a menu opened over the start picture is invisible, and with "Pause" on it
+   held the Amiga before it ever started */
+static volatile int osd_amiga_shown;
 static void show_frame(uintptr_t frame_phys, int compose_hud)
 {
     {   /* the splash is replaced from here on */
         extern void frf_boot_splash_done(void);
         frf_boot_splash_done();
+        __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
     }
     uint32_t live = reg_rd(REG_DISPLIST1);
     if (aga_program_mode && cur_list &&
@@ -2184,6 +2189,7 @@ extern void frf_native_usb_keyboard_stats(uint32_t out[5]);
 void aga_osd_shortcut(void)
 {
     int new_state=!__atomic_load_n(&osd_open,__ATOMIC_ACQUIRE);
+    if(new_state&&!__atomic_load_n(&osd_amiga_shown,__ATOMIC_ACQUIRE))return;
     osd_set_open(new_state);
     frf_osd_open_count++;
     kprintf("[FRF OSD] toggle=%u state=%d mode=%d\n",

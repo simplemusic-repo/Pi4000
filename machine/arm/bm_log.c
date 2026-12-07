@@ -168,7 +168,8 @@ static void drain(void)
             if (ch == 255) p = lstr(p, "-"); else p = num(p, ch, 1);
             p = lstr(p, " hcint ");
             for (int i = 20; i >= 0; i -= 4) *p++ = hex[(c.val >> i) & 15];
-            p = lstr(p, (c.aux & 3) ? " -> neu angestossen" : (c.aux & 4) ? " -> neu angefordert" : " -> nichts gefunden");
+            p = lstr(p, (c.aux & 3) == 3 ? " -> haengender Kanal angehalten" : (c.aux & 3) ? " -> neu angestossen" :
+                       (c.aux & 4) ? " -> neu angefordert" : " -> nichts gefunden");
             break;
         }
         case 7: {

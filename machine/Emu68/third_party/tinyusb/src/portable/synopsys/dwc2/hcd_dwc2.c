@@ -103,6 +103,7 @@ typedef struct {
   uint16_t fifo_bytes;     // bytes written/read from/to FIFO (may not be transferred on USB bus).
   uint8_t  retry_disabled; // 1: channel was disabled to throttle a split retry (NAK in / XactErr out); re-arm on its halt
   volatile bool aborting;  // periodic DMA abort waiting for the channel's automatic halt
+  volatile bool frf_restart; // Pi4000: aborted by the keyboard watchdog - report FAILED once it halts
 } hcd_xfer_t;
 
 typedef struct {
@@ -1644,6 +1645,20 @@ int frf_hcd_ep_kick(uint8_t daddr, uint8_t ep_addr) {
     hcd_event_xfer_complete(daddr, ep_addr, 0, XFER_RESULT_FAILED, false);
     return 2;
   }
+  if (ch_id < 16 && (dwc2->channel[ch_id].hcchar & HCCHAR_CHENA) && !dwc2->channel[ch_id].hcint &&
+      !_hcd_data.xfer[ch_id].aborting && !_hcd_data.xfer[ch_id].retry_disabled) {
+    // enabled, nothing happened for 1.5 s although the keyboard reports twice a second:
+    // the transaction is stuck in the core. Halt the channel; its halt retires it and the
+    // HID driver gets FAILED back, so the watchdog can ask again (Programming Guide 3.5).
+    hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+    xfer->frf_restart = true;
+    xfer->aborting = true;
+    edpt->aborting = 1;
+    dwc2->channel[ch_id].hcintmsk |= HCINT_HALTED;
+    dwc2->haintmsk |= TU_BIT(ch_id);
+    dwc2->channel[ch_id].hcchar |= HCCHAR_CHENA | HCCHAR_CHDIS;
+    return 3;
+  }
   return 0;
 }
 #endif
@@ -1768,11 +1783,16 @@ static void handle_channel_irq(uint8_t rhport, bool in_isr) {
           edpt->next_pid = hctsiz.pid;
         }
         xfer->aborting = false;
+        const bool restart = xfer->frf_restart;
+        xfer->frf_restart = false;
         channel_dealloc(dwc2, ch_id);
         if (closing) {
           edpt_dealloc(edpt);
         } else {
           edpt->aborting = 0;
+          if (restart)   // the class driver gets its endpoint back and asks again
+            hcd_event_xfer_complete(hcchar.dev_addr, tu_edpt_addr(hcchar.ep_num, hcchar.ep_dir), 0,
+                                    XFER_RESULT_FAILED, true);
         }
         continue;
       }

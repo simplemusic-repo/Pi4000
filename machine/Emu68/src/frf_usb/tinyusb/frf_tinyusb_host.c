@@ -743,6 +743,7 @@ static void frf_kbd_watchdog(void) {
     const int busy=!tuh_hid_receive_ready(addr,idx);
     int kicked=frf_hcd_ep_kick(addr,ep);
     if(!busy){ (void)tuh_hid_receive_report(addr,idx); kicked|=4; }
+    if(kicked==3)frf_kbd_last_ms=now-1400u;   /* halted: ask again in 0.1 s */
     if(bm_log_ev){
         bm_log_ev(6,(int)(o[0]|(busy?64u:0u)),kicked,(o[3]<<24)|(o[2]&0xffffffu));
         bm_log_ev(7,(int)(frf_hcd_unhandled_count&0xffu),0,frf_hcd_unhandled_last);
