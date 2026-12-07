@@ -20,7 +20,7 @@
 
 extern void *tlsf;
 
-#define RUN_MAX 16384           /* a big image copied to a used card can be in many pieces */
+#define RUN_MAX 4096            /* folder files; images get exactly what they need */
 
 struct unit {
     char      file[96];       /* "amiga/hdf/work.hdf", or the folder "amiga/hdd/Work" */
@@ -34,6 +34,9 @@ struct unit {
 
 static struct unit units[BMHD_UNITS];
 static int nunits;
+static int hd_lines;                 /* drive lines found in the .uae */
+static int hd_err, hd_err_unit = -1; /* why the last one could not be used */
+enum { HE_NOTFOUND = 1, HE_MAP, HE_MEM, HE_NOFOLDER, HE_SMALL };
 static volatile struct bmhd_shared *page;   /* kernel's view, uncached */
 
 /* ---- .uae parsing ------------------------------------------------------- */
@@ -85,16 +88,22 @@ static int add_unit(const char *dos, int dosn, const char *path, int pathn, int 
         scopy(u->file + 10, name, (int)strlen(name), (int)sizeof u->file - 10);
     }
     bm_file_t f;
-    if (bm_fat_find(u->file, &f) || f.is_dir || f.size < 512u * 64u) {
-        kprintf("[BM-HD] %s: not found in amiga/hdf (or too small)\n", name);
+    int dn = dosn > 2 && (dos[2] >= '0' && dos[2] <= '9') ? dos[2] - '0' : nunits;
+    if (bm_fat_find(u->file, &f) || f.is_dir) {
+        kprintf("[BM-HD] %s: not found\n", u->file);
+        hd_err = HE_NOTFOUND; hd_err_unit = dn;
         return -3;
     }
-    u->start = tlsf_malloc(tlsf, RUN_MAX * sizeof(uint32_t));
-    u->count = tlsf_malloc(tlsf, RUN_MAX * sizeof(uint32_t));
-    if (!u->start || !u->count) return -4;
-    u->nrun = bm_fat_runs(&f, u->start, u->count, RUN_MAX);
+    if (f.size < 512u * 64u) { hd_err = HE_SMALL; hd_err_unit = dn; return -3; }
+    int nr = bm_fat_runs(&f, NULL, NULL, 0);          /* how many pieces, then room for them */
+    if (nr <= 0) { kprintf("[BM-HD] %s: cannot map its sectors (%d)\n", u->file, nr); hd_err = HE_MAP; hd_err_unit = dn; return -5; }
+    u->start = tlsf_malloc(tlsf, (uint32_t)nr * sizeof(uint32_t));
+    u->count = tlsf_malloc(tlsf, (uint32_t)nr * sizeof(uint32_t));
+    if (!u->start || !u->count) { hd_err = HE_MEM; hd_err_unit = dn; return -4; }
+    u->nrun = bm_fat_runs(&f, u->start, u->count, nr);
     if (u->nrun <= 0) {
-        kprintf("[BM-HD] %s: cannot map its sectors (%d)\n", name, u->nrun);
+        kprintf("[BM-HD] %s: cannot map its sectors (%d)\n", u->file, u->nrun);
+        hd_err = HE_MAP; hd_err_unit = dn;
         return -5;
     }
     u->blocks = f.size / 512u;
@@ -131,6 +140,8 @@ static int add_folder(const char *dos, int dosn, const char *vol, int voln,
     bm_file_t f;
     if (bm_fat_find(u->file, &f) || !f.is_dir) {
         kprintf("[BM-HD] %s: no such folder\n", u->file);
+        hd_err = HE_NOFOLDER;
+        hd_err_unit = dosn > 2 && dos[2] >= '0' && dos[2] <= '9' ? dos[2] - '0' : nunits;
         return -3;
     }
     u->folder = 1;
@@ -199,7 +210,7 @@ static void parse_line(const char *v, int n, int old)
 
 void bm_hd_boot(const char *t)
 {
-    nunits = 0;
+    nunits = 0; hd_lines = 0; hd_err = 0;
     if (!t) return;
     for (const char *p = t; *p; ) {
         const char *le = p;
@@ -213,6 +224,7 @@ void bm_hd_boot(const char *t)
         if (k) {
             const char *v = q + k, *e = le;
             while (e > v && (e[-1] == '\r' || e[-1] == ' ')) e--;
+            hd_lines++;
             if (fs) parse_fs_line(v, (int)(e - v));
             else parse_line(v, (int)(e - v), old);
         }
@@ -543,7 +555,18 @@ void bm_hd_status(char *buf, int n, int en)
     const char *t;
     char tmp[40];
     volatile struct bmhd_shared *s = page;
-    if (!nunits) t = en ? "NO DRIVES" : "KEINE LAUFWERKE";
+    if (hd_err && hd_err_unit >= 0 && (!nunits || 1)) {
+        static const char *const de[] = { "", "NICHT GEFUNDEN", "NICHT LESBAR", "KEIN SPEICHER", "ORDNER FEHLT", "ZU KLEIN" };
+        static const char *const enm[] = { "", "NOT FOUND", "UNREADABLE", "NO MEMORY", "NO FOLDER", "TOO SMALL" };
+        int k = 0;
+        tmp[k++] = 'D'; tmp[k++] = 'H'; tmp[k++] = (char)('0' + (hd_err_unit & 7)); tmp[k++] = ':'; tmp[k++] = ' ';
+        const char *a = (en ? enm : de)[hd_err < 6 ? hd_err : 0];
+        while (*a && k < 38) tmp[k++] = *a++;
+        tmp[k] = 0;
+        t = tmp;
+    }
+    else if (!nunits) t = !hd_lines ? (en ? "NO DRIVE IN THE .UAE" : "KEIN LAUFWERK IN .UAE")
+                                    : (en ? "NO DRIVES" : "KEINE LAUFWERKE");
     else if (!s) t = en ? "ROM BOARD NOT MAPPED" : "ROM-KARTE FEHLT";
     else if (!(s->reserved[1] & 0x8000u)) t = en ? "DRIVER DID NOT START" : "TREIBER NICHT GESTARTET";
     else {

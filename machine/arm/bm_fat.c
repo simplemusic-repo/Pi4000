@@ -246,10 +246,13 @@ static int fat_runs_nl(const bm_file_t *f, uint32_t *start, uint32_t *count, int
 {
     if (!f_ok || !f->clus) return -1;
     int n = 0;
-    uint32_t need = (f->size + 511u) / 512u, have = 0;
+    uint32_t need = (f->size + 511u) / 512u, have = 0, prev_end = 0;
     for (uint32_t c = f->clus; have < need && !is_eoc(c); c = fat_get(c)) {
         uint32_t lba = clus_lba(c), k = f_spc;
-        if (n && start[n - 1] + count[n - 1] == lba) count[n - 1] += k;
+        if (!start) {                               /* counting only */
+            if (!n || lba != prev_end) n++;
+            prev_end = lba + k;
+        } else if (n && start[n - 1] + count[n - 1] == lba) count[n - 1] += k;
         else {
             if (n == max) return -2;
             start[n] = lba; count[n] = k; n++;
@@ -257,7 +260,7 @@ static int fat_runs_nl(const bm_file_t *f, uint32_t *start, uint32_t *count, int
         have += k;
     }
     if (have < need) return -3;                     /* chain shorter than the file */
-    count[n - 1] -= have - need;                    /* the file ends inside its last cluster */
+    if (start) count[n - 1] -= have - need;         /* the file ends inside its last cluster */
     return n;
 }
 
