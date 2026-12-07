@@ -798,7 +798,9 @@ void frf_tinyusb_host_main(void)
             extern volatile uint32_t bm_usb_loop_us;
             static uint64_t lt;
             uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
-            if (lt) { uint32_t us = (uint32_t)((t - lt) * 1000000u / f); if (us > bm_usb_loop_us) bm_usb_loop_us = us; }
+            extern volatile uint32_t bm_usb_loop_max_us;
+            if (lt) { uint32_t us = (uint32_t)((t - lt) * 1000000u / f); if (us > bm_usb_loop_us) bm_usb_loop_us = us;
+                      if (us > bm_usb_loop_max_us) bm_usb_loop_max_us = us; }
             lt = t;
         }
         hcd_int_handler(0,false);

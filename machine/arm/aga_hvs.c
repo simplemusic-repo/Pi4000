@@ -1805,7 +1805,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1816,7 +1816,7 @@ static const char *const osd_label[OI_N] = {
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
     "SOUND OUTPUT", "KEYBOARD JOYSTICK",
-    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER", "KEYBOARD INFO",
+    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER", "KEYBOARD INFO", "TIMES (MS)",
     "SAVE", "DEFAULTS", "RESTART",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU", "DRIVES",
 };
@@ -1828,7 +1828,7 @@ static const char *const osd_label_de[OI_N] = {
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
     "TON-AUSGANG", "TASTATUR-JOYSTICK",
-    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER", "TASTATUR-INFO",
+    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER", "TASTATUR-INFO", "ZEITEN (MS)",
     "SPEICHERN", "STANDARD", "NEUSTART",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE", "LAUFWERKE",
 };
@@ -1845,7 +1845,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO };
+static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO, OI_KBTIME };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
@@ -2044,6 +2044,20 @@ static void osd_value_text(int item, char *buf)
         *p = 0;
         return;
     }
+    case OI_KBTIME: {
+        /* worst cases since boot, in ms: K = USB key to menu, U = USB loop
+           round, C = pause of the keyboard service (core 3), H = longest
+           cursor key hold the keyboard reported */
+        extern volatile uint32_t bm_key_latency_max_us, bm_usb_loop_max_us,
+                                 bm_vcia_gap_max_us, bm_kbd_hold_max_us;
+        char *p = buf;
+        *p++ = 'K'; p = osd_num(p, (int)(bm_key_latency_max_us / 1000u % 10000u)); *p++ = ' ';
+        *p++ = 'U'; p = osd_num(p, (int)(bm_usb_loop_max_us / 1000u % 10000u)); *p++ = ' ';
+        *p++ = 'C'; p = osd_num(p, (int)(bm_vcia_gap_max_us / 1000u % 10000u)); *p++ = ' ';
+        *p++ = 'H'; p = osd_num(p, (int)(bm_kbd_hold_max_us / 1000u % 10000u));
+        *p = 0;
+        return;
+    }
     case OI_HDINFO: {
         extern void bm_hd_status(char *buf, int n, int en);
         if (bm_osd_hd_changed()) s = osd_en() ? "SAVE = RESTART" : "SPEICHERN = NEUSTART";
@@ -2126,7 +2140,7 @@ static void osd_change(int item, int dir)
     case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
     case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
     case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
-    case OI_HDINFO: case OI_KBINFO: return;
+    case OI_HDINFO: case OI_KBINFO: case OI_KBTIME: return;
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
@@ -2525,7 +2539,7 @@ volatile int aga_osd_hide;                     /* port 1 neutralan za igru (aga_
 volatile int aga_osd_pend;                     /* promjena čeka aga_osd_run */
 static volatile int osd_pend_item, osd_pend_dir;
 static int osd_in_last, osd_wait_release;
-static uint64_t osd_both_from, osd_rep_at, osd_closed_at;
+static uint64_t osd_both_from, osd_pad_rep_at, osd_closed_at;
 static int osd_flick;                          /* fire držan: Up Down Up Down dosad gurnuto, 0-4 */
 static uint64_t osd_flick_from;
 
@@ -2627,8 +2641,8 @@ void aga_osd_input(int in)
         edge = in;
     }
     int act = edge, dirs = in & 15;
-    if (edge & 15) osd_rep_at = now + f * 2 / 5;            /* držan smjer ponavlja nakon 0.4 s */
-    else if (dirs && now >= osd_rep_at) { act |= dirs; osd_rep_at = now + f * 3 / 20; }   /* ...svakih 0.15 s */
+    if (edge & 15) osd_pad_rep_at = now + f * 2 / 5;            /* držan smjer ponavlja nakon 0.4 s */
+    else if (dirs && now >= osd_pad_rep_at) { act |= dirs; osd_pad_rep_at = now + f * 3 / 20; }   /* ...svakih 0.15 s */
     if (act & OSDI_UP)    osd_move(-1);
     if (act & OSDI_DOWN)  osd_move(+1);
     if (act & OSDI_LEFT)  osd_lr(-1);

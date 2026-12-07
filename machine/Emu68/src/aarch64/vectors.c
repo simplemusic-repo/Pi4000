@@ -512,6 +512,10 @@ volatile uint32_t frf_osd_hotkey_accepted;
 static uint8_t frf_osd_pending[FRF_KBD_QN];
 static uint64_t frf_osd_stamp[FRF_KBD_QN];        /* BM-Amiga: when it arrived (latency) */
 volatile uint32_t bm_key_latency_us;              /* worst USB-to-menu delay, reset by the HUD */
+volatile uint32_t bm_key_latency_max_us;          /* the same, worst since boot (TASTATUR-ZEIT) */
+volatile uint32_t bm_vcia_gap_max_us;             /* longest pause between two keyboard services */
+volatile uint32_t bm_kbd_hold_max_us;             /* longest cursor key hold in the USB reports */
+volatile uint32_t bm_usb_loop_max_us;             /* longest USB loop round since boot */
 static uint8_t frf_osd_rd,frf_osd_wr;
 
 
@@ -824,12 +828,19 @@ void frf_vcia_service(void)
     /* Drain at most 16 USB raw codes per pump on the guest CPU.
      * Do not hold CIA lock across AGA video functions. */
     uint8_t pending[16];unsigned got=0;
+    {   /* Pi4000 diagnosis: how long nobody looked at the key queue */
+        static uint64_t last;
+        uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_vcia_gap_max_us) bm_vcia_gap_max_us = us; }
+        last = t;
+    }
     frf_vcia_lock();
     while(got<16u && frf_osd_rd!=frf_osd_wr){
         {   /* BM-Amiga: how long it waited here */
             uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
             uint32_t us = (uint32_t)((t - frf_osd_stamp[frf_osd_rd]) * 1000000u / f);
             if (us > bm_key_latency_us) bm_key_latency_us = us;
+            if (us > bm_key_latency_max_us) bm_key_latency_max_us = us;
         }
         pending[got++]=frf_osd_pending[frf_osd_rd];
         frf_osd_rd=(uint8_t)((frf_osd_rd+1u)&(FRF_KBD_QN-1u));

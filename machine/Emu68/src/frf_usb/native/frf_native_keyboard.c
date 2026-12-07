@@ -63,6 +63,24 @@ static void output(struct frf_native_keyboard *state, frf_key_emit_fn emit,
     if (raw != 0xff) {
         emit(ctx, raw | (release ? 0x80u : 0u));
         state->transitions++;
+#if defined(__aarch64__)
+        extern volatile uint32_t bm_kbd_hold_max_us __attribute__((weak));
+        if (raw >= 0x4C && raw <= 0x4F && &bm_kbd_hold_max_us) {
+            /* Pi4000 diagnosis: how long a cursor key stayed down in the
+               keyboard's own reports (a short tap held for long = the
+               key-up came late from USB) */
+            static uint64_t down_at[4];
+            uint64_t t, f;
+            __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+            __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+            if (!release) down_at[raw - 0x4C] = t;
+            else if (down_at[raw - 0x4C]) {
+                uint32_t us = (uint32_t)((t - down_at[raw - 0x4C]) * 1000000u / f);
+                if (us > bm_kbd_hold_max_us) bm_kbd_hold_max_us = us;
+                down_at[raw - 0x4C] = 0;
+            }
+        }
+#endif
     }
 }
 int frf_native_keyboard_take_reboot(struct frf_native_keyboard *s)
