@@ -2106,6 +2106,30 @@ static void osd_show(int level, int cat, int row)
     osd_adf_result = 0;
 }
 
+/* ---- toast: a short message over the Amiga picture (BMCA's OsdToast) ---- */
+static char toast_text[40];
+static uint64_t toast_until;
+static void toast(const char *a, const char *b)
+{
+    int n = 0;
+    for (; a && *a && n < 38; a++) toast_text[n++] = *a;
+    for (; b && *b && n < 38; b++) toast_text[n++] = *b;
+    toast_text[n] = 0;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    toast_until = t + 3 * f;                                    /* 3 s */
+}
+static int toast_on(void)
+{
+    if (!toast_until) return 0;
+    uint64_t t;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    if (t < toast_until) return 1;
+    toast_until = 0;
+    return 0;
+}
+
 /* ---- F12: floppy browser like BMCA's ------------------------------------
    Tabs DF0 / DF1 / RESET (Left/Right), list: eject, "..", folders, ADFs
    (Up/Down), Enter inserts / opens, Backspace one folder up. Files are read
@@ -2128,24 +2152,44 @@ static void flp_open(void)
 {
     flp_row = 0;
     flp_msg = bm_flp_list() < 0 ? -20 : 0;
+    /* like BMCA: start on the disk that is in the drive */
+    const char *in = bm_flp_drive_name(flp_drive < 2 ? flp_drive : 0);
+    if (in[0])
+        for (int r = 0; r < flp_n(); r++) {
+            int e = flp_entry(r);
+            if (e >= 0 && !bm_flp_is_dir(e)) {
+                const char *a = bm_flp_name(e), *b = in;
+                while (*a && *a == *b) a++, b++;
+                if (!*a && !*b) { flp_row = r; break; }
+            }
+        }
 }
 static void flp_enter(void)
 {
-    if (flp_drive == 2) {                        /* RESET: Enter twice */
-        if (flp_msg != 3) { flp_msg = 3; return; }
+    static const char *const df[2] = { "DF0: ", "DF1: " };
+    if (flp_drive == 2) {                        /* RESET: one Enter, like BMCA */
         osd_set_open(0);
         frf_vcia_guest_soft_reset_request();
+        toast("RESET", 0);
         return;
     }
     int e = flp_entry(flp_row);
     if (e == FLP_EJECT) {
         if (aga_disk_drive_dirty(flp_drive)) { flp_msg = -2; return; }
-        bm_flp_eject(flp_drive); flp_msg = 2; return;
+        bm_flp_eject(flp_drive);
+        osd_set_open(0);
+        toast(df[flp_drive], osd_en() ? "EJECTED" : "AUSGEWORFEN");
+        return;
     }
     if (e == FLP_UP) { bm_flp_up(); flp_row = 0; flp_msg = 0; return; }
     if (bm_flp_is_dir(e)) { flp_msg = bm_flp_open(e) < 0 ? -20 : 0; flp_row = 0; return; }
     int rc = bm_flp_insert(e, flp_drive);
-    flp_msg = rc == 1 ? 1 : rc == -2 ? -2 : rc == -20 ? -20 : -1;
+    if (rc == 1) {                               /* inserted: menu closes, the Amiga goes on */
+        osd_set_open(0);
+        toast(df[flp_drive], bm_flp_drive_name(flp_drive));
+        return;
+    }
+    flp_msg = rc == -2 ? -2 : rc == -20 ? -20 : -1;
 }
 static void flp_back(void)
 {
@@ -2713,14 +2757,14 @@ static void osd_draw(const struct osd_fb *f)
 static int osd_enabled(void)
 {
     return __atomic_load_n(&osd_open,__ATOMIC_ACQUIRE) ||
-           __atomic_load_n(&hud_on,__ATOMIC_ACQUIRE);
+           __atomic_load_n(&hud_on,__ATOMIC_ACQUIRE) || toast_on();
 }
 /* aga_video_present, core 3: menu i monitor preko ovog framea */
 static void osd_render(uint32_t *dst, int woven)
 {
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
-    if (!osd_open && !hud_on) return;
+    if (!osd_open && !hud_on && !toast_on()) return;
     if (osd_open) {                     /* how often the menu really reaches HDMI */
         uint64_t now, fq;
         __asm__ volatile("mrs %0, cntvct_el0" : "=r"(now));
@@ -2741,6 +2785,14 @@ static void osd_render(uint32_t *dst, int woven)
     if (f.w <= 0 || f.h <= 0) { f.x0 = f.y0 = 0; f.w = AGA_OUT_W; f.h = AGA_OUT_H; }
     if (hud_on) hud_draw(&f);
     if (osd_open) osd_draw(&f);
+    else if (toast_on()) {               /* BMCA-style toast, bottom left */
+        int l = osd_len(toast_text);
+        int w = l * OSD_CW + 16, h = OSD_CH + 8;
+        int x = f.x0 + 12, y = f.y0 + f.h - h - 12;
+        osd_fill(&f, x - 2, y - 2, w + 4, h + 4, 0xffff8800u);
+        osd_fill(&f, x, y, w, h, 0xff0055aau);
+        osd_text(&f, x + 8, y + 4, toast_text, 0xffffffffu);
+    }
 }
 
 /* ---- debug overlay --------------------------------------------------------

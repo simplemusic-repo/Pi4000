@@ -496,6 +496,14 @@ void frf_boot_splash_done(void)
 {
     if (__atomic_exchange_n(&pb_stop,1u,__ATOMIC_ACQ_REL)) return;
     while (__atomic_load_n(&post_lock,__ATOMIC_ACQUIRE)) __asm__ volatile("yield");
+    /* The splash is only for the start: whenever the HVS later falls back to
+       the firmware list (hide()), it must show black, not the Boing ball. */
+    if (framebuffer && pitch && fb_height) {
+        volatile uint64_t *p = (volatile uint64_t *)framebuffer;
+        uint64_t n = (uint64_t)pitch * fb_height / 8u;
+        for (uint64_t i = 0; i < n; i++) p[i] = 0;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
 }
 
 void frf_boot_progress(unsigned pct)
