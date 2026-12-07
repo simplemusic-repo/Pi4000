@@ -21,3 +21,7 @@
   Kartengröße erweitert.
 - **WHDLoad und RTG (Picasso96):** die Kompatibilität ist je nach Spiel,
   Demo und Programm unterschiedlich.
+- **Stromsparen:** der Pi schläft, wenn der Amiga nichts zu tun hat (neu in
+  v0.05). Falls Ton oder Bild deswegen stocken: `aga.nosleep` in
+  `cmdline.txt` auf der Boot-Partition eintragen, dann läuft alles wieder
+  ständig mit voller Leistung.

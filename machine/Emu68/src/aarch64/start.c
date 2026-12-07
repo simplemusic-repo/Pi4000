@@ -530,10 +530,14 @@ void secondary_boot(void)
         extern void aga_hvs_service(void);
         extern void aga_hdmi_service(void);
         kprintf("[BOOT] FRF v0.10.15: CPU2 standalone HVS/HDMI only; physical Amiga bus firewalled\n");
+        /* BM-Amiga: sleep between rounds instead of spinning flat out. The
+           core's timer event stream ends each wfe within ~7 us (aga_glue.h),
+           far more often than the HDMI sound ring needs feeding. */
+        aga_evstream_on();
         for (;;) {
             aga_hvs_service();
             aga_hdmi_service();
-            __asm__ volatile("yield");
+            aga_nap();
         }
     }
 #endif
@@ -838,6 +842,13 @@ void parse_cmdline(const char *cmdline)
         aga_hdmi_audio_off = 1;
     if (find_token(cmdline, "aga.hdmiforce"))
         aga_hdmi_force = 1;
+    /* BM-Amiga: the cores sleep in their waits by default; aga.nosleep
+       makes every wait spin again, as before (for comparing) */
+    {
+        extern int aga_sleep;
+        if (find_token(cmdline, "aga.nosleep"))
+            aga_sleep = 0;
+    }
     {
         /* aga.enter_stop=N: stop sandbox entry after step N. Bring-up aid -
            a failed entry needs a power cut, which resets the Pi and wipes the

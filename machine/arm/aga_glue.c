@@ -86,7 +86,7 @@ int aga_enter_stop = 0;      /* aga.enter_stop=N na cmdlineu */
 int aga_loop_stop  = 0;      /* aga.loop_stop=N  na cmdlineu */
 int aga_leave_stop = 0;      /* aga.leave_stop=N na cmdlineu */
 int aga_use_mmu    = 0;      /* aga.mmu: stari MMU-remap put, ostavljen za A/B */
-int aga_sleep      = 0;      /* aga.sleep: timed waits spavaju (aga_glue.h); off po defaultu */
+int aga_sleep      = 1;      /* BM-Amiga: timed waits sleep by default (aga_glue.h); cmdline aga.nosleep turns it off */
 uint32_t aga_nap_min = 0xFFFFFFFFu;   /* preostali ticks ispod kojih timed wait spinna (aga_evstream_on) */
 static volatile uint32_t last_chip_wr;   /* overlay: zadnja chip RAM adresa koju je 68k pisao */
 volatile int aga_chip_redirect = 0;   /* no-MMU: poslužuj redirect_lo..redirect_hi iz chip_va u abort handleru */
@@ -2847,7 +2847,27 @@ void aga_chipset_main(void)
              * interrupti ostaju ravnomjerno raspoređeni. */
             uint64_t floor_t = chunk_at + ((inc >> 32) >> 1);
             uint64_t target = next_ticks > floor_t ? next_ticks : floor_t;
-            {
+            /* BM-Amiga, power saving: while the 68k leaves the chipset alone
+               (AmigaOS asleep on STOP between two vblanks, 2 ms without a
+               chip RAM or register access), run 32 steps (~74 us) back to
+               back and sleep once for their time, instead of spinning a
+               little between every 2.3 us step. The first access ends it at
+               the next step. Emulated time is then at most 74 us ahead -
+               nothing that leaves the chipset alone can tell. The 68k's own
+               core is never slowed down: SysInfo measures the same. */
+            static uint32_t idle_act, idle_batch;
+            static uint64_t idle_since;
+            uint32_t act_now = cpu_activity;
+            if (act_now != idle_act || !idle_since) {
+                idle_act = act_now; idle_since = cntvct(); idle_batch = 0;
+            } else if (aga_sleep && (int64_t)(cntvct() - idle_since) > (int64_t)(freq / 500)
+                       && ++idle_batch < 32u) {
+                chunk_at = cntvct();
+                target = 0;                     /* next step at once */
+            } else {
+                idle_batch = 0;
+            }
+            if (target) {
                 uint64_t w0 = cntvct();
                 if (chunk_at && w0 > chunk_at && w0 - chunk_at > body_max) body_max = w0 - chunk_at;
                 while (cntvct() < target)
