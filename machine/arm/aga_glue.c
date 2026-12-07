@@ -3723,10 +3723,10 @@ const char *aga_disk_slot_name(int slot)
 {
     return (slot >= 0 && slot < DSK_SLOTS) ? dsk_slot_name[slot] : "";
 }
-static volatile uint8_t frf_disk_present[2];
+static volatile uint8_t frf_disk_present[AGA_MAX_DRIVES];
 int aga_disk_drive_present(int drive)
 {
-    return (drive>=0 && drive<2) ?
+    return (drive>=0 && drive<AGA_MAX_DRIVES) ?
         __atomic_load_n(&frf_disk_present[drive],__ATOMIC_ACQUIRE) : 0;
 }
 
@@ -3788,7 +3788,7 @@ int aga_disk_slot_available(int slot)
  * Refuse to overwrite/eject a dirty image from OSD and lose game data. */
 int aga_disk_drive_dirty(int drive)
 {
-    if(!aga_enabled || !aga || drive<0 || drive>=2) return 0;
+    if(!aga_enabled || !aga || drive<0 || drive>=AGA_MAX_DRIVES) return 0;
     uint32_t bytes=0;int dirty=0;
     lock();
     (void)aga_disk_image(aga,drive,&bytes,&dirty);
@@ -3797,7 +3797,7 @@ int aga_disk_drive_dirty(int drive)
 }
 int aga_disk_slot_insert(int drive,int slot)
 {
-    if (!aga_enabled || !aga || drive<0 || drive>=2 ||
+    if (!aga_enabled || !aga || drive<0 || drive>=AGA_MAX_DRIVES ||
         !aga_disk_slot_available(slot)) return 0;
     if(aga_disk_drive_dirty(drive))return -2;
     lock();
@@ -3816,7 +3816,7 @@ int aga_disk_slot_insert(int drive,int slot)
  * 1 ok, -2 the image in the drive was written to, 0 failed. */
 int aga_disk_insert_image(int drive, const uint8_t *buf, uint32_t size)
 {
-    if (!aga_enabled || !aga || drive < 0 || drive >= 2 || !buf) return 0;
+    if (!aga_enabled || !aga || drive < 0 || drive >= AGA_MAX_DRIVES || !buf) return 0;
     if (aga_disk_drive_dirty(drive)) return -2;
     lock();
     int rc = aga_disk_swap(aga, drive, buf, size, 1);
@@ -4035,14 +4035,14 @@ int aga_disk_command(unsigned cmd)
         return rc;
     }
     if (op == 0xE) {
-        if(aga_disk_drive_dirty(n & 1)) {
+        if(aga_disk_drive_dirty(n & 3)) {
             frf_adf_status=0xAD40u;
-            kprintf("[AGA] DF%d ejection refused: unsaved ADF writes\n",n & 1);
+            kprintf("[AGA] DF%d ejection refused: unsaved ADF writes\n",n & 3);
             return 0;
         }
-        lock(); aga_disk_eject(aga, n & 1); unlock();
-        __atomic_store_n(&frf_disk_present[n&1],0u,__ATOMIC_RELEASE);
-        kprintf("[AGA] disk: DF%d ejected\n", n & 1);
+        lock(); aga_disk_eject(aga, n & 3); unlock();
+        __atomic_store_n(&frf_disk_present[n&3],0u,__ATOMIC_RELEASE);
+        kprintf("[AGA] disk: DF%d ejected\n", n & 3);
         frf_adf_status = 0xAD82u;
         return 1;
     }

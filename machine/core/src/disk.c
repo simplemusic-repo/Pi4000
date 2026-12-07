@@ -35,6 +35,9 @@
 #define DSK_GAP_LONGS_HD   350
 #define DSK_MAX_CYL      83
 
+/* BM-Amiga: how many drives are connected (nr_floppies of the .uae) */
+int aga_disk_ndrives = 4;
+
 static disk_drive_t *cur_drive(aga_t *a)
 {
     disk_t *d = a->dsk;
@@ -283,7 +286,7 @@ void aga_disk_cia_prb(aga_t *a, uint8_t prb)
          * DF1 must respond to Kickstart's motor-off 32-bit drive-ID
          * probe even if no ADF has been inserted. DF2/DF3 must instead
          * look physically absent; RC12 accidentally advertised 4 drives. */
-        if (sel && i >= 2) continue;
+        if (sel && i >= aga_disk_ndrives) continue;   /* BM-Amiga: 1-4 drives connected */
 #else
         if (sel && !dr->inserted) continue;
 #endif

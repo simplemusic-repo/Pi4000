@@ -29,6 +29,7 @@ struct BMHDDev {
     struct BMUnit unit[BMHD_UNITS];
     char used[16][32];               /* DOS names mounted so far */
     int nused;
+    ULONG mounted;
 };
 
 /* RTF_AUTOINIT table, the RomTag (stubs.S) points here. The device lives in
@@ -138,6 +139,7 @@ static void mount(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG unit, co
     if (!dn) { dbg("[BMHD] MakeDosNode failed\n"); return; }
     patch_fs(dn, ts >= 16 ? env[16] : 0x444F5300u);
     AddBootNode(eb, boot ? bootpri : -128, ADNF_STARTPROC, dn, cd);
+    d->mounted++;
     dbg("[BMHD] mounted "); dbg(dname); dbg(" type "); dbg_hex(ts >= 16 ? env[16] : 0); dbg("\n");
 }
 
@@ -677,6 +679,7 @@ static void mount_folder(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u
     dn->dn_Priority = 10;
     if (!dn->dn_SegList) return;
     AddBootNode(eb, ui->bootpri, ADNF_STARTPROC, dn, cd);
+    d->mounted++;
     dbg("[BMHD] folder drive "); dbg(dname); dbg("\n");
 }
 
@@ -704,7 +707,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     }
     ULONG n = d->mb->units;
     dbg("[BMHD] page at "); dbg_hex(page); dbg(", units "); dbg_hex(n); dbg("\n");
-    if (!n) return d;
+    if (!n) { d->mb->reserved[1] = 0x8000u; return d; }
     struct Library *eb = OpenLibrary("expansion.library", 36);
     UBYTE *blk = AllocMem(512, MEMF_PUBLIC);
     if (eb && blk) {
@@ -716,6 +719,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     }
     if (blk) FreeMem(blk, 512);
     if (eb) CloseLibrary(eb);
+    d->mb->reserved[1] = 0x8000u | (d->mounted & 0xff);    /* for the menu (bm_hd_status) */
     return d;
 }
 

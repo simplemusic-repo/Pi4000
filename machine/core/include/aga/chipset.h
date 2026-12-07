@@ -26,7 +26,7 @@ extern "C" {
 
 #define AGA_MAX_PLANES     8
 #define AGA_MAX_SPRITES    8
-#define AGA_MAX_DRIVES     2
+#define AGA_MAX_DRIVES     4
 #define AGA_OUT_LEFT_LORES 0x50            /* first visible lores pixel column  */
 #define AGA_OUT_W          800             /* hires pixels per output line (400 lores) */
 #define AGA_OUT_TOP        0x1A            /* first visible line (PAL)          */

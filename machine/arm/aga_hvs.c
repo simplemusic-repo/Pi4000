@@ -1801,8 +1801,9 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
-       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_N };
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
     "SCANLINES", "SHAPE", "CRT MASK", "LOOK", "SIZE", "SCALE", "BRIGHTNESS", "GAMMA",
     "FLICKER FIXER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
@@ -1811,8 +1812,9 @@ static const char *const osd_label[OI_N] = {
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
     "SOUND OUTPUT", "KEYBOARD JOYSTICK",
+    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER",
     "SAVE", "DEFAULTS", "RESTART",
-    "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU",
+    "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU", "DRIVES",
 };
 static const char *const osd_label_de[OI_N] = {
     "SCANLINES", "FORM", "CRT-MASKE", "LOOK", "GROESSE", "SKALIERUNG", "HELLIGKEIT", "GAMMA",
@@ -1822,14 +1824,15 @@ static const char *const osd_label_de[OI_N] = {
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
     "TON-AUSGANG", "TASTATUR-JOYSTICK",
+    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER",
     "SPEICHERN", "STANDARD", "NEUSTART",
-    "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE",
+    "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE", "LAUFWERKE",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
+                                        OI_CAT_DRIVES, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
                                            OI_KBJOY, OI_AMIGA_RESET };   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
@@ -1839,6 +1842,9 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
+/* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
+static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
+static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row */
 #define OSD_LIST(a) a, (int)sizeof(a)
 static const uint8_t *osd_list = osd_list_top;
 static int osd_list_n = (int)sizeof osd_list_top;
@@ -2005,7 +2011,23 @@ static void osd_value_text(int item, char *buf)
     case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
     case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU:
+    case OI_CAT_DRIVES:
         s = ">"; break;
+    case OI_NFLOPPY: {
+        char *p = osd_num(buf, bm_osd_nfloppy());
+        if (bm_osd_nfloppy() != bm_osd_nfloppy_boot()) { const char *t = osd_en() ? " (RESTART)" : " (NEUSTART)"; while (*t) *p++ = *t++; }
+        *p = 0;
+        return;
+    }
+    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3:
+        bm_osd_hd_text(item - OI_DH0, buf, 27);
+        return;
+    case OI_HDINFO: {
+        extern void bm_hd_status(char *buf, int n, int en);
+        if (bm_osd_hd_changed()) s = osd_en() ? "SAVE = RESTART" : "SPEICHERN = NEUSTART";
+        else { bm_hd_status(buf, 27, osd_en()); return; }
+        break;
+    }
     default:         s = ""; break;
     }
     int i = 0;
@@ -2080,6 +2102,9 @@ static void osd_change(int item, int dir)
     case OI_FASTRAM: bm_osd_z3_step(dir); return;
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
     case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
+    case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
+    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
+    case OI_HDINFO:    return;
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
@@ -2138,6 +2163,8 @@ static void osd_show(int level, int cat, int row)
     case OI_CAT_DISPLAY: osd_list = osd_list_display; osd_list_n = (int)sizeof osd_list_display; break;
     case OI_CAT_FLOPPY:  osd_list = osd_list_floppy;  osd_list_n = (int)sizeof osd_list_floppy;  break;
     case OI_CAT_MENU:    osd_list = osd_list_menu;    osd_list_n = (int)sizeof osd_list_menu;    break;
+    case OI_CAT_DRIVES:  osd_list = osd_list_drives;  osd_list_n = (int)sizeof osd_list_drives;
+                         bm_osd_hd_scan(); break;
     default:             osd_list = osd_list_top;     osd_list_n = (int)sizeof osd_list_top;     break;
     }
     osd_row = row >= 0 && row < osd_list_n ? row : 0;
@@ -2178,8 +2205,11 @@ static int toast_on(void)
    amiga/hdf is written into the .uae and the Pi restarts with it. */
 static int flp_drive, flp_row, flp_msg;
 enum { FLP_EJECT = -3, FLP_UP = -2 };
-enum { FT_DH0 = 2, FT_RESET = 4, FT_N = 5 };
-static int flp_is_dh(void) { return flp_drive == 2 || flp_drive == 3; }
+/* tabs: DF0 .. DFn-1 (the drives connected this start), then RESET */
+#define FT_RESET (bm_osd_nfloppy_boot())
+#define FT_N     (FT_RESET + 1)
+#define FT_DH0   0
+static int flp_is_dh(void) { return 0; }      /* hard drives: F11 -> LAUFWERKE */
 static const char *flp_in(void)               /* what is in the selected drive */
 {
     if (flp_drive < 2) return bm_flp_drive_name(flp_drive);
@@ -2217,7 +2247,7 @@ static void flp_open(void)
 }
 static void flp_enter(void)
 {
-    static const char *const df[2] = { "DF0: ", "DF1: " };
+    static const char *const df[4] = { "DF0: ", "DF1: ", "DF2: ", "DF3: " };
     if (flp_drive == FT_RESET) {                 /* RESET: one Enter, like BMCA */
         osd_set_open(0);
         frf_vcia_guest_soft_reset_request();
@@ -2225,12 +2255,6 @@ static void flp_enter(void)
         return;
     }
     int e = flp_entry(flp_row);
-    if (flp_is_dh() && (e == FLP_EJECT || (e >= 0 && !bm_flp_is_dir(e)))) {
-        /* a hard disk image: into the .uae, then the Pi restarts with it */
-        int rc = bm_hdf_set(flp_drive - FT_DH0, e == FLP_EJECT ? -1 : e);
-        flp_msg = rc < 0 ? -3 : 0;
-        return;
-    }
     if (e == FLP_EJECT) {
         if (aga_disk_drive_dirty(flp_drive)) { flp_msg = -2; return; }
         bm_flp_eject(flp_drive);
@@ -2305,6 +2329,7 @@ static void osd_action(int item)
 
 static void osd_back(void)
 {
+    if (osd_pick >= 0) { osd_pick = -1; return; }
     if (osd_direct == 1) { osd_set_open(0); return; }
     if (osd_level && !osd_direct) {
         int r = 0;
@@ -2316,7 +2341,18 @@ static void osd_back(void)
 static void osd_enter(void)
 {
     if (osd_direct == 1) { flp_enter(); return; }
+    if (osd_pick >= 0) {                           /* take it, stay in the menu */
+        bm_osd_hd_set(osd_pick, osd_pick_row);
+        osd_pick = -1;
+        return;
+    }
     int it = osd_item();
+    if (osd_level && it >= OI_DH0 && it <= OI_DH3) {   /* open the choice list */
+        osd_pick = it - OI_DH0;
+        int c = bm_osd_hd_get(osd_pick);
+        osd_pick_row = c > 0 ? c : 0;
+        return;
+    }
     if (osd_level == 0) {
         if (it >= OI_CAT_SYSTEM) { osd_show(1, it, 0); return; }
         if (it == OI_CLOSE) { osd_set_open(0); return; }
@@ -2338,6 +2374,11 @@ static void osd_enter(void)
 
 static void osd_move(int d)
 {
+    if (osd_pick >= 0) {
+        int n = bm_osd_hd_choices();
+        osd_pick_row = (osd_pick_row + n + d) % n;
+        return;
+    }
     if (osd_direct == 1) {
         int n = flp_n();
         flp_row = (flp_row + n + d) % n;
@@ -2351,11 +2392,12 @@ static void osd_move(int d)
 
 static void osd_lr(int d)
 {
+    if (osd_pick >= 0) return;
     if (osd_direct == 1) {
         int was_dh = flp_is_dh();
         flp_drive = (flp_drive + FT_N + d) % FT_N;
-        if (flp_drive != FT_RESET && (flp_is_dh() != was_dh || flp_drive == 0 || flp_drive == 1))
-            flp_open();                          /* other folder, or the other drive's disk */
+        (void)was_dh;
+        if (flp_drive != FT_RESET) flp_open();   /* that drive's disk preselected */
         if (flp_row >= flp_n()) flp_row = 0;
         if (flp_msg != -20) flp_msg = 0;
         return;
@@ -2430,6 +2472,9 @@ int aga_osd_key(int code, int up)
     case 0x44: case 0x43: case 0x40: osd_enter(); break;         /* Return, Enter, Space */
     case 0x45: osd_set_open(0); break;                           /* Esc: close */
     case 0x41: if (osd_direct == 1) flp_back(); else osd_back(); break;   /* Backspace: back */
+    case 0x01: case 0x02: case 0x03: case 0x04:               /* F12: 1-4 = DF0-DF3 */
+        if (osd_direct == 1 && code - 1 < FT_RESET) { flp_drive = code - 1; flp_open(); }
+        break;
     case 0x7e: case 0x7f: osd_set_open(0); break;                /* F12, F11 close */
     }
     return 1;
@@ -2461,6 +2506,7 @@ extern void frf_osd_set_cpu_pause(int on);
 extern void aga_dim(int on);
 static void osd_set_open(int on)
 {
+    osd_pick = -1;
     if (on && !osd_open) { osd_direct = 0; osd_show(0, 0, 0); }
     if (!on != !osd_open) aga_dim(on);           /* the Amiga picture darker behind the menu */
     osd_open = on;
@@ -2692,7 +2738,7 @@ static void flp_draw(const struct osd_fb *f)
     int en = osd_en();
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
     osd_fill(f, x, y, w, h, back);
-    osd_text(f, x + 10, y + 4, en ? "DRIVES" : "LAUFWERKE", white);
+    osd_text(f, x + 10, y + 4, en ? "FLOPPY DISKS" : "DISKETTEN", white);
     {   /* folder, right-aligned, its end if too long */
         const char *d = bm_flp_dir();
         int l = osd_len(d);
@@ -2701,12 +2747,13 @@ static void flp_draw(const struct osd_fb *f)
     }
     osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
     /* tabs */
-    static const char *const tabs[FT_N] = { "DF0", "DF1", "DH0", "DH1", "RESET" };
+    static const char *const tabs[5] = { "DF0", "DF1", "DF2", "DF3", "RESET" };
     int tx = x + 10, ty = y + 4 + 2 * OSD_CH;
     for (int t = 0; t < FT_N; t++) {
-        int tw = osd_len(tabs[t]) * OSD_CW;
+        const char *tn = t == FT_RESET ? tabs[4] : tabs[t];
+        int tw = osd_len(tn) * OSD_CW;
         if (t == flp_drive) osd_fill(f, tx - 4, ty - 1, tw + 8, OSD_CH, white);
-        osd_text(f, tx, ty, tabs[t], t == flp_drive ? blue : white);
+        osd_text(f, tx, ty, tn, t == flp_drive ? blue : white);
         tx += tw + 2 * OSD_CW;
     }
     /* what is in the drive */
@@ -2764,14 +2811,55 @@ static void flp_draw(const struct osd_fb *f)
         flp_msg == -20? (en ? "SD BUSY - PRESS F12 AGAIN" : "SD BELEGT - F12 NOCHMAL") :
         flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") :
         flp_msg == -3 ? (en ? "COULD NOT SAVE" : "KONNTE NICHT SPEICHERN") :
-        flp_is_dh()   ? (en ? "ENTER: TAKE IT AND RESTART" : "ENTER: UEBERNEHMEN + NEUSTART") : NULL;
+        NULL;
     if (msg) osd_text(f, x + 10, by + 6, msg, orange);
     else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
+}
+
+/* DHn's choice list: off, the .hdf files (with their ending), the folders [like this] */
+static void pick_draw(const struct osd_fb *f)
+{
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
+                   orange = 0xFFFF8800u, blue = 0xFF0055AAu;
+    int n = bm_osd_hd_choices(), cur = bm_osd_hd_get(osd_pick);
+    int visible = n < 12 ? n : 12;
+    int first = osd_pick_row >= visible ? osd_pick_row - visible + 1 : 0;
+    int w = 34 * OSD_CW + 16, h = (visible + 4) * OSD_CH + 14;
+    int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
+    if (x < f->x0) x = f->x0;
+    if (y < f->y0) y = f->y0;
+    int en = osd_en();
+    osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
+    osd_fill(f, x, y, w, h, back);
+    char t[40] = "DH0";
+    t[2] = (char)('0' + osd_pick);
+    const char *a = en ? " - CHOOSE" : " - AUSWAEHLEN";
+    int k = 3;
+    while (*a && k < 38) t[k++] = *a++;
+    t[k] = 0;
+    osd_text(f, x + 10, y + 4, t, white);
+    osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
+    for (int j = 0; j < visible; j++) {
+        int i = first + j, ly = y + 4 + (j + 2) * OSD_CH;
+        char v[40];
+        bm_osd_hd_choice_text(i, v + 2, 36);
+        v[0] = i == cur ? '*' : ' ';
+        v[1] = ' ';
+        int sel = i == osd_pick_row;
+        if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
+        osd_text(f, x + 10, ly, v, sel ? blue : (v[2] == '[' ? orange : white));
+    }
+    if (first > 0) osd_text(f, x + w - 22, y + 4 + 2 * OSD_CH, "<", orange);
+    if (first + visible < n) osd_text(f, x + w - 22, y + 4 + (visible + 1) * OSD_CH, ">", orange);
+    int by = y + 4 + (visible + 2) * OSD_CH;
+    osd_fill(f, x + 8, by + 2, w - 16, 1, dim);
+    osd_text(f, x + 10, by + 6, en ? "ENTER TAKE  BKSP BACK" : "ENTER UEBERNEHMEN  BKSP ZURUECK", dim);
 }
 
 static void osd_draw(const struct osd_fb *f)
 {
     if (osd_direct == 1) { flp_draw(f); return; }
+    if (osd_pick >= 0) { pick_draw(f); return; }
     /* BMCA's colours: Workbench 1.3 blue and white, plus Amiga orange */
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;

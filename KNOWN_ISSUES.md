@@ -2,7 +2,9 @@
 
 - **Festplatten:** `.hdf`-Images aus `amiga/hdf` und Unterordner von
   `amiga/hdd` (z. B. `amiga/hdd/Workbench`, `amiga/hdd/Spiele`) werden über
-  F12 → DH0/DH1 eingebunden (noch wenig getestet). Ordner sind vorerst nur
+  F11 → LAUFWERKE → DH0–DH3 gewählt und mit SPEICHERN übernommen (Neustart;
+  noch wenig getestet). Die Zeile TREIBER zeigt, wie viele Laufwerke beim
+  Start eingebunden wurden. Ordner sind vorerst nur
   lesbar – Spielstände und Highscores können dort noch nicht gespeichert
   werden.
 - **Ton über die Klinke:** nur auf dem Pi 3.

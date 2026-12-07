@@ -76,7 +76,16 @@ void        bm_flp_eject(int drive);
 const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
 void        bm_flp_root(int hdf);           /* browse amiga/adf (0) or amiga/hdf (1) */
 const char *bm_hdf_drive_name(int unit);    /* DH0/DH1 image from the .uae, "" = none */
-int         bm_hdf_set(int unit, int i);    /* entry i (-1 none): save + restart; <0 error */
+/* ---- F11 drives: DH0-DH3 and the number of floppy drives -------------- */
+int  bm_osd_hd_scan(void);                  /* (re)read amiga/hdf + amiga/hdd */
+int  bm_osd_hd_choices(void);               /* off + images + folders        */
+void bm_osd_hd_choice_text(int i, char *buf, int n);
+int  bm_osd_hd_get(int unit);               /* choice index, -1 = other      */
+void bm_osd_hd_text(int unit, char *buf, int n);
+int  bm_osd_hd_set(int unit, int i);        /* edits the .uae (Save restarts) */
+void bm_osd_hd_step(int unit, int dir);
+int  bm_osd_hd_changed(void);
+int  bm_osd_nfloppy(void); void bm_osd_nfloppy_step(int dir); int bm_osd_nfloppy_boot(void);
 
 void bm_osd_defaults(void);                /* built-in values of the model */
 /* Writes ini + .uae (system, display, floppies). Restarts the Pi when the

@@ -535,3 +535,27 @@ void bm_hd_service(void)
     s->state = res < 0 ? BMHD_ERROR : BMHD_DONE;
     __asm__ volatile("dsb ish; sev" ::: "memory");
 }
+
+/* F11 -> LAUFWERKE -> TREIBER: what came of the drives at this start.
+   bmhd.device writes reserved[1]: 0x8000 | drives mounted, once it ran. */
+void bm_hd_status(char *buf, int n, int en)
+{
+    const char *t;
+    char tmp[40];
+    volatile struct bmhd_shared *s = page;
+    if (!nunits) t = en ? "NO DRIVES" : "KEINE LAUFWERKE";
+    else if (!s) t = en ? "ROM BOARD NOT MAPPED" : "ROM-KARTE FEHLT";
+    else if (!(s->reserved[1] & 0x8000u)) t = en ? "DRIVER DID NOT START" : "TREIBER NICHT GESTARTET";
+    else {
+        unsigned m = s->reserved[1] & 0xffu;
+        int k = 0;
+        tmp[k++] = (char)('0' + (m > 9 ? 9 : m));
+        const char *a = en ? " MOUNTED" : " EINGEBUNDEN";
+        while (*a && k < 38) tmp[k++] = *a++;
+        tmp[k] = 0;
+        t = tmp;
+    }
+    int i = 0;
+    for (; t[i] && i < n - 1; i++) buf[i] = t[i];
+    buf[i] = 0;
+}
