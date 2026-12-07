@@ -664,7 +664,8 @@ void frf_vcia_guest_soft_reset_hardware(void)
         .ta=0xffff, .tb=0xffff, .la=0xffff, .lb=0xffff,
         .cra=0x04, .crb=0x04 };
     frf_kbd_qr=frf_kbd_qw=0u;
-    frf_osd_rd=frf_osd_wr=0u;
+    /* BM-Amiga: the menu's queue is host input, not Amiga state - keep it,
+       or a key-up waiting there is lost with the reset and the key sticks */
     frf_kbd_tx_active=0u;
     frf_kbd_wait_ack=0u;
     frf_kbd_ack_active=0u;

@@ -599,8 +599,11 @@ static void process_set_config(tuh_xfer_t* xfer) {
 
   switch (state) {
     case CONFG_SET_IDLE: {
-      // Idle rate = 0 mean only report when there are changes
-      const uint16_t idle_rate = 0;
+      // Idle rate = 0 mean only report when there are changes.
+      // BM-Amiga: a keyboard repeats its state every 500 ms instead, so a
+      // report lost while the machine boots (a key-up) heals itself and no
+      // key stays stuck. Mice keep 0: a repeated report would move them.
+      const uint16_t idle_rate = (p_hid->itf_protocol == HID_ITF_PROTOCOL_KEYBOARD) ? (uint16_t)(125u << 8) : 0;
       const uintptr_t next_state = (p_hid->itf_protocol != HID_ITF_PROTOCOL_NONE)
                                    ? CONFIG_SET_PROTOCOL : CONFIG_GET_REPORT_DESC;
       hidh_set_idle(daddr, itf_num, idle_rate, process_set_config, next_state);
