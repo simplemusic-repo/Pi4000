@@ -1801,7 +1801,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1812,7 +1812,7 @@ static const char *const osd_label[OI_N] = {
     "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
     "SOUND OUTPUT", "KEYBOARD JOYSTICK",
-    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER",
+    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER", "KEYBOARD INFO",
     "SAVE", "DEFAULTS", "RESTART",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU", "DRIVES",
 };
@@ -1824,7 +1824,7 @@ static const char *const osd_label_de[OI_N] = {
     "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
     "TON-AUSGANG", "TASTATUR-JOYSTICK",
-    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER",
+    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER", "TASTATUR-INFO",
     "SPEICHERN", "STANDARD", "NEUSTART",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE", "LAUFWERKE",
 };
@@ -1841,7 +1841,8 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
+static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO };
+static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
 static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row */
@@ -2022,6 +2023,23 @@ static void osd_value_text(int item, char *buf)
     case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3:
         bm_osd_hd_text(item - OI_DH0, buf, 27);
         return;
+    case OI_KBINFO: {
+        /* where key presses get lost: USB reports, key changes from them,
+           codes the menu/Amiga took, codes dropped for a full queue */
+        extern void frf_native_usb_keyboard_stats(uint32_t out[5]) __attribute__((weak));
+        extern volatile uint32_t frf_osd_input_drained;
+        extern void frf_vcia_keyboard_stats(uint32_t *, uint32_t *, uint32_t *, uint32_t *, uint32_t *);
+        uint32_t k[5] = { 0 }, dep = 0, peak = 0, drops = 0, to = 0, ack = 0;
+        if (frf_native_usb_keyboard_stats) frf_native_usb_keyboard_stats(k);
+        frf_vcia_keyboard_stats(&dep, &peak, &drops, &to, &ack);
+        char *p = buf;
+        *p++ = 'U'; p = osd_num(p, (int)(k[0] % 10000u)); *p++ = ' ';
+        *p++ = 'T'; p = osd_num(p, (int)(k[1] % 10000u)); *p++ = ' ';
+        *p++ = 'M'; p = osd_num(p, (int)(frf_osd_input_drained % 10000u)); *p++ = ' ';
+        *p++ = 'X'; p = osd_num(p, (int)(drops % 1000u));
+        *p = 0;
+        return;
+    }
     case OI_HDINFO: {
         extern void bm_hd_status(char *buf, int n, int en);
         if (bm_osd_hd_changed()) s = osd_en() ? "SAVE = RESTART" : "SPEICHERN = NEUSTART";
@@ -2104,7 +2122,7 @@ static void osd_change(int item, int dir)
     case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
     case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
     case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
-    case OI_HDINFO:    return;
+    case OI_HDINFO: case OI_KBINFO: return;
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
@@ -2164,7 +2182,7 @@ static void osd_show(int level, int cat, int row)
     case OI_CAT_FLOPPY:  osd_list = osd_list_floppy;  osd_list_n = (int)sizeof osd_list_floppy;  break;
     case OI_CAT_MENU:    osd_list = osd_list_menu;    osd_list_n = (int)sizeof osd_list_menu;    break;
     case OI_CAT_DRIVES:  osd_list = osd_list_drives;  osd_list_n = (int)sizeof osd_list_drives;
-                         bm_osd_hd_scan(); break;
+                         if (!osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; } break;
     default:             osd_list = osd_list_top;     osd_list_n = (int)sizeof osd_list_top;     break;
     }
     osd_row = row >= 0 && row < osd_list_n ? row : 0;
@@ -2409,6 +2427,7 @@ static void osd_lr(int d)
 
 /* key repeat for the arrows (USB keyboards send no repeats themselves) */
 static int osd_rep_code;
+static uint64_t osd_rep_from;
 static uint32_t osd_keys_seen;          /* key presses that reached the menu (diagnosis) */
 static uint64_t osd_rep_at;
 static uint64_t osd_now(void) { uint64_t t; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t; }
@@ -2418,6 +2437,7 @@ void aga_osd_tick(void)
 {
     if (!osd_open) { osd_rep_code = 0; return; }
     if (!osd_rep_code || osd_now() < osd_rep_at) return;
+    if (osd_now() - osd_rep_from > osd_hz() * 5 / 2) { osd_rep_code = 0; return; }   /* 2.5 s at most */
     {   /* the key-up may have been lost: repeat only what is really held */
         extern int frf_usb_arrow_held(int amiga_code) __attribute__((weak));
         if (frf_usb_arrow_held && !frf_usb_arrow_held(osd_rep_code)) { osd_rep_code = 0; return; }
@@ -2461,7 +2481,7 @@ int aga_osd_key(int code, int up)
     if (!up && osd_open) osd_keys_seen++;
     if (code >= 0x4C && code <= 0x4F) {          /* arrows repeat while held */
         if (up) { if (osd_rep_code == code) osd_rep_code = 0; }
-        else { osd_rep_code = code; osd_rep_at = osd_now() + osd_hz() * 2 / 5; }
+        else { osd_rep_code = code; osd_rep_at = osd_now() + osd_hz() * 2 / 5; osd_rep_from = osd_now(); }
     }
     if (up) return 1;
     switch (code) {
@@ -2510,6 +2530,7 @@ extern void aga_dim(int on);
 static void osd_set_open(int on)
 {
     osd_pick = -1;
+    if (on && !osd_open) osd_hd_scanned = 0;
     if (on && !osd_open) { osd_direct = 0; osd_show(0, 0, 0); }
     if (!on != !osd_open) aga_dim(on);           /* the Amiga picture darker behind the menu */
     osd_open = on;
