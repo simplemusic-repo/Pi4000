@@ -1473,17 +1473,22 @@ static void hud_compose(uintptr_t frame_phys)
     if(!frame_woven && ovl_on)ovl_draw(dst);   /* the diagnostic digits only when asked for */
 }
 
-/* Pi4000: F11 works one second after Kickstart started. Until the Amiga's
-   first picture is out, core 2 shows the menu on a black page itself
-   (aga_osd_early_service), so it is never open and invisible. */
+/* Pi4000: the menu is always visible. While the Amiga shows no pictures -
+   before its first one, or standing still (Shift+F11 pause, a hang) -
+   core 2 puts the menu on the screen itself (aga_osd_early_service). */
 static volatile int osd_amiga_shown;           /* core 3 presented a picture */
 volatile uint64_t bm_m68k_start_tick;           /* start.c: when the 68k began */
 static volatile uint32_t show_lock;            /* core 2 and core 3 in show_frame */
 static void show_frame_nl(uintptr_t frame_phys, int compose_hud);
+static uintptr_t last_phys;                     /* core 3's last page, and when */
+static volatile uint64_t last_show_t;
 static void show_frame(uintptr_t frame_phys, int compose_hud)
 {
     while (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
     show_frame_nl(frame_phys, compose_hud);
+    last_phys = frame_phys;
+    uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+    __atomic_store_n(&last_show_t, t, __ATOMIC_RELEASE);
     __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
 }
 static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
@@ -1858,7 +1863,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
+static const uint8_t osd_list_menu[] = { OI_LANG };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
@@ -2158,7 +2163,7 @@ static void osd_change(int item, int dir)
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
-        frf_osd_set_cpu_pause(bm_osd_pause() && osd_open);
+        /* Pi4000: no pause by the menu any more (Shift+F11) */
         return;
     case OI_DF0_INSERT: case OI_DF1_INSERT: {
         int rc=aga_disk_slot_insert(item==OI_DF0_INSERT ? 0 : 1,osd_adf_slot-1);
@@ -2197,12 +2202,6 @@ extern void frf_native_usb_keyboard_stats(uint32_t out[5]);
 void aga_osd_shortcut(void)
 {
     int new_state=!__atomic_load_n(&osd_open,__ATOMIC_ACQUIRE);
-    if(new_state&&!__atomic_load_n(&osd_amiga_shown,__ATOMIC_ACQUIRE)){
-        extern volatile uint64_t bm_m68k_start_tick;
-        uint64_t st=__atomic_load_n(&bm_m68k_start_tick,__ATOMIC_ACQUIRE),t,f;
-        __asm__ volatile("mrs %0, CNTVCT_EL0":"=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0":"=r"(f));
-        if(!st||t-st<f)return;                 /* Kickstart not running for a second yet */
-    }
     osd_set_open(new_state);
     frf_osd_open_count++;
     kprintf("[FRF OSD] toggle=%u state=%d mode=%d\n",
@@ -2495,6 +2494,7 @@ void aga_osd_tick(void)
     }
 }
 
+static int osd_paused;                          /* Shift+F11 */
 int aga_osd_key(int code, int up)
 {
     {   extern int bm_osd_off_state(void);       /* switching off: no more keys for anyone */
@@ -2502,12 +2502,21 @@ int aga_osd_key(int code, int up)
     }
     __atomic_add_fetch(&frf_osd_key_calls,1u,__ATOMIC_RELAXED);
     __atomic_store_n(&frf_osd_last_key,(uint32_t)(code | (up?0x80:0)),__ATOMIC_RELAXED);
-    static int lctrl, lalt, lshift;
+    static int lctrl, lalt, lshift, rshift;
     if (code == 0x63) { lctrl = !up; return 0; }  /* Left Ctrl only; RCtrl translated afterward */
     if (code == 0x64) { lalt = !up; return 0; }    /* Left Alt only */
     if (code == 0x65) return 0;                   /* Right Alt is not a shortcut modifier */
     if (code == 0x60) { lshift = !up; return 0; }
-    if (code == 0x61) return 0;                   /* Right Shift */
+    if (code == 0x61) { rshift = !up; return 0; } /* Right Shift */
+    if (code == 0x7f && (lshift || rshift) && !lctrl) {   /* Shift+F11: the Amiga stops / goes on */
+        if (!up) {
+            osd_paused = !osd_paused;
+            frf_osd_set_cpu_pause(osd_paused);
+            if (osd_en()) toast(osd_paused ? "PAUSE - SHIFT+F11 GOES ON" : "RUNNING", "");
+            else toast(osd_paused ? "PAUSE - SHIFT+F11 GEHT WEITER" : "LAEUFT WEITER", "");
+        }
+        return 1;
+    }
     if (code == 0x66 || code == 0x67) return 0;   /* Amiga keys */
     if (!osd_open) {
         if (up || osd_mode < 1) return 0;
@@ -2585,12 +2594,10 @@ static void osd_set_open(int on)
     if (on) {
         osd_saved=0;osd_ss_unavailable=0;osd_adf_result=0;
         osd_reset_confirm=0;aga_osd_hide=1;
-        if (bm_osd_pause()) frf_osd_set_cpu_pause(1);   /* pause M68k JIT while OSD is open */
     }
     else {
         osd_reset_confirm=0;aga_osd_hide=0;osd_wait_release=0;
-        frf_osd_set_cpu_pause(0);    /* resume M68k JIT, SEV wakes it */
-    }
+    }   /* Pi4000: the menu no longer stops the Amiga - Shift+F11 does (aga_osd_key) */
 }
 
 void aga_osd_soft_reset(void)
@@ -3904,23 +3911,34 @@ void aga_reboot(int tryboot)
 
 uint32_t bm_osd_draw_us(void) { return osd_draw_us; }
 
-/* core 2, every round: the menu before the Amiga's first picture - on a
-   black page, 50 times a second while it is open */
+/* core 2, every round: the menu (and a toast) while the Amiga presents no
+   pictures - before its first one on a black page, later (paused, hung) on
+   its last page when the menu has its own plane. 50 times a second. */
 void aga_osd_early_service(void)
 {
     static uint64_t next;
-    static int cleared;
-    if (!video_ok || __atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE)) return;
-    if (!__atomic_load_n(&osd_open, __ATOMIC_ACQUIRE) && !cleared) return;
+    static int cleared, drew;
+    if (!video_ok) return;
     uint64_t t, f;
     __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
     if (t < next) return;
     next = t + f / 50u;
-    if (!cleared) { memset(fb_va + 2u * FB_BYTES, 0, FB_BYTES); __asm__ volatile("dsb sy" ::: "memory"); cleared = 1; }
+    int want = __atomic_load_n(&osd_open, __ATOMIC_ACQUIRE) || toast_on();
+    int shown = __atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE);
+    uint64_t ls = __atomic_load_n(&last_show_t, __ATOMIC_ACQUIRE);
+    int stale = !shown || !ls || t - ls > f / 10u;            /* no picture for 0.1 s */
+    if (!stale) { drew = 0; return; }
+    if (!want && !drew) return;                               /* nothing to show or to take away */
+    if (shown && !osd_plane_ok()) return;                     /* would draw into the Amiga's page */
     if (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) return;   /* core 3 is presenting */
-    if (!__atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE)) {
-        if (!osd_plane_ok()) memset(fb_va + 2u * FB_BYTES, 0, FB_BYTES);   /* the menu is drawn into it */
+    if (!shown) {
+        if (!cleared || !osd_plane_ok()) {                    /* the menu is drawn into it */
+            volatile uint64_t *q = (volatile uint64_t *)(fb_va + 2u * FB_BYTES);
+            for (uint32_t i = 0; i < FB_BYTES / 8u; i++) q[i] = 0;
+        }
+        cleared = 1;
         show_frame_nl(fb_phys + 2u * FB_BYTES, 1);
-    }
+    } else if (last_phys) show_frame_nl(last_phys, 0);
+    drew = want;
     __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
 }
