@@ -224,20 +224,24 @@ void draw_logo(struct EmuLogo *logo, uint32_t start_x, uint32_t start_y)
    Emu68's own logos: small palette, runs of indices, its own colours -
    `logo=purple` doesn't touch it. The version number is part of the artwork;
    tools/mklogo_rgb.py bakes it in at release time. */
-static void draw_logo_rgb(uint32_t start_x, uint32_t start_y, uint32_t scale)
+static void draw_logo_rgb(uint32_t start_x, uint32_t start_y, uint32_t scale, uint32_t hfp)
 {
     /* svaki izvorni piksel postaje blok scale x scale: cjelobrojno skaliranje
        drži pixel slova verzije oštrima, a kernel mora nositi
-       sliku samo u njezinoj maloj veličini */
+       sliku samo u njezinoj maloj veličini.
+       BM-Amiga: hfp = horizontal pixels per source pixel (16.16), so a screen
+       that squeezes the signal (5:4 panel, 16:9 signal) still gets a round
+       ball. */
     uint16_t *row = (uint16_t *)((uintptr_t)framebuffer + pitch * start_y) + start_x;
     uint32_t x = 0;
     for (uint32_t i = 0; i + 1 < LOGO_AGA_RGB_LEN; i += 2) {
         uint32_t n = logo_aga_rgb[i];
         uint16_t c = LE16(logo_aga_rgb_pal[logo_aga_rgb[i + 1]]);
         while (n--) {
+            uint32_t x0 = (uint32_t)(((uint64_t)x * hfp) >> 16), x1 = (uint32_t)(((uint64_t)(x + 1) * hfp) >> 16);
             for (uint32_t dy = 0; dy < scale; dy++) {
-                uint16_t *p = row + dy * (pitch / 2) + x * scale;
-                for (uint32_t dx = 0; dx < scale; dx++) p[dx] = c;
+                uint16_t *p = row + dy * (pitch / 2);
+                for (uint32_t dx = x0; dx < x1; dx++) p[dx] = c;
             }
             if (++x >= LOGO_AGA_RGB_WIDTH) { row += scale * (pitch / 2); x = 0; }
         }
@@ -1142,14 +1146,27 @@ void display_logo()
     {
         /* oko tri četvrtine ekrana, u cijelim pikselima: 1:1 bio je
            desetina 1080p ekrana */
-        uint32_t sw = (sz.width * 3 / 4) / LOGO_AGA_RGB_WIDTH;
+        /* pixel shape from the screen's physical size (EDID, cm): wider
+           than 1 when the panel squeezes the signal */
+        uint64_t par_n = 1, par_d = 1;
+        {
+            extern int get_edid_block(uint32_t block, uint8_t *out);
+            static uint8_t ed[128];
+            if (get_edid_block(0, ed) == 0 && ed[0] == 0 && ed[1] == 0xff && ed[21] && ed[22]) {
+                uint64_t a = (uint64_t)ed[21] * sz.height, b = (uint64_t)ed[22] * sz.width;
+                if (a * 100 < b * 96 || a * 100 > b * 104) { par_n = b; par_d = a; }
+            }
+        }
+        uint32_t sw = (uint32_t)((sz.width * 3 / 4) * par_d / par_n / LOGO_AGA_RGB_WIDTH);
         uint32_t sh = (sz.height * 3 / 4) / LOGO_AGA_RGB_HEIGHT;
         uint32_t sc = sw < sh ? sw : sh;
         if (sc < 1) sc = 1;
-        uint32_t lw = LOGO_AGA_RGB_WIDTH * sc, lh = LOGO_AGA_RGB_HEIGHT * sc;
+        uint32_t hfp = (uint32_t)(((uint64_t)sc << 16) * par_n / par_d);
+        uint32_t lw = (uint32_t)(((uint64_t)LOGO_AGA_RGB_WIDTH * hfp) >> 16), lh = LOGO_AGA_RGB_HEIGHT * sc;
+        if (lw > sz.width) lw = sz.width;
         uint32_t lx = (sz.width > lw) ? (sz.width - lw) / 2 : 0;
         uint32_t ly = (sz.height > lh) ? (sz.height - lh) / 2 : 0;
-        draw_logo_rgb(lx, ly, sc);
+        draw_logo_rgb(lx, ly, sc, hfp);
         /* progress bar: two thirds of the picture's width, below it */
         pb_w = lw * 2u / 3u;
         pb_h = sz.height / 60u; if (pb_h < 12u) pb_h = 12u;

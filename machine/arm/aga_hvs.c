@@ -666,6 +666,21 @@ int aga_video_init_at(uint8_t *fbmem_va, uintptr_t fbmem_phys)
         return -1;
     }
 
+    {
+        extern int get_edid_block(uint32_t block, uint8_t *out);
+        static uint8_t ed[128];
+        phys_w = phys_h = 0;
+        if (get_edid_block(0, ed) == 0 && ed[0] == 0x00 && ed[1] == 0xff && ed[21] && ed[22]) {
+            uint32_t pw = ed[21], ph = ed[22];
+            /* only when the panel's shape really differs from the signal's
+               (more than 4 %) - TVs often report rounded sizes */
+            uint64_t a = (uint64_t)pw * disp_h * 100, b = (uint64_t)ph * disp_w * 100;
+            if (a * 100 < b * 96 || a * 100 > b * 104) { phys_w = pw; phys_h = ph; }
+            kprintf("[AGA] HVS: screen %ux%u cm, signal %ux%u%s\n", pw, ph, disp_w, disp_h,
+                    phys_w ? " - correcting the aspect" : "");
+        }
+    }
+
     fit();
 
     write_kernels();
@@ -733,6 +748,12 @@ static int scan_top;    /* 0 bottom, 1 top */
 #define SHAPE_WHOLE(x) ((x)==2 || (x)==4)
 #define SHAPE_BEAM(x) ((x)==4)
 static void set_source(void);
+/* BM-Amiga: the screen's physical shape from its EDID (cm). The output is
+   1080p50 so PAL runs at its own 50 Hz; a 5:4 or 4:3 monitor then squeezes
+   that 16:9 signal onto its panel. With the real shape known the picture is
+   drawn wider in signal pixels and comes out 4:3 on the glass again. 0 =
+   unknown or square pixels: nothing changes. */
+static uint32_t phys_w, phys_h;
 static void fit(void)
 {
     uint32_t aw = disp_w - disp_w * (uint32_t)border_x / 100, ah = disp_h - disp_h * (uint32_t)border_y / 100;
@@ -744,6 +765,7 @@ static void fit(void)
                                               { 16, 9 }, { 16, 10 }, { 21, 9 }, { 32, 9 } };
         uint64_t sw = (uint64_t)crop_w * (scale_mode == 3 ? 500 : frame_ntsc ? 430 : 520), sh = (uint64_t)crop_h * 1000;   /* oblik */
         if (scale_mode >= 4) { sw = shape[scale_mode][0]; sh = shape[scale_mode][1]; }
+        if (phys_w && phys_h) { sw *= (uint64_t)disp_w * phys_h; sh *= (uint64_t)disp_h * phys_w; }
         if ((uint64_t)aw * sh <= (uint64_t)ah * sw) { dst_w = aw; dst_h = (uint32_t)(aw * sh / sw); }
         else                                        { dst_h = ah; dst_w = (uint32_t)(ah * sw / sh); }
         if (scale_mode == 1 && dst_h >= crop_h) {
