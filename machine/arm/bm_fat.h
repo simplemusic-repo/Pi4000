@@ -20,6 +20,7 @@ typedef struct {
     uint32_t dir_nclus;     /* its clusters, when dir_contig                 */
     uint32_t slot_first;    /* its first directory slot (long name / file)   */
     uint32_t slot_short;    /* its last slot (short entry / last name)       */
+    uint32_t mtime;         /* last change, DOS format: date << 16 | time    */
 } bm_file_t;
 
 /* Mount the n-th FAT32 or exFAT partition of the card (1 = boot, 2 = data). */
@@ -74,5 +75,9 @@ int bm_fat_truncate(bm_file_t *f, uint64_t size);
 int bm_fat_delete(const char *path);
 /* Move / rename: the object at `from` becomes `name` in directory `todir`. */
 int bm_fat_rename(const char *from, const char *todir, const char *name);
+
+/* Size and free space of the mounted partition, in bytes. The first call
+   may take a moment (FAT32: the whole FAT is counted once). 0 = ok. */
+int bm_fat_space(uint64_t *total, uint64_t *free);
 
 #endif

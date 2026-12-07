@@ -1806,7 +1806,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME,
-       OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART,
+       OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
     "SCANLINES", "SHAPE", "CRT MASK", "LOOK", "SIZE", "SCALE", "BRIGHTNESS", "GAMMA",
@@ -1817,7 +1817,7 @@ static const char *const osd_label[OI_N] = {
     "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
     "SOUND OUTPUT", "KEYBOARD JOYSTICK",
     "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER", "KEYBOARD INFO", "TIMES (MS)",
-    "SAVE", "DEFAULTS", "RESTART",
+    "SAVE", "DEFAULTS", "RESTART", "POWER OFF",
     "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU", "DRIVES",
 };
 static const char *const osd_label_de[OI_N] = {
@@ -1829,14 +1829,14 @@ static const char *const osd_label_de[OI_N] = {
     "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
     "TON-AUSGANG", "TASTATUR-JOYSTICK",
     "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER", "TASTATUR-INFO", "ZEITEN (MS)",
-    "SPEICHERN", "STANDARD", "NEUSTART",
+    "SPEICHERN", "STANDARD", "NEUSTART", "AUSSCHALTEN",
     "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE", "LAUFWERKE",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_DRIVES, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_CLOSE };
+                                        OI_CAT_DRIVES, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
                                            OI_KBJOY, OI_AMIGA_RESET };   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
@@ -1845,7 +1845,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
-static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE, OI_KBINFO };
+static const uint8_t osd_list_menu[] = { OI_LANG, OI_PAUSE };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
@@ -2014,6 +2014,7 @@ static void osd_value_text(int item, char *buf)
         else s = bm_osd_needs_restart() ? (osd_en() ? "+ RESTART" : "+ NEUSTART") : "";
         break;
     case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
+    case OI_ACT_OFF:     s = osd_confirm == OI_ACT_OFF ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
     case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU:
     case OI_CAT_DRIVES:
@@ -2355,6 +2356,11 @@ static void osd_action(int item)
     if (osd_confirm != item) { osd_confirm = item; return; }   /* second Enter does it */
     osd_confirm = 0;
     if (item == OI_ACT_RESTART) bm_osd_restart();
+    if (item == OI_ACT_OFF) {                     /* core 2 finishes it (bm_cfg.c) */
+        extern void bm_osd_shutdown(void);
+        bm_osd_shutdown();
+        frf_osd_set_cpu_pause(0);                 /* the Amiga may still write back its disk buffers */
+    }
     if (item == OI_ACT_SAVE) {
         int d[BMD_N];
         osd_disp_gather(d);
@@ -2472,6 +2478,9 @@ void aga_osd_tick(void)
 
 int aga_osd_key(int code, int up)
 {
+    {   extern int bm_osd_off_state(void);       /* switching off: no more keys for anyone */
+        if (bm_osd_off_state()) { (void)code; (void)up; return 1; }
+    }
     __atomic_add_fetch(&frf_osd_key_calls,1u,__ATOMIC_RELAXED);
     __atomic_store_n(&frf_osd_last_key,(uint32_t)(code | (up?0x80:0)),__ATOMIC_RELAXED);
     static int lctrl, lalt, lshift;
@@ -2965,6 +2974,11 @@ static void osd_draw(const struct osd_fb *f)
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);          /* frame */
     osd_fill(f, x, y, w, h, back);
     const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "PI4000 SETTINGS" : "PI4000 EINSTELLUNGEN");
+    {   extern int bm_osd_off_state(void);
+        int st = bm_osd_off_state();
+        if (st == 1) t = osd_en() ? "POWERING OFF - PLEASE WAIT" : "AUSSCHALTEN - BITTE WARTEN";
+        else if (st == 2) t = osd_en() ? "YOU CAN SWITCH OFF NOW" : "JETZT AUSSCHALTEN";
+    }
     osd_text(f, x + 10, y + 4, t, white);
     osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);  /* orange accent line */
     if (first > 0) osd_text(f, x + w - 22, y + 4, "<", orange);

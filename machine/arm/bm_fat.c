@@ -177,9 +177,10 @@ static int mount_exfat(uint32_t lba, const uint8_t *s)
     return 0;
 }
 
+static int64_t f_free;
 static int fat_mount_nl(int nth)
 {
-    f_ok = 0; f_exfat = 0;
+    f_ok = 0; f_exfat = 0; f_free = -1;
     sec_lba = 0xffffffffu;
     sec_dirty = 0;
     uint8_t *s = load(0);
@@ -321,6 +322,7 @@ static int walk_fat32(const bm_file_t *dir, walk_fn cb, void *ctx, int all)
             f.size = le32(d + 28);
             f.is_dir = (d[11] & 0x10) != 0;
             f.attr = d[11];
+            f.mtime = (uint32_t)le16(d + 24) << 16 | le16(d + 22);
             f.dirent_lba = dpos_lba(&p);
             f.dirent_off = (uint16_t)p.off;
             fill_parent(&f, &ch, dir->clus);
@@ -350,6 +352,7 @@ static int walk_exfat(const bm_file_t *dir, walk_fn cb, void *ctx, int all)
             memset(&f, 0, sizeof f);
             int nsec = d[1];
             f.attr = (uint8_t)le16(d + 4);
+            f.mtime = le32(d + 12);
             f.is_dir = (f.attr & 0x10) != 0;
             f.dirent_lba = dpos_lba(&p);
             f.dirent_off = (uint16_t)p.off;
@@ -548,11 +551,13 @@ static uint32_t alloc_exfat(uint32_t hint)
     return 0;
 }
 
+static int64_t f_free = -1;          /* free clusters, -1 = not counted yet */
+
 static uint32_t alloc_one(void)
 {
     uint32_t h = f_hint < 2 || f_hint >= f_nclus ? 2 : f_hint;
     uint32_t c = f_exfat ? alloc_exfat(h) : alloc_fat32(h);
-    if (c) f_hint = c + 1;
+    if (c) { f_hint = c + 1; if (f_free > 0) f_free--; }
     return c;
 }
 
@@ -561,6 +566,37 @@ static void free_one(uint32_t c)
     if (f_exfat) { bmp_set(c, 0); fat_set(c, 0); }
     else fat_set(c, 0);
     if (c < f_hint) f_hint = c;
+    if (f_free >= 0) f_free++;
+}
+
+static int fat_space_nl(uint64_t *total, uint64_t *freeb)
+{
+    if (!f_ok) return -1;
+    uint32_t n = f_nclus - 2;
+    if (f_free < 0) {
+        uint64_t used = 0;
+        if (f_exfat) {                           /* bits set in the allocation bitmap */
+            uint32_t bytes = (n + 7) / 8;
+            for (uint32_t o = 0; o < bytes; o += 512) {
+                uint32_t lba, by; uint8_t m;
+                if (bmp_bit(2 + o * 8, &lba, &by, &m)) return -2;
+                uint8_t *s = load(lba);
+                if (!s) return -3;
+                uint32_t k = bytes - o < 512 ? bytes - o : 512;
+                for (uint32_t i = 0; i < k; i++) used += (uint64_t)__builtin_popcount(s[i]);
+            }
+        } else {                                 /* entries that are not 0 in the FAT */
+            for (uint32_t c = 2; c < f_nclus; c++) {
+                uint8_t *s = load(f_fat + c / 128u);
+                if (!s) return -3;
+                if (le32(s + (c % 128u) * 4u) & 0x0fffffffu) used++;
+            }
+        }
+        f_free = used > n ? 0 : (int64_t)(n - used);
+    }
+    *total = (uint64_t)n * cbytes();
+    *freeb = (uint64_t)f_free * cbytes();
+    return 0;
 }
 
 static void free_chain(const chain_t *ch)
@@ -618,9 +654,15 @@ static void fsinfo_unknown(void)
 
 /* ---- names ------------------------------------------------------------------ */
 
-/* everything gets one date: 6 Dec 2026, 12:00 (the Pi has no clock) */
-#define FAT_DATE ((uint16_t)(((2026 - 1980) << 9) | (12 << 5) | 6))
-#define FAT_TIME ((uint16_t)(12 << 11))
+/* new and changed entries get the Amiga's clock (bm_rtc.c), or 6 Dec 2026 */
+uint32_t bm_rtc_dos(void) __attribute__((weak));
+static uint32_t now_dos(void)
+{
+    if (bm_rtc_dos) return bm_rtc_dos();
+    return ((uint32_t)(((2026 - 1980) << 9) | (12 << 5) | 6) << 16) | (12u << 11);
+}
+#define FAT_DATE ((uint16_t)(now_dos() >> 16))
+#define FAT_TIME ((uint16_t)now_dos())
 
 static int name_ok(const char *n)
 {
@@ -840,6 +882,7 @@ static int add_entry(bm_file_t *dir, const char *name, uint8_t attr, uint32_t cl
         if (set_io(&f, buf, n, 1)) return BM_FAT_E_IO;
         f.clus = clus; f.size = size; f.contig = contig;
         f.is_dir = (attr & 0x10) != 0; f.attr = attr;
+        f.mtime = ts;
         if (out) *out = f;
         return 0;
     }
@@ -887,6 +930,7 @@ static int add_entry(bm_file_t *dir, const char *name, uint8_t attr, uint32_t cl
         out->clus = clus; out->size = (attr & 0x10) ? 0 : size;
         out->dirent_lba = dpos_lba(&p); out->dirent_off = (uint16_t)p.off;
         out->is_dir = (attr & 0x10) != 0; out->attr = attr;
+        out->mtime = now_dos();
         fill_parent(out, &dch, dir->clus);
         out->slot_first = first; out->slot_short = p.slot;
     }
@@ -1187,3 +1231,5 @@ int bm_fat_truncate(bm_file_t *f, uint64_t size) { fat_lock(); int r = fat_trunc
 int bm_fat_delete(const char *path) { fat_lock(); int r = fat_delete_nl(path); fat_unlock(); return r; }
 int bm_fat_rename(const char *from, const char *todir, const char *name)
 { fat_lock(); int r = fat_rename_nl(from, todir, name); fat_unlock(); return r; }
+int bm_fat_space(uint64_t *total, uint64_t *freeb)
+{ fat_lock(); int r = fat_space_nl(total, freeb); fat_unlock(); return r; }

@@ -293,7 +293,7 @@ static int xfer(struct unit *u, uint32_t lba, uint32_t n, uint8_t *buf, int wr)
 #define OBJ_MAX   8192
 #define OBJ_PATH  232
 #define HASH_N    4096
-struct obj { uint32_t next; uint16_t unit; uint8_t isdir, pad; uint32_t size; char path[OBJ_PATH]; };
+struct obj { uint32_t next; uint16_t unit; uint8_t isdir, pad; uint32_t size, mtime; char path[OBJ_PATH]; };
 static struct obj *objs;            /* objs[key - 1] */
 static uint32_t nobj, *hash_head;
 static uint8_t *stage;              /* cached staging for file reads */
@@ -346,13 +346,30 @@ static struct obj *obj_at(uint32_t key, int unit)
     return &objs[key - 1];
 }
 
-/* 6 Dec 2026, as AmigaDOS days since 1 Jan 1978: one date for everything */
-#define FS_DAYS 17883u
-
-static void info_out(volatile struct bmhd_fsinfo *fi, uint32_t key, int type, uint32_t size, const char *name)
+/* a DOS date/time (date << 16 | time, as FAT keeps it) as AmigaDOS days
+   since 1 Jan 1978, minutes, ticks; 0 = unknown: 6 Dec 2026, 12:00 */
+static void dos_to_amiga(uint32_t dos, uint32_t *days, uint32_t *mins, uint32_t *ticks)
 {
+    uint32_t d = dos >> 16, t = dos & 0xffffu;
+    int y = 1980 + (int)(d >> 9), m = (int)((d >> 5) & 15), dd = (int)(d & 31);
+    if (!dos || m < 1 || m > 12 || dd < 1) { *days = 17871u; *mins = 12 * 60; *ticks = 0; return; }
+    static const uint16_t cum[12] = { 0,31,59,90,120,151,181,212,243,273,304,334 };
+    uint32_t n = 0;
+    for (int yy = 1978; yy < y; yy++) n += (yy % 4 == 0 && (yy % 100 || yy % 400 == 0)) ? 366 : 365;
+    n += cum[m - 1] + (uint32_t)(dd - 1);
+    if (m > 2 && y % 4 == 0 && (y % 100 || y % 400 == 0)) n++;
+    *days = n;
+    *mins = (t >> 11) * 60u + ((t >> 5) & 63u);
+    *ticks = (t & 31u) * 2u * 50u;
+}
+
+static void info_out(volatile struct bmhd_fsinfo *fi, uint32_t key, int type, uint32_t size, const char *name,
+                     uint32_t mtime)
+{
+    uint32_t days, mins, ticks;
+    dos_to_amiga(mtime, &days, &mins, &ticks);
     fi->key = key; fi->type = (uint32_t)type; fi->size = size;
-    fi->days = FS_DAYS; fi->mins = 12 * 60; fi->ticks = 0;
+    fi->days = days; fi->mins = mins; fi->ticks = ticks;
     int i = 0;
     for (; name[i] && i < 107; i++) fi->name[i] = name[i];
     fi->name[i] = 0;
@@ -407,7 +424,7 @@ static int32_t fs_lookup(int un, uint32_t parent, const char *name, volatile str
     if (fs_path(un, parent, name, path, sizeof path)) return -205;
     if ((int)strlen(path) <= rootlen) {
         uint32_t k = obj_get(un, u->file, 1, 0);
-        info_out(fi, k, 3, 0, u->info.volname);
+        info_out(fi, k, 3, 0, u->info.volname, 0);
         return (int32_t)k;
     }
     bm_file_t f;
@@ -415,13 +432,14 @@ static int32_t fs_lookup(int un, uint32_t parent, const char *name, volatile str
     uint32_t size = f.is_dir ? 0 : f.size > 0xffffffffull ? 0xffffffffu : (uint32_t)f.size;
     uint32_t k = obj_get(un, path, f.is_dir, size);
     if (!k) return -103;
-    info_out(fi, k, f.is_dir ? 1 : 2, size, f.name[0] ? f.name : last_comp(path));
+    objs[k - 1].mtime = f.mtime;
+    info_out(fi, k, f.is_dir ? 1 : 2, size, f.name[0] ? f.name : last_comp(path), f.mtime);
     return (int32_t)k;
 }
 
 /* the entries of one directory, kept while it is being listed */
 #define DC_MAX 4096
-struct dent { char name[96]; uint32_t size; uint8_t isdir; };
+struct dent { char name[96]; uint32_t size, mtime; uint8_t isdir; };
 static struct dent *dcache;
 static uint32_t dcache_key;
 static int dcache_n;
@@ -433,6 +451,7 @@ static int dc_cb(const bm_file_t *f, void *v)
     scopy(d->name, f->name, (int)strlen(f->name), sizeof d->name);
     d->size = f->is_dir ? 0 : f->size > 0xffffffffull ? 0xffffffffu : (uint32_t)f->size;
     d->isdir = f->is_dir;
+    d->mtime = f->mtime;
     return 0;
 }
 static int32_t fs_next(int un, uint32_t key, uint32_t index, volatile struct bmhd_fsinfo *fi)
@@ -449,7 +468,7 @@ static int32_t fs_next(int un, uint32_t key, uint32_t index, volatile struct bmh
     }
     if ((int)index >= dcache_n) return -10;     /* no more entries */
     struct dent *e = &dcache[index];
-    info_out(fi, 0, e->isdir ? 1 : 2, e->size, e->name);
+    info_out(fi, 0, e->isdir ? 1 : 2, e->size, e->name, e->mtime);
     return (int32_t)index;
 }
 
@@ -595,7 +614,8 @@ static int32_t fs_create(int un, uint32_t parent, const char *name, int keep, in
     uint32_t k = obj_get(un, path, f.is_dir, size);
     if (!k) return -103;
     rc_forget(k);
-    info_out(fi, k, f.is_dir ? 1 : 2, size, leaf);
+    objs[k - 1].mtime = f.mtime;
+    info_out(fi, k, f.is_dir ? 1 : 2, size, leaf, f.mtime);
     return (int32_t)k;
 }
 
@@ -619,6 +639,7 @@ static int32_t fs_write(int un, uint32_t key, uint32_t off, uint32_t len, const 
     if (r) { wkey = 0; return r; }
     struct obj *o = obj_at(key, un);
     o->size = (uint32_t)wfile.size;
+    { extern uint32_t bm_rtc_dos(void) __attribute__((weak)); if (bm_rtc_dos) o->mtime = bm_rtc_dos(); }
     rc_forget(key);
     return (int32_t)len;
 }
@@ -669,12 +690,14 @@ static int32_t fs_rename(int un, uint32_t k1, const char *n1, uint32_t k2, const
     return 0;
 }
 
+volatile uint64_t bm_hd_last_req;     /* when the Amiga last used a drive (switching off) */
 void bm_hd_service(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
     if (!s || s->state != BMHD_REQ) return;
     __asm__ volatile("dmb ish" ::: "memory");
     s->state = BMHD_BUSY;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(bm_hd_last_req));
     uint32_t seq = s->seq, cmd = s->cmd, un = s->unit, lba = s->lba, n = s->count;
     int32_t res;
     volatile struct bmhd_fsinfo *fi = (volatile struct bmhd_fsinfo *)s->data;
@@ -693,13 +716,23 @@ void bm_hd_service(void)
             if (!o) { res = -1; break; }
             int root = strlen(o->path) <= strlen(units[un].file);
             info_out(fi, lba, root ? 3 : o->isdir ? 1 : 2, o->size,
-                     root ? units[un].info.volname : last_comp(o->path));
+                     root ? units[un].info.volname : last_comp(o->path), root ? 0 : o->mtime);
             res = (int32_t)lba;
             break;
         }
         case BMHD_FS_NEXT:   res = fs_next((int)un, lba, n, fi); break;
         case BMHD_FS_READ:   res = fs_read((int)un, lba, s->arg, n, s->data); break;
         case BMHD_FS_PARENT: res = fs_parent((int)un, lba); break;
+        case BMHD_FS_INFO: {                     /* the card's data partition, in 512-byte blocks */
+            uint64_t tot = 0, fr = 0;
+            if (bm_fat_space(&tot, &fr)) { res = -1; break; }
+            uint32_t *o = (uint32_t *)(void *)s->data;
+            tot /= 512u; fr /= 512u;
+            o[0] = tot > 0x7fffffffu ? 0x7fffffffu : (uint32_t)tot;
+            o[1] = fr > 0x7fffffffu ? 0x7fffffffu : (uint32_t)fr;
+            res = 0;
+            break;
+        }
         case BMHD_FS_CREATE: case BMHD_FS_MKDIR: case BMHD_FS_WRITE:
         case BMHD_FS_SETSIZE: case BMHD_FS_DELETE: case BMHD_FS_RENAME: {
             if (units[un].readonly) { res = -214; break; }   /* ERROR_DISK_WRITE_PROTECTED */

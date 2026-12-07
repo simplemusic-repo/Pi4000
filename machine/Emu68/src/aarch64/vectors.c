@@ -1236,6 +1236,11 @@ int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA
     if (frf_vcia_write(far, size, value)) return 1;
+    if ((far & 0xffffffffu) >= 0xDC0000 && (far & 0xffffffffu) < 0xDD0000) {   /* Pi4000: the A4000 clock */
+        extern void bm_rtc_write(uint32_t addr, int size, uint32_t value);
+        bm_rtc_write((uint32_t)far, size, (uint32_t)value);
+        return 1;
+    }
     if (frf_virtual_aga_picture_write(far, size, value)) return 1;
     if (far==0xDFF1F2 && size==2 && (value&0xffffu)==0x5A0Fu) { aga_video_request_rtg_return(); return 1; }
     /* FRF standalone runtime ADF commands must work with aga_mode == 1.
@@ -1556,6 +1561,11 @@ int SYSReadValFromAddr(uint64_t *value, uint64_t *value2, int size, uint64_t far
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA
     if (frf_vcia_read(far, size, value)) return 1;
+    if (far >= 0xDC0000 && far < 0xDD0000) {              /* Pi4000: the A4000 clock (bm_rtc.c) */
+        extern uint32_t bm_rtc_read(uint32_t addr, int size);
+        *value = bm_rtc_read((uint32_t)far, size);
+        return 1;
+    }
     if (far == 0xDFF1F2 && size == 2) {
 #ifdef FRF_SNAP_DEV_CAPTURE
         if(frf_snap_query){
@@ -1858,6 +1868,11 @@ int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA
     if (frf_vcia_write(far, size, value)) return 1;
+    if ((far & 0xffffffffu) >= 0xDC0000 && (far & 0xffffffffu) < 0xDD0000) {   /* Pi4000: the A4000 clock */
+        extern void bm_rtc_write(uint32_t addr, int size, uint32_t value);
+        bm_rtc_write((uint32_t)far, size, (uint32_t)value);
+        return 1;
+    }
     if (frf_virtual_aga_picture_write(far, size, value)) return 1;
     if (far==0xDFF1F2 && size==2 && (value&0xffffu)==0x5A0Fu) { aga_video_request_rtg_return(); return 1; }
     /* FRF standalone runtime ADF commands must work with aga_mode == 1.

@@ -17,6 +17,7 @@ int main(int argc, char **argv)
     bm_file_t f;
     if (bm_fat_find("amiga/rom/aros-rom.bin", &f)) { puts("FAIL no rom"); return 1; }
     printf("aros-rom.bin %llu bytes\n", (unsigned long long)f.size);
+    { uint64_t t, fr; if (bm_fat_space(&t, &fr) == 0) printf("space: %llu MB, %llu MB free\n", (unsigned long long)(t >> 20), (unsigned long long)(fr >> 20)); }
     /* a big file over 4 GB, sparse-ish: write at 4.5 GB */
     if (argc > 2) {
         if (bm_fat_create("amiga/hdf", "big.hdf", 0, &f)) { puts("FAIL create big"); return 1; }

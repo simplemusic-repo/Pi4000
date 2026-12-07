@@ -535,6 +535,7 @@ void bm_cfg_boot(void)
     sd_err = rc_sd ? rc_sd : rc_fat ? -100 + rc_fat : 0;
     if (!rc_sd && !rc_fat) {
         sd_ok = 1;
+        { extern void bm_rtc_boot(void); bm_rtc_boot(); }   /* the Amiga's clock goes on */
         uint32_t n = 0;
         uint8_t *ini = load_file("amiga/bm-amiga.ini", &n);
         if (ini) {
@@ -1143,6 +1144,37 @@ void bm_osd_defaults(void)
 {
     if (sel_cfg < 0) return;
     sys_from_text(&msys, def_text_for(cfgs[sel_cfg].file, cfgs[sel_cfg].text));
+}
+
+/* F11 -> AUSSCHALTEN: wait until the Amiga leaves its drives alone (its
+   file systems write their buffers a few seconds after the last change),
+   then stop it, save floppies and the clock - and say so. Core 2. */
+static volatile int off_state;          /* 0, 1 waiting, 2 safe to switch off */
+static uint64_t off_since;
+void bm_osd_shutdown(void)
+{
+    if (off_state) return;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(off_since));
+    off_state = 1;
+    kprintf("[BM-CFG] switching off: waiting for the drives\n");
+}
+int bm_osd_off_state(void) { return off_state; }
+void bm_off_service(void)
+{
+    extern volatile uint64_t bm_hd_last_req;
+    extern void frf_osd_set_cpu_pause(int on);
+    extern int bm_rtc_save(void);
+    if (off_state != 1) return;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    uint64_t last = bm_hd_last_req > off_since ? bm_hd_last_req : off_since;
+    if (t - last < 3 * f && t - off_since < 15 * f) return;   /* 3 s quiet, 15 s at most */
+    frf_osd_set_cpu_pause(1);
+    bm_adf_flush_all();
+    if (sd_ok) bm_rtc_save();
+    off_state = 2;
+    kprintf("[BM-CFG] safe to switch off\n");
 }
 
 void bm_osd_restart(void)

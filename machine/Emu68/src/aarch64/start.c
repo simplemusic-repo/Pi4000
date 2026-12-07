@@ -541,6 +541,8 @@ void secondary_boot(void)
             aga_hdmi_service();
             bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
             { extern void bm_adf_service(void); bm_adf_service(); }   /* written floppies -> ADF files */
+            { extern void bm_rtc_service(void); bm_rtc_service(); }   /* the clock -> amiga/uhr.txt */
+            { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
             aga_nap();

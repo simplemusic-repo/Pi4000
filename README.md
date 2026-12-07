@@ -35,6 +35,9 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - USB-Tastatur, -Maus und -Controller (Pi 3)
 - RTG (Picasso96) mit VideoCore.card – Treiber und Einrichtungsskript liegen bei
 - solange ein Menü offen ist, steht der Amiga still
+- Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/uhr.txt` gemerkt
+- F11 → **AUSSCHALTEN**: wartet, bis der Amiga seine Laufwerke in Ruhe lässt,
+  sichert Disketten und Uhr und meldet dann „JETZT AUSSCHALTEN“
 
 ## Schnellstart
 
@@ -65,6 +68,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/hdd/RTG` | RTG-Treiber VideoCore.card für Picasso96, das Einrichtungsskript `VideoCore-Einrichten` (Doppelklick auf dem Amiga) und eine Anleitung (`LIESMICH.txt`) – als Laufwerk `RTG:` einbinden |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
+| `amiga/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
 | `amiga/log.txt` | Nur zur Fehlersuche: eine leere Datei dieses Namens anlegen, dann schreibt Pi4000 alle 5 s ein Tastatur-Protokoll hinein |
 
 Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten

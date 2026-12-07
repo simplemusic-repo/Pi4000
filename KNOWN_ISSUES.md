@@ -6,8 +6,7 @@
   noch wenig getestet). Die Zeile TREIBER zeigt, wie viele Laufwerke beim
   Start eingebunden wurden. Ordner sind les- und schreibbar (neu in v0.27,
   noch wenig getestet); Schutzbits, Kommentare und Datum speichert FAT/exFAT
-  nicht – alle Dateien haben dasselbe Datum, und der freie Platz, den die
-  Workbench anzeigt, ist nur ein Schätzwert. Dateien über 4 GB in einem
+  nicht; das Datum neuer Dateien kommt von der Uhr des Amiga. Dateien über 4 GB in einem
   Ordner kann AmigaOS nicht öffnen (als `.hdf` geht es).
 - **Ton über die Klinke:** nur auf dem Pi 3.
 - **Pi-Register:** die Hardware des Pi ist für den Amiga weiter erreichbar
@@ -35,3 +34,7 @@
   v0.05). Falls Ton oder Bild deswegen stocken: `aga.nosleep` in
   `cmdline.txt` auf der Boot-Partition eintragen, dann läuft alles wieder
   ständig mit voller Leistung.
+- **Uhr:** der Pi hat keine eigene Uhr. Die Zeit des Amiga läuft weiter, solange
+  der Pi an ist, und wird jede Minute gemerkt; nach dem Einschalten geht sie
+  vom letzten Stand aus weiter (die ausgeschaltete Zeit fehlt). Einmal unter
+  Prefs/Time stellen, dann stimmt sie bis auf diese Lücke.

@@ -466,11 +466,14 @@ static void fill_fib(struct FS *fs, UBYTE *fib, ULONG diskkey)
 
 static void info_fill(struct FS *fs, struct InfoData *id)
 {
+    ULONG sp[2] = { 0, 0 };
+    LONG r = fs_call_in(fs, BMHD_FS_INFO, 0, 0, 0, 0, 0, 0, sp, sizeof sp);
     memset(id, 0, sizeof *id);
     id->id_UnitNumber = (LONG)fs->unit;
     id->id_DiskState = fs->d->mb->unit_info[fs->unit].readonly ? 80 : 82;   /* ID_WRITE_PROTECTED / ID_VALIDATED */
-    id->id_NumBlocks = 8000000;                  /* about 4 GB, half of it free: the card's real */
-    id->id_NumBlocksUsed = 4000000;              /* numbers would cost a scan of the whole FAT */
+    id->id_NumBlocks = 8000000;                  /* the card's numbers, or about 4 GB half free */
+    id->id_NumBlocksUsed = 4000000;
+    if (r >= 0 && sp[0]) { id->id_NumBlocks = (LONG)sp[0]; id->id_NumBlocksUsed = (LONG)(sp[0] - sp[1]); }
     id->id_BytesPerBlock = 512;
     id->id_DiskType = 0x444F5300;                /* ID_DOS_DISK */
     id->id_VolumeNode = MKBADDR(fs->vol);

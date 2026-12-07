@@ -36,7 +36,8 @@ enum { BMHD_READ = 1, BMHD_WRITE = 2,
        BMHD_FS_WRITE = 10,   /* lba = key, arg = offset, count = bytes in data -> result n  */
        BMHD_FS_SETSIZE = 11, /* lba = key, arg = new size -> result 0                        */
        BMHD_FS_DELETE = 12,  /* lba = parent key, data = name -> result 0                    */
-       BMHD_FS_RENAME = 13 };/* lba = key 1, arg = key 2, data = name1 \0 name2 -> result 0 */
+       BMHD_FS_RENAME = 13,  /* lba = key 1, arg = key 2, data = name1 \0 name2 -> result 0 */
+       BMHD_FS_INFO = 14 };  /* -> data: uint32 blocks in all, free (512 bytes each)        */
 
 #define BMHD_UF_FOLDER 1u    /* bmhd_unit.flags: a folder, not an image */
 
