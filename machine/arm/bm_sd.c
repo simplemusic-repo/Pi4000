@@ -20,7 +20,8 @@
 #define PERI        0                       /* Pi 4: not supported yet     */
 #endif
 #define SDHOST      (PERI + 0x202000ul)
-#define PM_BASE     (0xf2000000ul + 0x100000ul)   /* same offset on Pi 3 and Pi 4 */
+#define PM_BASE     (0xf2000000ul + 0x100000ul)
+#define GPIO_BASE   (PERI + 0x200000ul)   /* same offset on Pi 3 and Pi 4 */
 
 #define SDCMD   0x00
 #define SDARG   0x04
@@ -97,6 +98,51 @@ static void delay_us(uint32_t us)
     while (now_us() < end) {}
 }
 
+static inline uint32_t grd(uint32_t off)
+{
+    uint32_t v = *(volatile uint32_t *)(GPIO_BASE + off);
+#ifdef __AARCH64EB__
+    v = __builtin_bswap32(v);
+#endif
+    return v;
+}
+static inline void gwr(uint32_t off, uint32_t v)
+{
+#ifdef __AARCH64EB__
+    v = __builtin_bswap32(v);
+#endif
+    *(volatile uint32_t *)(GPIO_BASE + off) = v;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+/* GPIO 48-53 to SDHOST (ALT0), pull-ups on CMD and DAT0-3 (49-53), none on
+   CLK (48) - as Linux' device tree and Plan 9's sdhostinit do. After the
+   firmware they may still be routed to the other SD controller (Arasan). */
+static void route_pins(void)
+{
+    uint32_t f4 = grd(0x10), f5 = grd(0x14);
+    f4 &= ~((7u << 24) | (7u << 27));                 /* pins 48, 49 */
+    f4 |=  (4u << 24) | (4u << 27);                   /* ALT0 */
+    f5 &= ~0xfffu;                                    /* pins 50-53 */
+    f5 |=  (4u << 0) | (4u << 3) | (4u << 6) | (4u << 9);
+    gwr(0x10, f4);
+    gwr(0x14, f5);
+    /* BCM2837 pull procedure: GPPUD, wait, GPPUDCLK1, wait, release */
+    gwr(0x94, 2);                                     /* pull-up */
+    delay_us(5);
+    gwr(0x9c, (1u << (49 - 32)) | (1u << (50 - 32)) | (1u << (51 - 32)) |
+              (1u << (52 - 32)) | (1u << (53 - 32)));
+    delay_us(5);
+    gwr(0x94, 0);
+    gwr(0x9c, 0);
+    gwr(0x94, 0);                                     /* pin 48 (CLK): no pull */
+    delay_us(5);
+    gwr(0x9c, 1u << (48 - 32));
+    delay_us(5);
+    gwr(0x94, 0);
+    gwr(0x9c, 0);
+}
+
 static void set_clock(uint32_t hz)
 {
     uint32_t div = s_core_hz / hz;
@@ -112,8 +158,11 @@ static void set_clock(uint32_t hz)
 /* Issue a command; flags as CMD_*; returns 0 or <0. */
 static int cmd(uint32_t idx, uint32_t arg, uint32_t flags, int ignore_crc)
 {
+    /* a previous command that failed may still show NEW together with
+       FAIL (Plan 9's sdhostcmd treats Start|Failed as finished) */
     uint64_t t0 = now_us();
-    while (rd(SDCMD) & CMD_NEW)
+    uint32_t c;
+    while (((c = rd(SDCMD)) & (CMD_NEW | CMD_FAIL)) == CMD_NEW)
         if (now_us() - t0 > 100000) return -1;
 
     uint32_t hsts = rd(SDHSTS);
@@ -123,8 +172,7 @@ static int cmd(uint32_t idx, uint32_t arg, uint32_t flags, int ignore_crc)
     wr(SDCMD, (idx & 0x3fu) | flags | CMD_NEW);
 
     t0 = now_us();
-    uint32_t c;
-    while ((c = rd(SDCMD)) & CMD_NEW)
+    while (((c = rd(SDCMD)) & (CMD_NEW | CMD_FAIL)) == CMD_NEW)
         if (now_us() - t0 > 500000) return -2;
 
     if (c & CMD_FAIL) {
@@ -179,6 +227,8 @@ int bm_sd_init(void)
         s_core_hz = get_clock_rate(4);          /* CORE clock */
         if (s_core_hz < 100000000u || s_core_hz > 600000000u) s_core_hz = 250000000u;
     }
+
+    route_pins();
 
     /* controller reset (Linux bcm2835_reset_internal) */
     wr(SDVDD, 0);
