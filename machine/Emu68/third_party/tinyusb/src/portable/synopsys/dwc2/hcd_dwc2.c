@@ -277,6 +277,17 @@ TU_ATTR_ALWAYS_INLINE static inline uint16_t channel_enable(dwc2_regs_t* dwc2, d
   if (next_periodic_frame) {
     // Prevent the USB interrupt from consuming the selected frame before
     // HCCHAR.CHENA is written. Queue-space waits happen before this helper.
+#ifdef FRF_USB_TINYUSB
+    // Pi4000: a periodic start-split goes out in microframe 7, as Linux's
+    // dwc_otg schedules it (qh->sched_frame |= 7): the complete-splits then
+    // fall into microframes 1-3 of the next frame, inside the hub TT's
+    // budget. Started in any microframe, a keyboard behind the Pi 3's hub
+    // went silent for good now and then - its channel enabled, nothing ever
+    // happening. Waits at most one frame (1 ms) on this core-1-only path.
+    if ((channel->hcsplt & HCSPLT_SPLITEN) && !(channel->hcsplt & HCSPLT_COMPLSPLT)) {
+      for (uint32_t guard = 0; guard < 200000u && (dwc2->hfnum & 7u) != 6u; guard++) {}
+    }
+#endif
     const uint32_t gahbcfg = dwc2->gahbcfg;
     dwc2->gahbcfg          = gahbcfg & ~GAHBCFG_GINT;
     const uint32_t hfnum   = dwc2->hfnum;

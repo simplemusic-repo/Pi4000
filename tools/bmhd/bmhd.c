@@ -56,7 +56,7 @@ static LONG xfer1(struct BMHDDev *d, ULONG unit, ULONG lba, ULONG n, UBYTE *buf,
     volatile struct bmhd_shared *m = d->mb;
     ULONG bytes = n * 512;
     LONG res;
-    ObtainSemaphore(&d->sem);
+    Forbid();                        /* one request at a time: the page is shared (see fs_call_in) */
     if (wr) CopyMem(buf, (void *)m->data, bytes);
     m->cmd = wr ? BMHD_WRITE : BMHD_READ;
     m->unit = unit;
@@ -71,7 +71,7 @@ static LONG xfer1(struct BMHDDev *d, ULONG unit, ULONG lba, ULONG n, UBYTE *buf,
     res = (LONG)m->result;
     if (res > 0 && !wr) CopyMem((void *)m->data, buf, bytes);
     m->state = BMHD_IDLE;
-    ReleaseSemaphore(&d->sem);
+    Permit();
     return res == (LONG)n ? 0 : (res == -3 ? TDERR_WriteProt : TDERR_NotSpecified);
 }
 
@@ -379,7 +379,7 @@ struct FH { ULONG key, pos, size; };
 struct FS {
     struct BMHDDev *d; ULONG unit;
     APTR port; struct Library *dos;
-    struct DosListV *vol; ULONG rootkey, rootdays, rootmins;
+    struct DosListV *vol; ULONG rootkey, rootdays, rootmins, ntrace;
     struct bmhd_fsinfo fi;
 };
 
@@ -391,7 +391,12 @@ static LONG fs_call_in(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG a
     struct BMHDDev *d = fs->d;
     volatile struct bmhd_shared *m = d->mb;
     LONG res;
-    ObtainSemaphore(&d->sem);
+    int tr = fs->ntrace < 12;                    /* amiga/log.txt: the first requests step by step */
+    if (tr) { fs->ntrace++; dbg("[BMHD] Ordner "); dbg_char((char)('0' + fs->unit)); dbg(" Anfrage "); dbg_hex(cmd); dbg("\n"); }
+    /* Pi4000: Forbid instead of a semaphore - the request is answered by
+       another ARM core within milliseconds, and no other Amiga task may put
+       its own on the page meanwhile. A semaphore let the start stall. */
+    Forbid();
     if (name) {
         ULONG i = 0;
         for (; name[i] && i < 255; i++) m->data[i] = (UBYTE)name[i];
@@ -412,7 +417,8 @@ static LONG fs_call_in(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG a
         CopyMem((void *)m->data, out, n);
     }
     m->state = BMHD_IDLE;
-    ReleaseSemaphore(&d->sem);
+    Permit();
+    if (tr) { dbg("[BMHD] Ordner Antwort "); dbg_hex((ULONG)res); dbg("\n"); }
     return res;
 }
 static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,

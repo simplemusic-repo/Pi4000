@@ -1480,6 +1480,7 @@ static volatile int osd_amiga_shown;           /* core 3 presented a picture */
 volatile uint64_t bm_m68k_start_tick;           /* start.c: when the 68k began */
 static volatile uint32_t show_lock;            /* core 2 and core 3 in show_frame */
 static void show_frame_nl(uintptr_t frame_phys, int compose_hud);
+static volatile uint64_t last_present_t;        /* core 3 last offered a frame */
 static uintptr_t last_phys;                     /* core 3's last page, and when */
 static volatile uint64_t last_show_t;
 static void show_frame(uintptr_t frame_phys, int compose_hud)
@@ -3672,6 +3673,7 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
     __atomic_store_n(&frf_osd_native_video_active,0u,__ATOMIC_RELEASE);
     if (!video_ok) return;
     __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
+    { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __atomic_store_n(&last_present_t, t, __ATOMIC_RELEASE); }
     {   /* Pi4000 log: frames and the longest gap between two, per second */
         extern volatile uint32_t bm_iv_frame_gap_us, bm_iv_frames;
         static uint64_t last;
@@ -3700,6 +3702,7 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
        Nothing is inferred from missing hardware and no RTG driver is patched.
        Check a *valid* external HVS list only; don't misread blank/floating
        display memory as ownership. */
+    if (!osd_open)   /* Pi4000: a menu is up - the Amiga picture with the menu, never someone else's list */
     {
         uint32_t live = reg_rd(REG_DISPLIST1);
         int external = live != 0 && live != LIST_A && live != LIST_B &&
@@ -3927,8 +3930,8 @@ void aga_osd_early_service(void)
     next = t + f / 50u;
     int want = __atomic_load_n(&osd_open, __ATOMIC_ACQUIRE) || toast_on();
     int shown = __atomic_load_n(&osd_amiga_shown, __ATOMIC_ACQUIRE);
-    uint64_t ls = __atomic_load_n(&last_show_t, __ATOMIC_ACQUIRE);
-    int stale = !shown || !ls || t - ls > f / 10u;            /* no picture for 0.1 s */
+    uint64_t ls = __atomic_load_n(&last_present_t, __ATOMIC_ACQUIRE);
+    int stale = !shown || !ls || t - ls > f / 10u;            /* core 3 offered no frame for 0.1 s */
     if (!stale) { drew = 0; return; }
     if (!want && !drew) return;                               /* nothing to show or to take away */
     if (shown && !osd_plane_ok()) return;                     /* would draw into the Amiga's page */
