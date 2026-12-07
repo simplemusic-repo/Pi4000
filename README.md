@@ -1,104 +1,179 @@
-# EMU68AGA BARE METAL AMIGA
+# BM-Amiga
 
-**Future Retro Fusion** — standalone, bare-metal Amiga/AGA system for Raspberry Pi 3A+, integrating Emu68 and AGA-PiStorm virtual chipset work. No physical Amiga or PiStorm adapter required.
+![BM-Amiga Startbildschirm mit Ladebalken](docs/bilder/startbild.png)
 
-## What we are doing
+**Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
 
-PiStorm and AGA-PiStorm have already shown how much of an Amiga can run in software on a Raspberry Pi. In the PiStorm setup, the original Amiga can still be used for native RGB/HAM6 video output and audio playback through Paula.
+BM-Amiga startet direkt („bare metal“) auf dem Raspberry Pi. Ein 68k-JIT
+(Emu68) führt den Amiga-Code aus, ein virtueller AGA-Chipsatz (aus AGA-Storm)
+erzeugt Bild und Ton. Der Pi liefert HDMI für Bild und Ton, USB für Tastatur,
+Maus und Controller und die SD-Karte als Speicher. Bedienung und Ordner
+orientieren sich an [BMCA](https://github.com/simplemusic-repo/bmca).
 
-**EMU68AGA Bare Metal builds on that work to run without an Amiga motherboard or PiStorm adapter.** The Raspberry Pi provides the standalone system, with HDMI for video and sound, USB for input and SD card storage.
+BM-Amiga ist eine Weiterentwicklung von *EMU68AGA Bare Metal* (Future Retro
+Fusion). Der eigentliche Emulator stammt von **Emu68** und **AGA-Storm** –
+siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
-Our role is to adapt and integrate the existing emulation for standalone use, and improve compatibility as development continues. Credit for the underlying work belongs to **Emu68, AGA-PiStorm and their contributors**, with further acknowledgements below.
+## Was er kann
 
-**Current public release: [EMU68AGA Bare Metal v0.10.40a](https://github.com/futureretrofusion/EMU68AGA-Bare-Metal/releases/tag/v0.10.40a) (23 October 2026).**
-Hardware-verified Pi 3 USB/HID endian correction, including working gamepad direction and button input. Download the ready-to-copy `kernel8.img` and matching R40a ZIP from that release. The release does not include Kickstart ROM, AmigaOS or commercial software. Earlier R18–R23 experimental release entries have been archived as **unpublished drafts**; their assets and Git tags are retained for maintainers. See [historical release index](docs/ARCHIVED_RELEASES_2026-10-23.md).
+- Amiga-Modelle als `.uae`-Dateien wie bei WinUAE/Amiberry: A500, A1200,
+  A3000, A4000 oder eigene Configs, umschaltbar mit **Shift+F12**
+- Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
+  Erkennung auch am Inhalt
+- Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
+- Einstellungsmenü **F11**: System, Speicher, Display, Speichern
+- Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
+- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt dem Modell
+- richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
+  des Monitors)
+- USB-Tastatur, -Maus und -Controller (Pi 3)
+- solange ein Menü offen ist, steht der Amiga still
 
-## Experimental AGA-Storm v1.121 integration
+## Schnellstart
 
-**Pre-release:** [FRF v1.121 RC8](https://github.com/futureretrofusion/EMU68AGA-Bare-Metal/releases/tag/v1.121-rc8-frf)
-contains the updated Pi 3 kernel and corresponding source. It merges
-AGA-Storm v1.121 atop our v1.120-derived integration, with the **FRF
-TinyUSB/DWC2 USB stack retained**. The OSD now uses native AGA display
-activity to gate keyboard input. OSD keyboard navigation and activation
-remain **hardware-unverified in RC8**; do not mistake it for the latest
-fully tested release. The previously hardware-verified v0.10.40a is
-still linked below.
+1. Das Image (`bm-amiga-….img.xz`) mit dem Raspberry Pi Imager oder
+   balenaEtcher auf eine SD-Karte schreiben.
+2. Die Karte in den PC stecken. Das Laufwerk **BM-AMIGA** öffnen und eigene
+   Dateien ablegen:
+   - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
+   - Disketten nach `amiga/adf`
+3. Karte in den Pi, Strom an. Nach dem Ladebalken erscheint der
+   Kickstart-Bildschirm. Mit **F12** eine Diskette einlegen.
 
-Read [RC8 release notes](RELEASE_NOTES_v1.121_rc8.md),
-[build instructions](docs/BUILD_1.121_RC8.md) and
-[upstream credits](THIRD_PARTY_NOTICES.md) before installing.
+Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 
-### OSD keyboard controls (experimental RC8)
+## Ordner auf der SD-Karte (Laufwerk „BM-AMIGA“)
 
-While a **native AGA game** is displayed, press **Left Ctrl + Left Alt + F12**
-to open or close the on-screen display. **Left Ctrl + Left Shift + F12**
-is an alternate shortcut. Use **Up/Down** to navigate, **Left/Right** to
-change a setting, **Enter** to select, and **Escape** or **F12** to close.
-System reset remains **Ctrl + Left Shift + F11**.
+| Ordner | Inhalt |
+|---|---|
+| `amiga/rom` | Kickstart-ROMs, am besten benannt als `kick13.rom`, `kick20.rom`, `kick30.rom`, `kick31.rom`; AROS als `aros.rom` |
+| `amiga/adf` | Disketten-Images (`.adf`), gern in Unterordnern |
+| `amiga/config` | Amiga-Modelle als `.uae` – eigene `.uae` einfach dazulegen |
+| `amiga/hdf` | Festplatten-Images (`.hdf`) – *in Arbeit* |
+| `amiga/hdd` | Ordner, die der Amiga als Festplatte sieht – *in Arbeit* |
+| `amiga/bm-amiga.ini` | gewähltes Modell und Menüsprache |
 
-RC8 OSD keyboard operation is **not yet verified on real Pi 3 hardware**.
-The upstream AGA-Storm PiStorm shortcut is Ctrl+Alt+Help; FRF uses
-F12 because standard PC USB keyboards generally do not have Help.
+Die SD-Karte gehört allein BM-Amiga. Der Amiga selbst hat keinen direkten
+Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 
-### Support the original projects
+## Tasten
 
-This standalone FRF build depends on the original work of **AGA-Storm
-(previously AGA-PiStorm)** by Astair86 and **Emu68** by Michal Schulz
-and collaborators. Please visit their official pages, credit their work
-and consider supporting ongoing development independently of FRF:
+| Taste | Funktion |
+|---|---|
+| **F11** | Einstellungen |
+| **F12** | Diskettenmenü |
+| **Shift+F12** | Amiga-Modell wählen (startet neu) |
+| **Ctrl + linke Alt + F11** | Amiga-Reset |
+| **Ctrl + linke Shift + F11** | Pi komplett neu starten |
 
-- [AGA-Storm by Astair86 — official project and optional contribution](https://astair86.itch.io/aga-storm)
-- [Emu68 — official source, issues and contributors](https://github.com/michalsc/Emu68)
-- [VideoCore.card — official Michal Schulz source](https://github.com/michalsc/VideoCore.card)
-- [Emu68-tools — official driver and utility distribution](https://github.com/michalsc/Emu68-tools)
+In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
+**Enter** öffnen/ausführen, **Esc** zurück bzw. schließen.
 
-**VideoCore.card** is the Picasso96 RTG display driver associated with
-Emu68, credited to Michal Schulz and contributors. We preserve RTG
-handoff compatibility work in FRF, but **do not bundle or claim to own
-VideoCore.card** in the RC8 kernel release. On an Amiga with PiStorm,
-the official AGA-Storm installer manages the matching driver; do not
-install that package on this independent FRF bare-metal system.
+### Einstellungen (F11)
 
-## Start here
+![F11-Menü](docs/bilder/menue-f11.png)
 
-> **RESET THE SYSTEM:** press **Ctrl + Left Shift + F11**. This is the EMU68AGA reset shortcut and is the quickest way to reboot the Amiga without power-cycling the Pi.
+| Bereich | Inhalt |
+|---|---|
+| System | Amiga-Modell, Kickstart, CPU (immer 68040-JIT), Chipsatz, Videonorm, Amiga-Reset |
+| Speicher | Chip-RAM, Fast-RAM (Zorro III) |
+| Display | Scanlines, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, HDMI-Lautstärke … |
+| Menü | Sprache Deutsch / English |
 
-- [Download current v0.10.40a release](https://github.com/futureretrofusion/EMU68AGA-Bare-Metal/releases/tag/v0.10.40a) — hardware-verified kernel and matching build ZIP.
-- **[Use the latest CaffeineOS and replace its Emu68 kernel](docs/INSTALL_CAFFEINEOS.md)** — easiest complete-system route. Keep the CaffeineOS Amiga partitions and Raspberry Pi firmware, replace the selected Emu68 kernel with the current EMU68AGA `kernel8.img`, and use our known-good **1280×720p 50 Hz** HDMI configuration.
-- [Installation and AGS 3.1 Classic SD-card guide](docs/INSTALL_AGS31_CLASSIC.md) — complete partition layout, boot files, Kickstart, AGS and troubleshooting.
-- [Bare Metal splash and embedded artwork](docs/BARE_METAL_SPLASH.md) — exact source/build instructions.
+Darunter die Aktionen:
 
-### Older development documentation (not current release)
+- **Speichern** – schreibt alles in die `.uae` des Modells. Bei Änderungen
+  an Modell, Kickstart, Chipsatz, Videonorm oder RAM startet der Pi danach
+  neu (im Menü steht dann „+ NEUSTART“).
+- **Standard** – setzt das Modell auf den Auslieferungszustand zurück
+- **Neustart** – startet ohne zu speichern neu
+- **Schließen**
 
-- [v0.1-alpha notes](RELEASE_NOTES_v0.1-alpha.md) — historical early tester release; not the current hardware-verified kernel.
-- [v0.10.25 hardware-tested boot pairing](docs/BOOT_COMBINATION_v0.10.25.md) — exact boot-file provenance, SHA-256 and tests.
-- [v0.10.25 ROM-free boot support ZIP](distribution/EMU68AGA_BARE_METAL_v0.10.25_BOOT_SUPPORT_ROM_FREE.zip) — exact v0.10.22 configuration; **does not contain a kernel or Kickstart ROM and is not bootable by itself**.
-- [Older public v0.10.23 diagnostic ZIP](distribution/FRF_EMU68AGA_BARE_METAL_PUBLIC_BOOT_ALPHA_v0.10.23.zip) — USB is disabled; not the tested combination.
-- [v0.10.25 preparation notes](RELEASE_NOTES_v0.10.25.md)
+### Disketten (F12)
 
-### Development, licensing and credits
+![F12-Diskettenmenü](docs/bilder/menue-f12.png)
 
-- [USB integration source](docs/USB_SOURCE.md) — FRF adapter only, not bundled USPi and not a redistributable combined binary.
-- [USB redistribution status](USB-LICENSING.md)
+Links/Rechts wählt **DF0**, **DF1** oder **RESET**, Hoch/Runter das Image,
+Enter legt ein bzw. öffnet einen Ordner, die Rücktaste geht einen Ordner
+zurück. Beim Speichern (F11) merkt sich BM-Amiga, was in den Laufwerken liegt.
 
-The native USB implementation remains under active development. Source-file notices and third-party attribution are preserved.
+## Amiga-Modelle (.uae)
 
-## Features exercised in local development
+Die Modelle liegen als `.uae`-Dateien in `amiga/config`, im selben Format wie
+bei WinUAE und Amiberry. BM-Amiga wertet diese Einträge aus:
 
-- Emu68 68k JIT, virtual AGA graphics (Alice/Lisa/Paula), Copper, blitter and CIA emulation.
-- HDMI video and Paula audio, 2 MiB Chip RAM, 512 KiB Ranger memory and Zorro III Fast RAM.
-- 32 GB microSD layout with FAT32 boot and Emu68 `0x76` Amiga/AGS partitions and an Emu68 ROM-board/autoconfig path.
-- USB keyboard/mouse in the local build, with experimental joypad-to-Amiga-port-2 mapping.
-- Amiga soft-reset/autoconfig fixes in v0.10.21; WHDLoad game compatibility still varies by title/demo.
+| Eintrag | Bedeutung |
+|---|---|
+| `kickstart_rom_file` | Datei in `amiga/rom` (`kick31`, `kick13` … oder voller Name; auch WinUAE-Pfade wie `C:\…\kick40068.A1200`). Leer = passende Version zum Modell, `:AROS` = AROS |
+| `chipset` | `aga` oder `ecs` (`ocs`, `ecs_agnus`, `ecs_denise` laufen als ECS) |
+| `ntsc` | `false` = PAL (50 Hz), `true` = NTSC (60 Hz) |
+| `chipmem_size` | `1` = 512 KB, `2` = 1 MB, `4` = 2 MB |
+| `bogomem_size` | Slow-RAM wird dem Chip-RAM zugeschlagen |
+| `z3mem_size` | Zorro-III-Fast-RAM in MB (0, 16, 32, 64, 128); `fastmem_size` wird hierauf abgebildet |
+| `floppy0`, `floppy1` | Diskette, die beim Start eingelegt wird |
+| `bm_*` | Display-Einstellungen (werden beim Speichern geschrieben) |
 
-## Special thanks
+Die CPU ist immer der 68040-JIT von Emu68, `cpu_*`-Einträge werden ignoriert.
+Alle übrigen Zeilen bleiben beim Speichern unverändert erhalten.
 
-**Gennaro gtv3000** — thank you for assistance with **kernel testing and USB joypad testing** during EMU68AGA development.
+## Bild
 
-## Project credits and licensing
+Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. Stellt man ein
+Modell auf NTSC und speichert, schaltet BM-Amiga in der `config.txt` auf 60 Hz
+um (und zurück). Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
+werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
+Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
+720p50.
 
-This is a hobby project, **but non-commercial use does not remove redistribution licence obligations**. FRF credits its own standalone integration to **Future Retro Fusion**, and preserves upstream credits and source-file licences.
+## Hardware
 
-Emu68: Michal Schulz and contributors; AGA-PiStorm: Astair86 and contributors; PiStorm: Claude Schwarz and contributors; UAE/WinUAE: their respective contributors. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE-FRF.md](LICENSE-FRF.md), and source headers.
+- **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – volle Unterstützung
+- **Raspberry Pi 4 / 400** – startet (eigener Kernel, wird automatisch
+  gewählt), aber noch ohne USB und ohne Zugriff auf die SD-Karte
 
-No Kickstart ROM, AmigaOS/AGS software, WHDLoad games or third-party disk images are distributed here.
+## Stand
+
+BM-Amiga ist in Entwicklung. Bekannte Einschränkungen stehen in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+## Selbst bauen
+
+Benötigt werden ein AArch64-Cross-Compiler (`aarch64-linux-gnu-gcc`),
+`cmake`, `mtools`, `parted` und `dosfstools`.
+
+```sh
+PI=3 scripts/build-kernel.sh                         # Kernel für Pi 3 / Zero 2 W
+PI=4 scripts/build-kernel.sh                         # Kernel für Pi 4 / 400
+scripts/build-initramfs.sh work/amiga/rom/kick31.rom # eingebautes Standard-ROM
+scripts/make-image.sh                                # SD-Image nach work/out/
+```
+
+Die Standard-Modelle stehen in `image/config/*.uae`; sie werden beim Bauen
+zusätzlich in den Kernel eingebettet (`scripts/gen-default-cfg.py`).
+Die Bilder dieser Seite erzeugt `tools/render-doc-bilder.py`.
+
+## Herkunft, Dank und Lizenzen
+
+BM-Amiga steht auf den Schultern dieser Projekte:
+
+- **Emu68** – Michal Schulz und Mitwirkende (68k-JIT, MPL-2.0)
+- **AGA-Storm** (früher AGA-PiStorm) – Astair86 und Mitwirkende
+  (virtueller AGA-Chipsatz, GPL-2.0-only)
+- **PiStorm** – Claude Schwarz und Mitwirkende
+- **UAE / WinUAE** – Bernd Schmidt, Toni Wilen und die UAE-Autoren
+- **TinyUSB** – Ha Thach und Mitwirkende (USB, MIT)
+- **EMU68AGA Bare Metal** – Future Retro Fusion (Bare-Metal-Integration)
+
+Bitte unterstützt die Originalprojekte direkt:
+[AGA-Storm](https://astair86.itch.io/aga-storm) ·
+[Emu68](https://github.com/michalsc/Emu68) ·
+[VideoCore.card](https://github.com/michalsc/VideoCore.card) ·
+[Emu68-tools](https://github.com/michalsc/Emu68-tools)
+
+Besonderer Dank an **Gennaro gtv3000** für Kernel- und Joypad-Tests während
+der EMU68AGA-Entwicklung.
+
+Alle Lizenzen und Hinweise der Originalprojekte bleiben erhalten: siehe
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE-FRF.md](LICENSE-FRF.md),
+`machine/COPYING`, `machine/MPL-2.0.txt` und die Kopfzeilen der Quelldateien.
+Auch ein Hobbyprojekt muss diese Lizenzpflichten bei der Weitergabe erfüllen.

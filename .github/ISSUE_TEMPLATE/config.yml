@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: General questions and discussion
-    url: https://github.com/futureretrofusion/EMU68AGA-Bare-Metal/discussions
-    about: Use Discussions for setup questions, ideas and general conversation that are not reproducible bug reports.
+  - name: Fragen und Austausch
+    url: https://github.com/simplemusic-repo/BM-Amiga/discussions
+    about: Für Fragen zur Einrichtung, Ideen und allgemeine Diskussion, die kein nachvollziehbarer Fehlerbericht sind.

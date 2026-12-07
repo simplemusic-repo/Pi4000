@@ -1,88 +1,83 @@
-name: Bug report
-description: Report a reproducible EMU68AGA problem
-title: "[BUG] "
+name: Fehlerbericht
+description: Einen nachvollziehbaren Fehler in BM-Amiga melden
+title: "[FEHLER] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an EMU68AGA problem. Please provide enough detail for the issue to be reproduced on real hardware.
+        Danke für die Meldung! Bitte so genau beschreiben, dass sich der Fehler auf echter Hardware nachstellen lässt.
   - type: input
     id: version
     attributes:
-      label: EMU68AGA version
-      description: Release/tag/commit used, for example v0.10.40a.
-      placeholder: v0.10.40a
+      label: BM-Amiga-Version
+      description: Image-Name oder Commit, z. B. bm-amiga-f12-1707 oder c15fe9a.
     validations:
       required: true
   - type: input
     id: hardware
     attributes:
       label: Hardware
-      description: Pi model, SD card, display and any connected USB devices.
-      placeholder: Raspberry Pi 3A+, USB keyboard, USB joypad, HDMI display
+      description: Pi-Modell, SD-Karte, Monitor/Fernseher, angeschlossene USB-Geräte.
+      placeholder: Raspberry Pi 3B, USB-Tastatur, USB-Maus, Dell-Monitor 1280x1024
     validations:
       required: true
   - type: input
-    id: base_os
+    id: model
     attributes:
-      label: Amiga environment
-      description: CaffeineOS version, AGS image, custom setup, etc.
-      placeholder: CaffeineOS 9317
+      label: Amiga-Modell
+      description: Gewählte .uae (A500, A1200, … oder eigene) und Kickstart.
+      placeholder: A1200.uae mit kick31.rom
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: What happened?
-      description: Describe the failure clearly.
+      label: Was ist passiert?
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to reproduce
-      description: Exact sequence needed to trigger the problem.
+      label: Schritte zum Nachstellen
       placeholder: |
-        1. Boot...
-        2. Launch...
-        3. Press...
-        4. Observe...
+        1. Starten …
+        2. F12 drücken …
+        3. …
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected behaviour
+      label: Erwartet
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Actual behaviour
+      label: Tatsächlich
     validations:
       required: true
   - type: dropdown
     id: frequency
     attributes:
-      label: Frequency
+      label: Wie oft?
       options:
-        - Every time
-        - Often
-        - Sometimes
-        - Once
+        - Jedes Mal
+        - Oft
+        - Manchmal
+        - Einmal
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Logs / photos / video / diagnostics
-      description: Attach useful evidence, POST output, screenshots, serial logs, hashes, or test results.
+      label: Fotos / Video / Logs
   - type: checkboxes
     id: checks
     attributes:
-      label: Before submitting
+      label: Vor dem Absenden
       options:
-        - label: I tested this on real hardware.
-        - label: I checked whether the issue already exists.
-        - label: I included the exact EMU68AGA version or commit.
+        - label: Auf echter Hardware getestet.
+        - label: Geprüft, ob es das Problem schon als Issue gibt.
+        - label: Version (Image oder Commit) angegeben.

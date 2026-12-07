@@ -1,75 +1,69 @@
-name: USB joypad / input report
-description: Report controller, keyboard or mouse behaviour
+name: USB-Controller / Eingabe
+description: Verhalten von Controller, Tastatur oder Maus melden
 title: "[USB] "
 labels: ["usb", "input"]
 body:
   - type: markdown
     attributes:
       value: |
-        USB behaviour is hardware-specific. Please provide the exact controller identity and what works or fails.
+        USB-Verhalten hängt stark vom Gerät ab. Bitte das genaue Gerät angeben und was funktioniert bzw. nicht funktioniert.
   - type: input
     id: version
     attributes:
-      label: EMU68AGA version
-      placeholder: v0.10.40a
+      label: BM-Amiga-Version
+      description: Image-Name oder Commit.
     validations:
       required: true
   - type: input
     id: controller
     attributes:
-      label: Controller / device name
-      placeholder: Nintendo Switch Pro Controller / generic USB pad / keyboard model
+      label: Gerät
+      placeholder: Nintendo Switch Pro Controller / USB-Pad / Tastaturmodell
     validations:
       required: true
   - type: input
     id: vidpid
     attributes:
-      label: USB VID:PID
-      description: If known, provide the host-order value, for example 057E:2009.
+      label: USB-VID:PID
+      description: Falls bekannt, z. B. 057E:2009.
       placeholder: 057E:2009
   - type: dropdown
     id: connection
     attributes:
-      label: Connection type
+      label: Anschluss
       options:
-        - Direct USB
-        - USB hub
-        - Wireless USB receiver
-        - Other
+        - Direkt per USB
+        - Über USB-Hub
+        - Funk-Empfänger
+        - Anders
     validations:
       required: true
   - type: textarea
     id: working
     attributes:
-      label: What works?
-      placeholder: D-pad, analog stick, fire 1, fire 2, keyboard, mouse...
+      label: Was funktioniert?
+      placeholder: Steuerkreuz, Analogstick, Feuer 1, Feuer 2, Tastatur, Maus …
     validations:
       required: true
   - type: textarea
     id: broken
     attributes:
-      label: What does not work?
-      placeholder: All buttons map to fire 1, second button missing, repeats keys, etc.
+      label: Was funktioniert nicht?
+      placeholder: Alle Tasten sind Feuer 1, zweite Taste fehlt, Tasten wiederholen sich …
     validations:
       required: true
   - type: textarea
     id: mapping
     attributes:
-      label: Observed mapping
-      description: List button-to-Amiga-function mappings if known.
+      label: Beobachtete Belegung
       placeholder: |
-        Button A -> Fire 1
-        Button B -> Fire 2
-        D-pad -> Joystick directions
-  - type: textarea
-    id: diagnostics
-    attributes:
-      label: Diagnostics
-      description: Include POST output, FRFPadLive output, USB descriptors, report bytes, or screenshots if available.
+        Taste A -> Feuer 1
+        Taste B -> Feuer 2
+        Steuerkreuz -> Joystick
   - type: checkboxes
     id: test
     attributes:
-      label: Hardware confirmation
+      label: Bestätigung
       options:
-        - label: Tested on a physical Raspberry Pi / Amiga setup.
+        - label: Auf einem echten Raspberry Pi getestet.
           required: true

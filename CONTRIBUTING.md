@@ -1,55 +1,48 @@
-# Contributing to EMU68AGA
+# Mitmachen bei BM-Amiga
 
-Thanks for helping improve EMU68AGA.
+Danke, dass du BM-Amiga verbessern möchtest!
 
-## Reporting problems
+## Probleme melden
 
-Use the GitHub issue templates so reports include enough information to reproduce the problem.
+Bitte die Issue-Vorlagen verwenden, damit ein Problem nachvollziehbar ist.
+Besonders hilfreich sind:
 
-For hardware-related bugs, the most useful reports include:
+- Image-Name oder Commit;
+- Raspberry-Pi-Modell, Monitor/Fernseher;
+- gewähltes Amiga-Modell bzw. die `.uae`-Datei;
+- angeschlossene USB-Geräte (bei Controllern mit USB-VID:PID, falls bekannt);
+- genaue Schritte zum Nachstellen;
+- was du erwartet hast und was tatsächlich passiert ist;
+- Fotos, Videos oder Logs.
 
-- exact EMU68AGA release/tag/commit;
-- Raspberry Pi model;
-- CaffeineOS/AGS/custom Amiga environment;
-- connected USB devices;
-- exact reproduction steps;
-- what you expected;
-- what actually happened;
-- screenshots, logs or diagnostics where available.
+## Pull Requests
 
-For USB controller issues, include the controller name and USB VID:PID if known.
+Pull Requests sind willkommen – maßgeblich ist aber das Verhalten auf echter
+Hardware. Ein erfolgreicher Build oder ein Test am PC beweist nicht, dass eine
+Änderung auf dem Raspberry Pi funktioniert. Änderungen an USB, Timing, Reset,
+HDMI/Bild, SD-Karte oder Chipsatz-Emulation sollten möglichst auf echter
+Hardware getestet werden.
 
-## Pull requests
+Bitte Pull Requests klein und auf ein Thema beschränkt halten und angeben:
 
-Pull requests are welcome, but hardware behaviour is authoritative.
+- Basis-Commit;
+- was geändert wurde und warum;
+- Testergebnisse am PC und auf dem Pi;
+- bekannte Einschränkungen.
 
-A successful build or host-side unit test is not enough to prove that a change is safe on the Raspberry Pi or inside the Amiga environment. Changes affecting USB, timing, reset handling, HDMI/video, SD/storage or chipset emulation should be tested on physical hardware whenever possible.
+## USB und Controller
 
-Keep pull requests focused. Avoid combining unrelated fixes.
+Änderungen an USB/HID bitte mit VID:PID, Report-Länge, Achsen-/Tasten-Belegung
+und dem Hinweis dokumentieren, ob mehrere Controller oder Hubs getestet wurden.
 
-Please include:
+## Kompatibilitätsberichte
 
-- the exact base commit or tag;
-- what changed;
-- why it changed;
-- software test results;
-- physical hardware test results;
-- any known regressions or limitations.
+Berichte, ob ein Spiel, eine Demo oder ein Programm läuft, helfen auch ohne
+Code-Änderung. Bitte Startweg, ggf. WHDLoad-Slave/Version, Amiga-Modell und
+Bild-/Ton-/Eingabeverhalten angeben.
 
-## USB and joypad changes
+## Lizenzen
 
-USB/HID changes should document:
-
-- VID:PID;
-- descriptor/report-length assumptions;
-- axis/button mappings;
-- keyboard/mouse isolation;
-- whether multiple controllers or hubs were tested.
-
-## Compatibility reports
-
-Game/demo/application compatibility reports are useful even when no code change is proposed. Include launch method, WHDLoad slave/version if relevant, graphics mode, sound/input behaviour and whether the result is repeatable.
-
-## Release policy
-
-Experimental changes should not be treated as release-ready until they have been verified on real hardware. The current public release remains the reference point unless a newer release has been explicitly marked hardware-verified.
+Beiträge zu Dateien der Originalprojekte stehen unter deren Lizenz (siehe
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Bitte keine Kickstart-ROMs,
+AmigaOS-Dateien oder kommerzielle Software einchecken.

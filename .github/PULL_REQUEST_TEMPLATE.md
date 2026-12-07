@@ -1,59 +1,49 @@
-## Summary
+## Zusammenfassung
 
-Describe exactly what this change fixes or adds.
+Was behebt oder ergänzt diese Änderung?
 
-## Why this change is needed
+## Warum
 
-Link the related issue if one exists:
+Zugehöriges Issue, falls vorhanden:
 
-Fixes #
+Behebt #
 
-## Base
+## Basis
 
-- EMU68AGA branch/tag/commit:
-- Hardware target:
+- Commit:
+- Ziel-Hardware (Pi-Modell):
 
-## What changed
+## Was geändert wurde
 
-List the files/subsystems changed and why.
+Welche Dateien/Bereiche und warum.
 
-## Testing performed
+## Tests
 
-### Software tests
+### Am PC
 
-- [ ] Build passes
-- [ ] Existing regression tests pass
-- [ ] New regression test added where appropriate
+- [ ] Kernel für Pi 3 und Pi 4 bauen
+- [ ] Image lässt sich erstellen
+- [ ] Neue Tests ergänzt, wo sinnvoll
 
-### Real hardware tests
+### Auf echter Hardware
 
-- [ ] Tested on physical Raspberry Pi hardware
-- [ ] Amiga environment boots
-- [ ] Keyboard works
-- [ ] Mouse works
-- [ ] USB joypad/controller works
-- [ ] No obvious regression in previously working behaviour
+- [ ] Auf einem Raspberry Pi getestet
+- [ ] Startet bis zum Kickstart-Bildschirm / zur Workbench
+- [ ] Tastatur und Maus funktionieren
+- [ ] F11 / F12 funktionieren
+- [ ] Keine offensichtliche Verschlechterung
 
-Describe the exact hardware used and the observed result.
+Verwendete Hardware und beobachtetes Ergebnis:
 
-## USB / input changes
+## USB / Eingabe
 
-If this touches USB, HID, keyboard, mouse or joypad handling, include:
+Falls USB, HID, Tastatur, Maus oder Controller betroffen sind: VID:PID,
+Report-Länge, Tasten-/Achsenbelegung, ob mehrere Controller getestet wurden.
 
-- USB VID:PID where relevant
-- report descriptor/report length details
-- button/axis mapping
-- whether keyboard isolation was checked
-- whether more than one controller was tested
+## Kompatibilität
 
-## Compatibility impact
+Getestete Spiele, Demos oder Programme.
 
-List any games, demos or applications tested.
+## Belege
 
-## Evidence
-
-Attach logs, screenshots, serial output, hashes, test output or other evidence.
-
-## Notes for maintainers
-
-Do not treat software-only success as proof of hardware correctness. EMU68AGA changes affecting timing, USB, video, storage, reset behaviour or Amiga chipset emulation should be physically verified before release.
+Fotos, Logs, Testausgaben.

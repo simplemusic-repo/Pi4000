@@ -1,63 +1,63 @@
-name: Software / game compatibility report
-description: Report whether a game, demo or application works
-title: "[COMPAT] "
+name: Kompatibilitätsbericht
+description: Melden, ob ein Spiel, eine Demo oder ein Programm läuft
+title: "[KOMPAT] "
 labels: ["compatibility"]
 body:
   - type: input
     id: software
     attributes:
-      label: Software / game / demo
+      label: Spiel / Demo / Programm
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: EMU68AGA version
-      placeholder: v0.10.40a
+      label: BM-Amiga-Version
+      description: Image-Name oder Commit.
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Environment
-      description: CaffeineOS/AGS/custom setup, WHDLoad version, RTG/native AGA, etc.
+      label: Umgebung
+      description: Amiga-Modell (.uae), Kickstart, Diskette oder WHDLoad (Version), AGA/RTG.
     validations:
       required: true
   - type: dropdown
     id: result
     attributes:
-      label: Result
+      label: Ergebnis
       options:
-        - Works correctly
-        - Works with minor issues
-        - Playable but significant issues
-        - Does not work
-        - Crashes / resets
+        - Läuft einwandfrei
+        - Läuft mit kleinen Fehlern
+        - Spielbar, aber deutliche Fehler
+        - Läuft nicht
+        - Absturz / Reset
     validations:
       required: true
   - type: textarea
     id: details
     attributes:
       label: Details
-      description: Describe graphics, sound, input, timing, stability and performance.
+      description: Bild, Ton, Eingabe, Timing, Stabilität, Geschwindigkeit.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Reproduction / launch method
-      description: Exact launch command, WHDLoad slave/version, settings, or steps.
+      label: Startweg
+      description: Wie gestartet (Diskette, WHDLoad-Slave, Einstellungen).
   - type: textarea
     id: evidence
     attributes:
-      label: Evidence
-      description: Screenshots, video, logs, crash output or other diagnostics.
+      label: Belege
+      description: Fotos, Video, Logs.
   - type: checkboxes
     id: checks
     attributes:
-      label: Confirmation
+      label: Bestätigung
       options:
-        - label: Tested on real hardware.
+        - label: Auf echter Hardware getestet.
           required: true
-        - label: I included the exact EMU68AGA version.
+        - label: Version (Image oder Commit) angegeben.
           required: true

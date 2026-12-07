@@ -1,91 +1,96 @@
-# Third-party notices and acknowledgements
+# Hinweise zu Fremdprojekten und Danksagungen
 
-Future Retro Fusion claims authorship only over its own contributions.
+BM-Amiga beansprucht nur die eigenen Beiträge für sich. Grundlage ist
+*EMU68AGA Bare Metal* von **Future Retro Fusion (FRF)**, das wiederum auf den
+folgenden Projekten aufbaut. Deren Urheberschaft, Lizenzen und Hinweise bleiben
+unverändert erhalten.
 
 ## Emu68
 
-Emu68 is by **Michal Schulz and contributors**.
+Emu68 stammt von **Michal Schulz und Mitwirkenden**.
 
 Upstream: https://github.com/michalsc/Emu68
 
-The Emu68 source in this project retains its MPL-2.0 notices and license.
+Die Emu68-Quellen in diesem Projekt behalten ihre MPL-2.0-Hinweise und -Lizenz.
 
-## AGA-PiStorm
+## AGA-Storm (früher AGA-PiStorm)
 
-AGA-PiStorm by **Astair86 and contributors** is the primary virtual AGA donor used by this project.
+AGA-Storm von **Astair86 und Mitwirkenden** liefert den virtuellen
+AGA-Chipsatz dieses Projekts.
 
-Project page: https://astair86.itch.io/aga-pistorm-10-experimental-prototype
+Projektseite: https://astair86.itch.io/aga-storm
 
-Its original license/copyright notices are preserved.
+Die ursprünglichen Lizenz- und Copyright-Hinweise bleiben erhalten; die
+Chipsatz-Quellen tragen ihre GPL-2.0-only-Kopfzeilen.
 
 ## PiStorm
 
-PiStorm was created by **Claude Schwarz (`captain-amygdala`)** and developed by many contributors. PiStorm-facing support remains part of the lineage of this project.
+PiStorm wurde von **Claude Schwarz (`captain-amygdala`)** geschaffen und von
+vielen Mitwirkenden weiterentwickelt. Die PiStorm-Anteile gehören zur
+Herkunftslinie dieses Projekts.
 
 ## UAE / WinUAE
 
-The AGA-PiStorm source distribution credits chipset code derived/adapted from UAE/WinUAE. Its attribution notice is retained at `machine/package/UAE-WinUAE-notice.txt`.
+Die AGA-Storm-Quellen enthalten Chipsatz-Code, der aus UAE/WinUAE abgeleitet
+bzw. angepasst wurde. Der zugehörige Hinweis liegt unter
+`machine/package/UAE-WinUAE-notice.txt`.
 
-Important retained files include `machine/LICENSE`, `machine/COPYING`, `machine/MPL-2.0.txt`, `machine/Emu68/LICENSE`, and source-level copyright/license headers.
+Weitere erhaltene Dateien: `machine/LICENSE`, `machine/COPYING`,
+`machine/MPL-2.0.txt`, `machine/Emu68/LICENSE` sowie die Copyright- und
+Lizenz-Kopfzeilen der Quelldateien.
 
-FRF does not claim ownership of these upstream works.
+## Mitwirkende laut AGA-Storm v1.121
 
-## AGA-Storm v1.121 contributors (2026 integration)
+Die Integration von AGA-Storm v1.121 (durch FRF) ist von **AGA-Storm** von
+**Astair86** und Mitwirkenden abgeleitet; sie ist keine eigenständige
+Neuimplementierung des AGA-Chipsatzes. Upstream v1.121 nennt ausdrücklich
+folgende Mitwirkende und Quellen, die hier erhalten und ergänzt werden:
 
-The FRF v1.121 integration is derived from **AGA-Storm**, previously
-**AGA-PiStorm**, by **Astair86** and contributors. The project is not an
-independent reimplementation of the original AGA chipset.
+- **UAE / WinUAE:** Bernd Schmidt, Alessandro Bissacco, Toni Wilen und die
+  übrigen UAE-Autoren für die Grundlagen von Blitter, Copper, Playfield,
+  Sprites, Kollisionen und Custom-Registern. **Richard Drummond** für E-UAE.
+- **Emu68:** Michal Schulz und die Mitwirkenden CrypticalCode0, MBeijer,
+  mras0, rondoval, captain-amygdala, ronaegis, apolkosnik, mdpye und
+  TomCat666. Die Emu68-Quelldateien tragen MPL-2.0-Hinweise.
+- **PiStorm:** Claude Schwarz (captain-amygdala) sowie die PiStorm- und
+  PiStorm600-Community und **LemaruX**.
+- **WHDLoad:** Wepl, dessen kick31.asm die Grundlage der whdslave-Beispiele
+  von Upstream war.
+- **AGA-Storm-Tests:** katzazakis, FraBro und Angelclaww.
+- **USB-Hilfe laut Upstream:** Lemaru für dwc2usb.device und die Arbeit an
+  der USB-Pad-Unterstützung für den Pi 3. Die USB-Treiber von PiStormAGA
+  werden in BM-Amiga **nicht** mitkompiliert.
+- **FRF-Tests:** Gennaro gtv3000 für Kernel- und Joypad-Tests.
+- **TinyUSB:** Ha Thach und Mitwirkende; MIT-lizenzierte USB-Host-Quellen,
+  verwendet im eigenständigen DWC2-Treiber.
 
-Upstream v1.121 expressly acknowledges the following contributors and
-sources. These credits are retained and extended here:
-
-- **UAE / WinUAE:** Bernd Schmidt, Alessandro Bissacco, Toni Wilen and
-  the other UAE authors for blitter, Copper, playfield, sprite, collision
-  and custom-register foundations. **Richard Drummond** for E-UAE.
-- **Emu68:** Michal Schulz and contributors CrypticalCode0, MBeijer,
-  mras0, rondoval, captain-amygdala, ronaegis, apolkosnik, mdpye and
-  TomCat666. Emu68's source files carry MPL-2.0 notices.
-- **PiStorm:** Claude Schwarz (captain-amygdala), plus the PiStorm/PiStorm600
-  communities and **LemaruX**.
-- **WHDLoad:** Wepl, whose kick31.asm was the basis for upstream
-  whdslave examples.
-- **AGA-Storm testing:** katzazakis, FraBro and Angelclaww.
-- **USB assistance credited by upstream:** Lemaru, for dwc2usb.device
-  and work helping enable Pi 3 USB pad support. The FRF RC8 binary does
-  **not** compile PiStormAGA's USB drivers.
-- **FRF testing:** Gennaro gtv3000 for kernel and joypad testing.
-- **TinyUSB:** Ha Thach and contributors; MIT-licensed upstream USB
-  host sources used in FRF's independent DWC2 implementation.
-
-Source references:
-- AGA-Storm upstream v1.121 README and bundled Credits/Licenses
+Quellen:
+- README und beigelegte Credits/Lizenzen von AGA-Storm v1.121
 - https://github.com/michalsc/Emu68
 - https://github.com/tonioni/WinUAE
 - https://github.com/hathach/tinyusb
 
-The AGA-Storm chipset source retains its original GPL-2.0-only headers;
-Emu68 remains under its file-level MPL-2.0 terms and TinyUSB under MIT.
-Any required copying of source, notices and licences must accompany
-redistribution. Future Retro Fusion claims only its own modifications.
+Der AGA-Storm-Chipsatz behält seine GPL-2.0-only-Kopfzeilen, Emu68 steht
+weiterhin unter den MPL-2.0-Bedingungen der einzelnen Dateien, TinyUSB unter
+MIT. Bei einer Weitergabe müssen Quelltext, Hinweise und Lizenzen wie
+vorgeschrieben beiliegen. Future Retro Fusion und BM-Amiga beanspruchen nur
+ihre eigenen Änderungen.
 
-## VideoCore.card and original project support
+## VideoCore.card und Unterstützung der Originalprojekte
 
-**VideoCore.card** is the Picasso96 RTG driver from the Emu68
-ecosystem, by **Michal Schulz and contributors** (MPL-2.0).
-The upstream AGA-Storm project credits Emu68 and VideoCore.card as
-Michal Schulz's work, and its installer can replace the matching driver
-on PiStorm-based Amigas. This FRF standalone RC8 release does not
-package that driver or claim any ownership of it.
+**VideoCore.card** ist der Picasso96-RTG-Treiber aus dem Emu68-Umfeld, von
+**Michal Schulz und Mitwirkenden** (MPL-2.0). BM-Amiga enthält diesen Treiber
+nicht und beansprucht keinerlei Rechte daran.
 
-We encourage users to support upstream development directly:
-- AGA-Storm (formerly AGA-PiStorm), Astair86:
-  https://astair86.itch.io/aga-storm (optional pay-what-you-want contribution)
-- Emu68, Michal Schulz and contributors:
+Bitte unterstützt die Entwicklung der Originalprojekte direkt:
+- AGA-Storm (früher AGA-PiStorm), Astair86:
+  https://astair86.itch.io/aga-storm (freiwilliger Beitrag möglich)
+- Emu68, Michal Schulz und Mitwirkende:
   https://github.com/michalsc/Emu68
-- VideoCore.card source:
+- VideoCore.card:
   https://github.com/michalsc/VideoCore.card
-- Official Emu68 tools:
+- Offizielle Emu68-Werkzeuge:
   https://github.com/michalsc/Emu68-tools
 
-FRF donations are separate from these upstream projects and should
-not be represented as funding their authors.
+Spenden an dieses Projekt sind von den Originalprojekten getrennt und dürfen
+nicht als Unterstützung ihrer Autoren dargestellt werden.

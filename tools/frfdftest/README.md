@@ -1,30 +1,29 @@
-# FRFDFTEST - AmigaOS trackdisk diagnostic
+# FRFDFTEST – Diagnose für trackdisk.device
 
-This is a read-only Amiga 68k executable. Copy FRFDFTEST to C:
-on Workbench. Run from AmigaShell:
+Ein Amiga-Programm (68k), das nur liest. FRFDFTEST nach C: auf der Workbench
+kopieren und in der Shell starten:
 
     FRFDFTEST
     FRFDFTEST 1
 
-The first command queries all four drive units; the second queries DF1.
+Der erste Aufruf fragt alle vier Laufwerke ab, der zweite nur DF1.
 
-The disk.resource cached ID is a diagnostic, not proof of current
-hardware state. Expected DD ID = $00000000; absent = $FFFFFFFF.
-OpenDevice(trackdisk.device,1) = 0 means the OS recognises unit 1.
-TD_GETDRIVETYPE and TD_GETNUMTRACKS then reveal its physical
-drive emulation; TD_CHANGESTATE actual = 0 means media present,
-nonzero means empty. TD_CHANGENUM tracks disk-change notifications.
+Die zwischengespeicherte ID aus disk.resource ist ein Hinweis, kein Beweis für
+den aktuellen Zustand. Erwartet: DD-ID = $00000000, kein Laufwerk = $FFFFFFFF.
+OpenDevice(trackdisk.device,1) = 0 bedeutet, dass das System Laufwerk 1 kennt.
+TD_GETDRIVETYPE und TD_GETNUMTRACKS zeigen die emulierte Laufwerksart;
+TD_CHANGESTATE = 0 heißt „Diskette eingelegt“, ungleich 0 „leer“.
+TD_CHANGENUM zählt die Diskettenwechsel.
 
-After mounting a known Workbench-formatted ADF in DF1 and verifying
-the above, optionally use:
+Wenn eine Workbench-formatierte ADF in DF1 liegt und die Abfragen oben
+stimmen, kann zusätzlich gelesen werden:
 
     FRFDFTEST 1 READ
 
-This performs an actual CMD_READ of sector 0 into CHIP memory and
-prints the first eight bytes. DO NOT run READ until OpenDevice and
-TD_CHANGESTATE have succeeded; a DMA bug could hang a read.
+Das liest Sektor 0 per CMD_READ in Chip-RAM und gibt die ersten acht Bytes
+aus. READ erst verwenden, wenn OpenDevice und TD_CHANGESTATE erfolgreich
+waren – ein DMA-Fehler könnte den Lesevorgang hängen lassen.
 
-The Workbench disk icon is separate from virtual-drive identification.
-A custom-format game disk may have no AmigaDOS filesystem and hence
-may not show a volume icon even when its trackdisk unit functions.
-No claim of DF1 hardware success is made until a real Pi3 test passes.
+Das Disketten-Symbol auf der Workbench ist unabhängig von der
+Laufwerkserkennung: Spieledisketten ohne AmigaDOS-Dateisystem zeigen oft kein
+Symbol, obwohl das Laufwerk funktioniert.
