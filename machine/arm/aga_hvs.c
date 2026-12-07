@@ -1907,15 +1907,19 @@ static void osd_value_text(int item, char *buf)
         *p=0;
         return;
     }
-    case OI_DF0_INSERT: case OI_DF1_INSERT:
-        if(osd_adf_result==1) s="NO ADF";
-        else if(osd_adf_result==3) s="DIRTY";
-        else if(osd_adf_result==2) s="INSERTED";
-        else s=aga_disk_slot_available(osd_adf_slot-1) ? "READY" : "NO ADF";
+    case OI_DF0_INSERT: case OI_DF1_INSERT: {
+        int e=osd_en();
+        if(osd_adf_result==1) s=e?"NO ADF":"KEIN ADF";
+        else if(osd_adf_result==3) s=e?"CHANGED":"GEAENDERT";
+        else if(osd_adf_result==2) s=e?"INSERTED":"EINGELEGT";
+        else s=aga_disk_slot_available(osd_adf_slot-1) ? (e?"READY":"BEREIT") : (e?"NO ADF":"KEIN ADF");
         break;
-    case OI_DF0_EJECT: case OI_DF1_EJECT:
-        s=osd_adf_result==3?"DIRTY":v?"INSERTED":"EMPTY";
+    }
+    case OI_DF0_EJECT: case OI_DF1_EJECT: {
+        int e=osd_en();
+        s=osd_adf_result==3?(e?"CHANGED":"GEAENDERT"):v?(e?"INSERTED":"EINGELEGT"):(e?"EMPTY":"LEER");
         break;
+    }
     case OI_AMIGA_RESET: s=osd_reset_confirm ? (osd_en() ? "CONFIRM" : "ENTER = JA") : ""; break;
     case OI_MODEL: {
         const char *n = bm_osd_model_name(bm_osd_model());
@@ -1937,7 +1941,7 @@ static void osd_value_text(int item, char *buf)
         return;
     case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
     case OI_ACT_SAVE:
-        if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD ACCESS" : "KEIN SD-ZUGRIFF";
+        if (!bm_osd_sd_ok()) s = osd_en() ? "NO SD" : "KEINE SD";
         else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
         else s = osd_confirm == OI_ACT_SAVE ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : "";
         break;
@@ -2443,40 +2447,44 @@ static void hud_draw(const struct osd_fb *f)
 
 static void osd_draw(const struct osd_fb *f)
 {
-    const uint32_t bg = 0xFF101828u, frame = 0xFF8090B0u, label = 0xFFC0C8D8u,
-                   value = 0xFFFFD060u, hi_bg = 0xFF304878u, title = 0xFFFFFFFFu,
-                   hint = 0xFF8090B0u, act = 0xFF90E0A0u;
+    /* BMCA's colours: Workbench 1.3 blue and white, plus Amiga orange */
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
+                   orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
     int n = osd_list_n;
     int visible = n;
-    int max_visible = (f->h - 38) / OSD_CH - 5;
+    int max_visible = (f->h - 38) / OSD_CH - 6;
     if (max_visible < 6) max_visible = 6;
     if (max_visible > 14) max_visible = 14;
     if (visible > max_visible) visible = max_visible;
     int first = osd_row >= visible ? osd_row - visible + 1 : 0;
-    int w = 34 * OSD_CW + 16, h = (visible + 5) * OSD_CH + 10;
+    int w = 34 * OSD_CW + 16, h = (visible + 3) * OSD_CH + 14;
     int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
     if (x < f->x0) x = f->x0;
     if (y < f->y0) y = f->y0;
-    osd_fill(f, x - 2, y - 2, w + 4, h + 4, frame);
-    osd_fill(f, x, y, w, h, bg);
+    osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);          /* frame */
+    osd_fill(f, x, y, w, h, back);
     const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "BM-AMIGA SETTINGS" : "BM-AMIGA EINSTELLUNGEN");
-    osd_text(f, x + 8, y + 4, t, title);
-    if (first > 0) osd_text(f, x + w - 32, y + 4, "<", value);
-    if (first + visible < n) osd_text(f, x + w - 32, y + 4 + (visible + 1) * OSD_CH, ">", value);
+    osd_text(f, x + 10, y + 4, t, white);
+    osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);  /* orange accent line */
+    if (first > 0) osd_text(f, x + w - 22, y + 4, "<", orange);
     int row = osd_row;
     for (int j = 0; j < visible; j++) {
         int i = first + j, it = osd_list[i];
         int ly = y + 4 + (j + 2) * OSD_CH;
         char v[28];
-        if (i == row) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, hi_bg);
+        int sel = i == row;
+        if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
         int is_act = osd_level == 0 && it < OI_CAT_SYSTEM;
-        osd_text(f, x + 8, ly, osd_lbl(it), is_act ? act : label);
+        osd_text(f, x + 10, ly, osd_lbl(it), sel ? sel_fg : is_act ? dim : white);
         osd_value_text(it, v);
         if (v[0]) {
-            int vx = x + w - 8 - osd_len(v) * OSD_CW;
-            osd_text(f, vx, ly, v, value);
+            int vx = x + w - 10 - osd_len(v) * OSD_CW;
+            osd_text(f, vx, ly, v, sel ? sel_fg : orange);
         }
     }
+    int by = y + 4 + (visible + 2) * OSD_CH;
+    if (first + visible < n) osd_text(f, x + w - 22, by - OSD_CH, ">", orange);
+    osd_fill(f, x + 8, by + 2, w - 16, 1, dim);              /* separator */
     const char *hl;
     if (osd_level == 0)
         hl = osd_en() ? "ENTER OPEN   ESC CLOSE" : "ENTER OEFFNEN   ESC ZU";
@@ -2486,7 +2494,7 @@ static void osd_draw(const struct osd_fb *f)
         hl = osd_en() ? "<> MODEL   ENTER RESTART" : "<> MODELL   ENTER NEUSTART";
     else
         hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
-    osd_text(f, x + 8, y + h - OSD_CH - 4, hl, hint);
+    osd_text(f, x + 10, by + 6, hl, dim);
 }
 
 /* Allow overlay composition even without debug HUD enabled. */
