@@ -379,7 +379,7 @@ struct FH { ULONG key, pos, size; };
 struct FS {
     struct BMHDDev *d; ULONG unit;
     APTR port; struct Library *dos;
-    struct DosListV *vol; ULONG rootkey;
+    struct DosListV *vol; ULONG rootkey, rootdays, rootmins;
     struct bmhd_fsinfo fi;
 };
 
@@ -489,11 +489,51 @@ static struct FH *open_fh(struct FS *fs, ULONG key, LONG *err)
     return h;
 }
 
+/* Pi4000: the reply to a packet with exec alone (what dos.library's
+   ReplyPkt does). The startup packet comes while dos.library may still be
+   setting itself up - calling into it then held the whole boot. */
+static void reply_pkt(struct FS *fs, struct DosPacket *pk, LONG r1, LONG r2)
+{
+    APTR rp = pk->dp_Port;
+    struct Message *m = pk->dp_Link;
+    pk->dp_Port = fs->port;
+    m->mn_Node.ln_Name = (char *)pk;
+    pk->dp_Res1 = r1;
+    pk->dp_Res2 = r2;
+    PutMsg(rp, m);
+}
+
+/* dos.library and the volume, once DOS is there (first real packet) */
+static void fs_dos(struct FS *fs)
+{
+    if (!fs->dos) {
+        Forbid();
+        fs->dos = FindName((UBYTE *)SysBase + 378, "dos.library");     /* ExecBase->LibList */
+        Permit();
+        if (!fs->dos) return;
+        dbg("[BMHD] Ordner-Treiber: dos.library da\n");
+    }
+    if (fs->vol) return;
+    struct BMHDDev *d = fs->d;
+    struct DosListV *vol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[fs->unit].volname, 2, 0);
+    if (!vol) return;
+    vol->dol_Task = fs->port;
+    vol->dol_DiskType = 0x444F5300;
+    vol->dol_VolumeDate[0] = (LONG)fs->rootdays;
+    vol->dol_VolumeDate[1] = (LONG)fs->rootmins;
+    DOS3(fs->dos, LVO_LockDosList, 8 | 2, 0, 0);     /* LDF_VOLUMES | LDF_WRITE */
+    DOS3(fs->dos, LVO_AddDosEntry, vol, 0, 0);
+    DOS3(fs->dos, LVO_UnLockDosList, 8 | 2, 0, 0);
+    fs->vol = vol;
+    dbg("[BMHD] Ordner-Treiber: Datentraeger angemeldet\n");
+}
+
 void fs_main(struct BMHDDev *d, ULONG unit)
 {
     struct FS fsv, *fs = &fsv;
     memset(fs, 0, sizeof *fs);
     fs->d = d; fs->unit = unit;
+    dbg("[BMHD] Ordner-Treiber "); dbg_char((char)('0' + unit)); dbg(" startet\n");
     UBYTE *proc = FindTask(0);
     fs->port = proc + 92;                        /* pr_MsgPort */
     struct Message *msg;
@@ -501,29 +541,20 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     WaitPort(fs->port);
     msg = GetMsg(fs->port);
     pk = (struct DosPacket *)msg->mn_Node.ln_Name;
+    dbg("[BMHD] Ordner-Treiber: Startpaket\n");
     struct DeviceNode *dn = BADDR(pk->dp_Arg3);
-    fs->dos = OpenLibrary("dos.library", 36);
     LONG rk = fs_call(fs, BMHD_FS_LOOKUP, 0, 0, 0, "", &fs->fi, sizeof fs->fi);
-    if (!fs->dos || rk <= 0) {
-        if (fs->dos) DOS3(fs->dos, LVO_ReplyPkt, pk, 0, 0);
+    if (rk <= 0) {
+        dbg("[BMHD] Ordner-Treiber: Wurzel fehlt\n");
+        reply_pkt(fs, pk, 0, ERR_NOT_FOUND);
         return;
     }
     fs->rootkey = (ULONG)rk;
+    fs->rootdays = fs->fi.days; fs->rootmins = fs->fi.mins;
     dn->dn_Task = fs->port;
-    /* the volume: the folder's name */
-    struct DosListV *vol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[unit].volname, 2, 0);
-    if (vol) {
-        vol->dol_Task = fs->port;
-        vol->dol_DiskType = 0x444F5300;
-        vol->dol_VolumeDate[0] = (LONG)fs->fi.days;
-        vol->dol_VolumeDate[1] = (LONG)fs->fi.mins;
-        DOS3(fs->dos, LVO_LockDosList, 8 | 2, 0, 0);     /* LDF_VOLUMES | LDF_WRITE */
-        DOS3(fs->dos, LVO_AddDosEntry, vol, 0, 0);
-        DOS3(fs->dos, LVO_UnLockDosList, 8 | 2, 0, 0);
-    }
-    fs->vol = vol;
+    reply_pkt(fs, pk, DOSTRUE, 0);
     dbg("[BMHD] folder handler up\n");
-    DOS3(fs->dos, LVO_ReplyPkt, pk, DOSTRUE, 0);
+    fs_dos(fs);                                  /* now if dos.library is already there */
 
     ULONG npk = 0;
     for (;;) {
@@ -531,6 +562,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
         while ((msg = GetMsg(fs->port))) {
             pk = (struct DosPacket *)msg->mn_Node.ln_Name;
             LONG r1 = 0, r2 = 0;
+            fs_dos(fs);
             if (npk < 400) {                         /* amiga/log.txt: what DOS asked */
                 npk++;
                 dbg("[BMHD] Einheit "); dbg_char((char)('0' + unit)); dbg(" Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
@@ -721,7 +753,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
                 r1 = 0; r2 = ERR_UNKNOWN;
                 break;
             }
-            DOS3(fs->dos, LVO_ReplyPkt, pk, r1, r2);
+            reply_pkt(fs, pk, r1, r2);
         }
     }
 }

@@ -221,6 +221,19 @@ static inline APTR GetMsg(APTR port)
     return r;
 }
 
+static inline void PutMsg(APTR port, APTR msg)
+{
+    register APTR a0 __asm__("a0") = port; register APTR a1 __asm__("a1") = msg; register APTR a6 __asm__("a6") = SysBase;
+    __asm__ volatile("jsr -366(%%a6)" : "+r"(a0), "+r"(a1) : "r"(a6) : "d0", "d1", "cc", "memory");
+}
+static inline APTR FindName(APTR list, const char *name)
+{
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = list; register const char *a1 __asm__("a1") = name;
+    register APTR a6 __asm__("a6") = SysBase;
+    __asm__ volatile("jsr -276(%%a6)" : "=r"(r), "+r"(a0), "+r"(a1) : "r"(a6) : "d1", "cc", "memory");
+    return r;
+}
+
 /* dos.library: arguments in d1, d2, d3 */
 #define DOS3(dos, off, a, b, c) ({ \
     register LONG _r __asm__("d0"); register LONG _d1 __asm__("d1") = (LONG)(a); \

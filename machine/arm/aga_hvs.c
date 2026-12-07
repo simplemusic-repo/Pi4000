@@ -3161,14 +3161,6 @@ static uint32_t osd_plane(uint32_t o)
 /* aga_video_present, core 3: HUD - and on a Pi 4 the menu too - into this frame */
 static void osd_render(uint32_t *dst, int woven)
 {
-    {   /* Pi4000 log: frames and the longest gap between two, per second */
-        extern volatile uint32_t bm_iv_frame_gap_us, bm_iv_frames;
-        static uint64_t last;
-        uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
-        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_iv_frame_gap_us) bm_iv_frame_gap_us = us; }
-        last = t;
-        __atomic_add_fetch(&bm_iv_frames, 1u, __ATOMIC_RELAXED);
-    }
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
     int menu = !osd_plane_ok() && (osd_open || toast_on());
@@ -3680,6 +3672,14 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
     __atomic_store_n(&frf_osd_native_video_active,0u,__ATOMIC_RELEASE);
     if (!video_ok) return;
     __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
+    {   /* Pi4000 log: frames and the longest gap between two, per second */
+        extern volatile uint32_t bm_iv_frame_gap_us, bm_iv_frames;
+        static uint64_t last;
+        uint64_t t, f; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+        if (last) { uint32_t us = (uint32_t)((t - last) * 1000000u / f); if (us > bm_iv_frame_gap_us) bm_iv_frame_gap_us = us; }
+        last = t;
+        __atomic_add_fetch(&bm_iv_frames, 1u, __ATOMIC_RELAXED);
+    }
     if (__atomic_exchange_n(&frf_guest_pal_request,0u,__ATOMIC_ACQ_REL)) {
 #if defined(FRF_VIRTUAL_AGA) && defined(FRF_RTG_HANDOFF)
         frf_rtg_handoff_guest_pal_reset(&frf_rtg_display);

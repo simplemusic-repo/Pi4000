@@ -846,7 +846,7 @@ volatile struct bmhd_shared *bm_hd_test_page(void) { return page; }
 int bm_hd_kick_ready(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
-    return !s || (s->reserved[1] & 0x8000u);         /* no page: nothing to wait for */
+    return s && (s->reserved[1] & 0x8000u);
 }
 /* core 2, every round */
 void bm_hd_stage_service(void)
