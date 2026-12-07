@@ -713,7 +713,8 @@ const char *bm_hdf_drive_name(int u)
         int kind = hdf_line_is(q, u, &path, &pn);
         if (kind) {
             int b = 0;
-            for (int i = 0; i < pn; i++) if (path[i] == '/' || path[i] == '\\' || path[i] == ':') b = i + 1;
+            if (kind == 1 && pn > 10 && ieqn(path, "amiga/hdf/", 10)) b = 10;   /* "SUB/FILE.HDF" */
+            else for (int i = 0; i < pn; i++) if (path[i] == '/' || path[i] == '\\' || path[i] == ':') b = i + 1;
             int k = 0;
             if (kind == 2) n[u][k++] = '[';
             for (int i = b; i < pn && k < 61; i++) n[u][k++] = path[i];
@@ -733,14 +734,25 @@ typedef struct { char name[64]; uint8_t vol; } hdc_t;
 static hdc_t *hdc;
 static int    nhdc;
 
+/* images: amiga/hdf and one folder below it (an unpacked archive such as
+   ClassicWB_FULL_v28/System.hdf), the name then "FOLDER/FILE.HDF" */
+static char hdc_sub[16][64];
+static int  nhdc_sub;
+static const char *hdc_prefix;
 static int hdc_cb(const bm_file_t *f, void *v)
 {
-    int vol = v != NULL;
+    int vol = v == (void *)1;
     if (nhdc >= HDC_MAX || f->name[0] == '.' || f->name[0] == '_') return 0;
+    if (!vol && f->is_dir) {                      /* look into it afterwards */
+        if (!hdc_prefix && nhdc_sub < 16) scopy(hdc_sub[nhdc_sub++], f->name, sizeof hdc_sub[0]);
+        return 0;
+    }
     if (vol != !!f->is_dir) return 0;
     int l = (int)strlen(f->name);
     if (!vol && (l < 5 || !ieq(f->name + l - 4, ".hdf") || f->size < 64u * 512u)) return 0;
-    scopy(hdc[nhdc].name, f->name, sizeof hdc[0].name);
+    hdc[nhdc].name[0] = 0;
+    if (hdc_prefix) { scopy(hdc[nhdc].name, hdc_prefix, sizeof hdc[0].name); sappend(hdc[nhdc].name, "/", sizeof hdc[0].name); }
+    sappend(hdc[nhdc].name, f->name, sizeof hdc[0].name);
     hdc[nhdc].vol = (uint8_t)vol;
     nhdc++;
     return 0;
@@ -757,8 +769,15 @@ int bm_osd_hd_scan(void)
     if (!sd_ok) return -1;
     if (!hdc) hdc = bm_alloc(HDC_MAX * sizeof *hdc);
     if (!hdc) return -1;
-    nhdc = 0;
+    nhdc = 0; nhdc_sub = 0; hdc_prefix = NULL;
     bm_fat_list("amiga/hdf", hdc_cb, NULL);
+    for (int i = 0; i < nhdc_sub; i++) {
+        char p[96] = "amiga/hdf/";
+        sappend(p, hdc_sub[i], sizeof p);
+        hdc_prefix = hdc_sub[i];
+        bm_fat_list(p, hdc_cb, (void *)2);
+    }
+    hdc_prefix = NULL;
     bm_fat_list("amiga/hdd", hdc_cb, (void *)1);
     for (int i = 1; i < nhdc; i++) {
         hdc_t e = hdc[i];
@@ -791,9 +810,14 @@ int bm_osd_hd_get(int u)
 }
 void bm_osd_hd_text(int u, char *buf, int n)
 {
+    char t[80];
     int i = bm_osd_hd_get(u);
-    if (i >= 0) bm_osd_hd_choice_text(i, buf, n);
-    else scopy(buf, bm_hdf_drive_name(u), n);
+    if (i >= 0) bm_osd_hd_choice_text(i, t, sizeof t);
+    else scopy(t, bm_hdf_drive_name(u), sizeof t);
+    const char *b = t;
+    if ((int)strlen(t) >= n)                       /* too long for the row: the file alone */
+        for (const char *p = t; *p; p++) if (*p == '/') b = p + 1;
+    scopy(buf, b, n);
 }
 /* DHu := choice i, in the .uae text only */
 int bm_osd_hd_set(int u, int i)
