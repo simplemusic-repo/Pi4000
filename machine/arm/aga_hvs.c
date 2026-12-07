@@ -2739,11 +2739,13 @@ static void flp_draw(const struct osd_fb *f)
             const char *v = e == FLP_EJECT ? (flp_is_dh() ? (en ? "( REMOVE )" : "( ENTFERNEN )")
                                                           : (en ? "( EJECT )" : "( AUSWERFEN )"))
                           : e == FLP_UP ? "( .. )" : bm_flp_name(e);
-            int dir = e >= 0 && bm_flp_is_dir(e);
+            int dir = e >= 0 && bm_flp_is_dir(e), vol = e >= 0 && bm_flp_is_vol(e);
             if (dir) t[m++] = '/';
+            if (vol) t[m++] = '[';
             int l = osd_len(v);
-            if (e >= 0 && !dir && l > 4) l -= 4;                    /* no ".adf" / ".hdf" */
-            for (int i = 0; i < l && m < cols - 2; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
+            if (e >= 0 && !dir && !vol && l > 4) l -= 4;            /* no ".adf" / ".hdf" */
+            for (int i = 0; i < l && m < cols - 3; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
+            if (vol) t[m++] = ']';
         }
         t[m] = 0;
         int sel = r == flp_row;

@@ -1,9 +1,11 @@
 # Bekannte Einschränkungen
 
-- **Festplatten:** `.hdf`-Images aus `amiga/hdf` werden über F12 → DH0/DH1
-  eingebunden (neu in v0.06, noch wenig getestet). Festplatten-Ordner
-  (`amiga/hdd`) kommen noch.
-- **Ton:** bisher nur über HDMI; die Klinke folgt.
+- **Festplatten:** `.hdf`-Images aus `amiga/hdf` und Unterordner von
+  `amiga/hdd` (z. B. `amiga/hdd/Workbench`, `amiga/hdd/Spiele`) werden über
+  F12 → DH0/DH1 eingebunden (noch wenig getestet). Ordner sind vorerst nur
+  lesbar – Spielstände und Highscores können dort noch nicht gespeichert
+  werden.
+- **Ton über die Klinke:** nur auf dem Pi 3.
 - **Pi-Register:** die Hardware des Pi ist für den Amiga weiter erreichbar
   (wie bei Emu68 üblich). Einen SD-Karten-Treiber hat der Amiga nicht mehr,
   ein Programm, das die Register gezielt anspricht, käme aber noch an die

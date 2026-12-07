@@ -47,7 +47,7 @@ static uint8_t *load(uint32_t lba)
     return sec;
 }
 
-void bm_fat_invalidate(void) { sec_lba = 0xffffffffu; sec_dirty = 0; }
+static void fat_invalidate_nl(void) { sec_lba = 0xffffffffu; sec_dirty = 0; }
 
 static uint32_t clus_lba(uint32_t c) { return f_data + (c - 2) * f_spc; }
 
@@ -71,7 +71,7 @@ static int fat_set(uint32_t c, uint32_t v)
 
 static int is_eoc(uint32_t c) { return c < 2 || c >= 0x0ffffff8u; }
 
-int bm_fat_mount(int nth)
+static int fat_mount_nl(int nth)
 {
     f_ok = 0;
     sec_lba = 0xffffffffu;
@@ -188,7 +188,7 @@ static int find_cb(const bm_file_t *f, void *v)
     return 0;
 }
 
-int bm_fat_find(const char *path, bm_file_t *out)
+static int fat_find_nl(const char *path, bm_file_t *out)
 {
     if (!f_ok) return -1;
     bm_file_t cur;
@@ -209,14 +209,14 @@ int bm_fat_find(const char *path, bm_file_t *out)
     return 0;
 }
 
-int bm_fat_list(const char *dir, int (*cb)(const bm_file_t *f, void *ctx), void *ctx)
+static int fat_list_nl(const char *dir, int (*cb)(const bm_file_t *f, void *ctx), void *ctx)
 {
     bm_file_t d;
-    if (bm_fat_find(dir, &d) || !d.is_dir) return -1;
+    if (fat_find_nl(dir, &d) || !d.is_dir) return -1;
     return walk(d.clus, cb, ctx);
 }
 
-int bm_fat_read(const bm_file_t *f, void *buf, uint32_t max)
+static int fat_read_nl(const bm_file_t *f, void *buf, uint32_t max)
 {
     if (!f_ok) return -1;
     uint32_t want = f->size < max ? f->size : max, got = 0;
@@ -242,7 +242,7 @@ int bm_fat_read(const bm_file_t *f, void *buf, uint32_t max)
     return (int)got;
 }
 
-int bm_fat_runs(const bm_file_t *f, uint32_t *start, uint32_t *count, int max)
+static int fat_runs_nl(const bm_file_t *f, uint32_t *start, uint32_t *count, int max)
 {
     if (!f_ok || !f->clus) return -1;
     int n = 0;
@@ -273,7 +273,7 @@ static uint32_t alloc_cluster(uint32_t hint)
     return 0;
 }
 
-int bm_fat_rewrite(bm_file_t *f, const void *data, uint32_t len)
+static int fat_rewrite_nl(bm_file_t *f, const void *data, uint32_t len)
 {
     if (!f_ok || f->is_dir) return -1;
     uint32_t cbytes = f_spc * 512u;
@@ -330,3 +330,52 @@ int bm_fat_rewrite(bm_file_t *f, const void *data, uint32_t len)
     if (fi && le32(fi) == 0x41615252u) { put32(fi + 488, 0xffffffffu); put32(fi + 492, 0xffffffffu); sec_dirty = 1; }
     return flush();
 }
+
+/* ---- locked entry points ---------------------------------------------------
+   Several cores use the card's FAT: core 0 at boot, the OSD (floppies,
+   saving) and core 2 for the Amiga's folders. One at a time - the sector
+   cache above is shared. Recursive per core: a directory walk's callback may read a file. */
+static volatile uint32_t fat_owner;          /* core + 1, 0 = free */
+static uint32_t fat_depth;
+static uint32_t core_id(void)
+{
+#ifdef BM_FAT_HOST_TEST
+    return 0;
+#else
+    uint64_t m;
+    __asm__ volatile("mrs %0, mpidr_el1" : "=r"(m));
+    return (uint32_t)(m & 3u);
+#endif
+}
+static void fat_lock(void)
+{
+    uint32_t me = core_id() + 1u, z;
+    if (__atomic_load_n(&fat_owner, __ATOMIC_ACQUIRE) == me) { fat_depth++; return; }
+    for (;;) {
+        z = 0;
+        if (__atomic_compare_exchange_n(&fat_owner, &z, me, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) break;
+#ifndef BM_FAT_HOST_TEST
+        __asm__ volatile("yield");
+#endif
+    }
+    fat_depth = 1;
+}
+static void fat_unlock(void)
+{
+    if (--fat_depth == 0) __atomic_store_n(&fat_owner, 0u, __ATOMIC_RELEASE);
+}
+
+int bm_fat_mount(int nth) { fat_lock(); int r = fat_mount_nl(nth); fat_unlock(); return r; }
+int bm_fat_find(const char *path, bm_file_t *out) { fat_lock(); int r = fat_find_nl(path, out); fat_unlock(); return r; }
+int bm_fat_list(const char *dir, int (*cb)(const bm_file_t *f, void *ctx), void *ctx)
+{ fat_lock(); int r = fat_list_nl(dir, cb, ctx); fat_unlock(); return r; }
+int bm_fat_list_dir(const bm_file_t *d, int (*cb)(const bm_file_t *f, void *ctx), void *ctx)
+{
+    if (!d->is_dir) return -1;
+    fat_lock(); int r = f_ok ? walk(d->clus, cb, ctx) : -1; fat_unlock(); return r;
+}
+int bm_fat_read(const bm_file_t *f, void *buf, uint32_t max) { fat_lock(); int r = fat_read_nl(f, buf, max); fat_unlock(); return r; }
+int bm_fat_runs(const bm_file_t *f, uint32_t *start, uint32_t *count, int max)
+{ fat_lock(); int r = fat_runs_nl(f, start, count, max); fat_unlock(); return r; }
+int bm_fat_rewrite(bm_file_t *f, const void *data, uint32_t len) { fat_lock(); int r = fat_rewrite_nl(f, data, len); fat_unlock(); return r; }
+void bm_fat_invalidate(void) { fat_lock(); fat_invalidate_nl(); fat_unlock(); }

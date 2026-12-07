@@ -22,7 +22,21 @@
 #define BMHD_PLACEHOLDER 0xB5A1B5A1u   /* in bmhd.device, patched to the page's address */
 
 enum { BMHD_IDLE = 0, BMHD_REQ = 1, BMHD_BUSY = 2, BMHD_DONE = 3, BMHD_ERROR = 4 };
-enum { BMHD_READ = 1, BMHD_WRITE = 2 };
+enum { BMHD_READ = 1, BMHD_WRITE = 2,
+       /* folder drives (amiga/hdd/<name>): objects are keys, 1.. ; key 0 = the unit's root */
+       BMHD_FS_LOOKUP = 3,   /* unit, lba = parent key, data = name -> fsinfo, result key  */
+       BMHD_FS_EXAMINE = 4,  /* lba = key -> fsinfo                                      */
+       BMHD_FS_NEXT = 5,     /* lba = dir key, count = index -> fsinfo, result <0 at end  */
+       BMHD_FS_READ = 6,     /* lba = key, arg = offset, count = bytes -> data, result n  */
+       BMHD_FS_PARENT = 7 }; /* lba = key -> result parent key, 0 = none                  */
+
+#define BMHD_UF_FOLDER 1u    /* bmhd_unit.flags: a folder, not an image */
+
+struct bmhd_fsinfo {
+    uint32_t key, type;      /* type: 1 directory, 2 file, 3 the root */
+    uint32_t size, days, mins, ticks;
+    char     name[108];
+};
 
 struct bmhd_unit {                       /* 64 bytes */
     uint32_t present;                    /* 1 = an image is there              */
@@ -30,15 +44,16 @@ struct bmhd_unit {                       /* 64 bytes */
     uint32_t blocks;                     /* 512-byte sectors                    */
     int32_t  bootpri;
     uint32_t sectors, surfaces, reserved;/* plain hardfile geometry, 0 = auto  */
-    uint32_t flags;                      /* reserved                            */
-    char     dosname[32];                /* "DH0"                               */
+    uint32_t flags;                      /* BMHD_UF_*                           */
+    char     dosname[16];                /* "DH0"                               */
+    char     volname[16];                /* folders: the volume's name          */
 };
 
 struct bmhd_shared {
     uint32_t magic, version, units, bufbytes;        /* 0x00 */
     uint32_t state, seq, cmd, unit;                  /* 0x10 */
     uint32_t lba, count, result, completed;          /* 0x20: result = sectors done or <0 */
-    uint32_t reserved[4];                            /* 0x30 */
+    uint32_t arg, reserved[3];                       /* 0x30 */
     struct bmhd_unit unit_info[BMHD_UNITS];          /* 0x40 .. 0x140 */
     uint8_t  pad[0x200 - 0x140];
     uint8_t  data[BMHD_BUF];                         /* 0x200 */

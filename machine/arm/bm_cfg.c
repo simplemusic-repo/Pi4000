@@ -611,9 +611,17 @@ static int is_adf(const char *n)
 
 static int flp_cb(const bm_file_t *f, void *v)
 {
-    (void)v;
+    int vol = v != NULL;                        /* listing amiga/hdd: folders are drives */
     if (nflp >= FLP_MAX) return 1;
     if (f->name[0] == '_' || f->name[0] == '.') return 0;   /* _info.txt, hidden */
+    if (vol) {
+        if (!f->is_dir) return 0;
+        scopy(flp[nflp].name, f->name, sizeof flp[0].name);
+        flp[nflp].dir = 2;
+        nflp++;
+        return 0;
+    }
+    if (flp_hdf && f->is_dir) return 0;         /* like BMCA: images at the top only */
     if (!f->is_dir && flp_hdf) {
         int l = (int)strlen(f->name);
         if (l < 5 || !ieq(f->name + l - 4, ".hdf") || f->size < 64u * 512u) return 0;
@@ -626,7 +634,7 @@ static int flp_cb(const bm_file_t *f, void *v)
 
 static int flp_less(const flp_ent_t *a, const flp_ent_t *b)
 {
-    if (a->dir != b->dir) return a->dir > b->dir;
+    if ((a->dir == 1) != (b->dir == 1)) return a->dir == 1;
     for (int i = 0;; i++) {
         char x = lc(a->name[i]), y = lc(b->name[i]);
         if (x != y || !x) return x < y;
@@ -638,6 +646,11 @@ int bm_flp_list(void)
     if (!sd_ok || !flp) return -1;
     nflp = 0;
     int rc = bm_fat_list(flp_dir, flp_cb, NULL);
+    if (flp_hdf) {                              /* + the folders of amiga/hdd */
+        int r2 = bm_fat_list("amiga/hdd", flp_cb, (void *)1);
+        if (rc < 0 && r2 < 0) return rc;
+        rc = 0;
+    }
     if (rc < 0) return rc;
     for (int i = 1; i < nflp; i++) {                         /* insertion sort */
         flp_ent_t e = flp[i];
@@ -649,7 +662,8 @@ int bm_flp_list(void)
 }
 int  bm_flp_count(void) { return nflp; }
 const char *bm_flp_name(int i) { return i >= 0 && i < nflp ? flp[i].name : ""; }
-int  bm_flp_is_dir(int i) { return i >= 0 && i < nflp && flp[i].dir; }
+int  bm_flp_is_dir(int i) { return i >= 0 && i < nflp && flp[i].dir == 1; }
+int  bm_flp_is_vol(int i) { return i >= 0 && i < nflp && flp[i].dir == 2; }
 const char *bm_flp_dir(void) { return flp_dir + 6; }        /* without "amiga/" */
 int  bm_flp_at_root(void) { return ieq(flp_dir, flp_hdf ? "amiga/hdf" : "amiga/adf"); }
 void bm_flp_root(int hdf)
@@ -664,7 +678,7 @@ void bm_flp_root(int hdf)
 /* "hardfile2=rw,DH0:path,..." or "hardfile=..." for unit u? */
 static int hdf_line_is(const char *q, int u, const char **path, int *pathn)
 {
-    int k = ieqn(q, "hardfile2=", 10) ? 10 : 0;
+    int k = ieqn(q, "hardfile2=", 10) ? 10 : ieqn(q, "filesystem2=", 12) ? 12 : 0;
     if (!k) return 0;
     const char *v = q + k;
     while (*v && *v != ',' && *v != '\n') v++;
@@ -672,11 +686,16 @@ static int hdf_line_is(const char *q, int u, const char **path, int *pathn)
     v++;
     if (!(lc(v[0]) == 'd' && lc(v[1]) == 'h' && v[2] == (char)('0' + u) && v[3] == ':')) return 0;
     if (path) {
-        const char *e = v + 4;
+        const char *b = v + 4;
+        if (k == 12) {                           /* filesystem2: DH0:Volume:path */
+            while (*b && *b != ':' && *b != ',' && *b != '\n') b++;
+            if (*b == ':') b++;
+        }
+        const char *e = b;
         while (*e && *e != ',' && *e != '\n' && *e != '\r') e++;
-        *path = v + 4; *pathn = (int)(e - (v + 4));
+        *path = b; *pathn = (int)(e - b);
     }
-    return 1;
+    return k == 12 ? 2 : 1;
 }
 
 const char *bm_hdf_drive_name(int u)
@@ -689,11 +708,14 @@ const char *bm_hdf_drive_name(int u)
         while (*le && *le != '\n') le++;
         const char *q = p, *path; int pn;
         while (q < le && (*q == ' ' || *q == '\t')) q++;
-        if (hdf_line_is(q, u, &path, &pn)) {
+        int kind = hdf_line_is(q, u, &path, &pn);
+        if (kind) {
             int b = 0;
             for (int i = 0; i < pn; i++) if (path[i] == '/' || path[i] == '\\' || path[i] == ':') b = i + 1;
             int k = 0;
-            for (int i = b; i < pn && k < 63; i++) n[u][k++] = path[i];
+            if (kind == 2) n[u][k++] = '[';
+            for (int i = b; i < pn && k < 61; i++) n[u][k++] = path[i];
+            if (kind == 2) n[u][k++] = ']';
             n[u][k] = 0;
         }
         p = *le ? le + 1 : le;
@@ -706,7 +728,7 @@ const char *bm_hdf_drive_name(int u)
 int bm_hdf_set(int u, int i)
 {
     if (!sd_ok || cur_cfg < 0 || u < 0 || u > 1) return -1;
-    if (i >= 0 && (i >= nflp || flp[i].dir || !flp_hdf)) return -1;
+    if (i >= 0 && (i >= nflp || flp[i].dir == 1 || !flp_hdf)) return -1;
     cfg_t *c = &cfgs[cur_cfg];
     char *t = bm_alloc(CFG_CAP);
     if (!t) return -2;
@@ -723,13 +745,24 @@ int bm_hdf_set(int u, int i)
     }
     if (n && t[n - 1] != '\n' && n + 2 < CFG_CAP) { if (crlf) t[n++] = '\r'; t[n++] = '\n'; }
     if (i >= 0) {
-        char line[320] = "hardfile2=rw,DH0:";
-        line[15] = (char)('0' + u);
-        sappend(line, flp_dir, sizeof line);
-        sappend(line, "/", sizeof line);
-        sappend(line, flp[i].name, sizeof line);
-        sappend(line, ",0,0,0,512,0,,uae0", sizeof line);
-        line[strlen(line) - 1] = (char)('0' + u);
+        /* BMCA's lines: DH0 boots (priority 0), the others do not (-1) */
+        char line[320];
+        if (flp[i].dir == 2) {
+            scopy(line, "filesystem2=rw,DH0:", sizeof line);
+            line[17] = (char)('0' + u);
+            sappend(line, flp[i].name, sizeof line);
+            sappend(line, ":amiga/hdd/", sizeof line);
+            sappend(line, flp[i].name, sizeof line);
+            sappend(line, u == 0 ? ",0" : ",-1", sizeof line);
+        } else {
+            scopy(line, "hardfile2=rw,DH0:", sizeof line);
+            line[15] = (char)('0' + u);
+            sappend(line, flp_dir, sizeof line);
+            sappend(line, "/", sizeof line);
+            sappend(line, flp[i].name, sizeof line);
+            sappend(line, u == 0 ? ",0,0,0,512,0,,uae0" : ",0,0,0,512,-1,,uae0", sizeof line);
+            line[strlen(line) - 1] = (char)('0' + u);
+        }
         sappend(line, crlf ? "\r\n" : "\n", sizeof line);
         uint32_t l = (uint32_t)strlen(line);
         if (n + l < CFG_CAP - 1) { memcpy(t + n, line, l); n += l; }

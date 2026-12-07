@@ -340,6 +340,346 @@ static void mount_unit(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u, 
     mount(d, eb, cd, u, nm, env, (LONG)ui->bootpri, 1);
 }
 
+
+/* ---- folder drives: a DOS handler ----------------------------------------
+   Each folder of amiga/hdd is a volume served by this handler. It turns DOS
+   packets into requests on the shared page; the kernel looks the paths up
+   on the card's FAT. Read-only for now: writing answers "write protected". */
+
+struct DosPacket { struct Message *dp_Link; APTR dp_Port; LONG dp_Type, dp_Res1, dp_Res2;
+                   LONG dp_Arg1, dp_Arg2, dp_Arg3, dp_Arg4, dp_Arg5, dp_Arg6, dp_Arg7; };
+struct FileLock  { BPTR fl_Link; LONG fl_Key; LONG fl_Access; APTR fl_Task; BPTR fl_Volume; };
+struct FileHandleA { struct Message *fh_Link; APTR fh_Port; APTR fh_Type; LONG fh_Buf, fh_Pos, fh_End;
+                     LONG fh_Funcs, fh_Func2, fh_Func3, fh_Arg1, fh_Arg2; };
+struct InfoData  { LONG id_NumSoftErrors, id_UnitNumber, id_DiskState, id_NumBlocks, id_NumBlocksUsed,
+                   id_BytesPerBlock, id_DiskType; BPTR id_VolumeNode; LONG id_InUse; };
+struct DosListV  { BPTR dol_Next; LONG dol_Type; APTR dol_Task; BPTR dol_Lock;
+                   LONG dol_VolumeDate[3]; BPTR dol_LockList; LONG dol_DiskType; LONG pad; BPTR dol_Name; };
+_Static_assert(__builtin_offsetof(struct FileHandleA, fh_Arg1) == 36, "fh");
+_Static_assert(__builtin_offsetof(struct DosListV, dol_DiskType) == 32, "dol");
+
+#define BADDR(b) ((void *)((ULONG)(b) << 2))
+#define MKBADDR(p) ((BPTR)((ULONG)(p) >> 2))
+#define DOSTRUE  (-1)
+#define ERR_NOT_FOUND 205
+#define ERR_WRONG_TYPE 212
+#define ERR_WRITE_PROT 214
+#define ERR_SEEK 219
+#define ERR_NO_MORE 232
+#define ERR_UNKNOWN 209
+#define ERR_NOMEM 103
+
+struct FH { ULONG key, pos, size; };
+struct FS {
+    struct BMHDDev *d; ULONG unit;
+    APTR port; struct Library *dos;
+    struct DosListV *vol; ULONG rootkey;
+    struct bmhd_fsinfo fi;
+};
+
+/* one request on the page with the fsinfo / data coming back */
+static LONG fs_call(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG arg,
+                    const char *name, void *out, ULONG outmax)
+{
+    struct BMHDDev *d = fs->d;
+    volatile struct bmhd_shared *m = d->mb;
+    LONG res;
+    ObtainSemaphore(&d->sem);
+    if (name) {
+        ULONG i = 0;
+        for (; name[i] && i < 255; i++) m->data[i] = (UBYTE)name[i];
+        m->data[i] = 0;
+    }
+    m->cmd = cmd; m->unit = fs->unit; m->lba = lba; m->count = count; m->arg = arg;
+    m->seq = ++d->seq;
+    m->state = BMHD_REQ;
+    for (;;) {
+        ULONG st = m->state;
+        if ((st == BMHD_DONE || st == BMHD_ERROR) && m->completed == d->seq) break;
+    }
+    res = (LONG)m->result;
+    if (out && res >= 0) {
+        ULONG n = cmd == BMHD_FS_READ ? (ULONG)res : sizeof(struct bmhd_fsinfo);
+        if (n > outmax) n = outmax;
+        CopyMem((void *)m->data, out, n);
+    }
+    m->state = BMHD_IDLE;
+    ReleaseSemaphore(&d->sem);
+    return res;
+}
+
+static BPTR new_lock(struct FS *fs, ULONG key)
+{
+    struct FileLock *l = AllocMem(sizeof *l, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!l) return 0;
+    l->fl_Key = (LONG)key;
+    l->fl_Access = -2;                           /* SHARED_LOCK */
+    l->fl_Task = fs->port;
+    l->fl_Volume = MKBADDR(fs->vol);
+    return MKBADDR(l);
+}
+static ULONG lock_key(struct FS *fs, BPTR lock)
+{
+    if (!lock) return fs->rootkey;
+    return (ULONG)((struct FileLock *)BADDR(lock))->fl_Key;
+}
+
+static void bstr_from(const UBYTE *b, char *out, int max)
+{
+    int n = b ? b[0] : 0, i = 0;
+    for (; i < n && i < max - 1; i++) out[i] = (char)b[1 + i];
+    out[i] = 0;
+}
+
+static void fill_fib(struct FS *fs, UBYTE *fib, ULONG diskkey)
+{
+    struct bmhd_fsinfo *fi = &fs->fi;
+    LONG t = fi->type == 3 ? 1 : fi->type == 1 ? 2 : -3;     /* ST_ROOT, ST_USERDIR, ST_FILE */
+    memset(fib, 0, 260);
+    *(ULONG *)(fib + 0) = diskkey;
+    *(LONG *)(fib + 4) = t;
+    int n = 0;
+    while (fi->name[n] && n < 106) { fib[9 + n] = (UBYTE)fi->name[n]; n++; }
+    fib[8] = (UBYTE)n;
+    *(LONG *)(fib + 120) = t;
+    *(ULONG *)(fib + 124) = fi->size;
+    *(ULONG *)(fib + 128) = (fi->size + 511) / 512;
+    *(ULONG *)(fib + 132) = fi->days;
+    *(ULONG *)(fib + 136) = fi->mins;
+    *(ULONG *)(fib + 140) = fi->ticks;
+}
+
+static void info_fill(struct FS *fs, struct InfoData *id)
+{
+    memset(id, 0, sizeof *id);
+    id->id_UnitNumber = (LONG)fs->unit;
+    id->id_DiskState = 80;                       /* ID_WRITE_PROTECTED */
+    id->id_NumBlocks = 2000000;
+    id->id_NumBlocksUsed = 1000000;
+    id->id_BytesPerBlock = 512;
+    id->id_DiskType = 0x444F5300;                /* ID_DOS_DISK */
+    id->id_VolumeNode = MKBADDR(fs->vol);
+}
+
+static struct FH *open_fh(struct FS *fs, ULONG key, LONG *err)
+{
+    if (fs_call(fs, BMHD_FS_EXAMINE, key, 0, 0, 0, &fs->fi, sizeof fs->fi) < 0) { *err = ERR_NOT_FOUND; return 0; }
+    if (fs->fi.type != 2) { *err = ERR_WRONG_TYPE; return 0; }
+    struct FH *h = AllocMem(sizeof *h, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!h) { *err = ERR_NOMEM; return 0; }
+    h->key = key; h->size = fs->fi.size;
+    return h;
+}
+
+void fs_main(struct BMHDDev *d, ULONG unit)
+{
+    struct FS fsv, *fs = &fsv;
+    memset(fs, 0, sizeof *fs);
+    fs->d = d; fs->unit = unit;
+    UBYTE *proc = FindTask(0);
+    fs->port = proc + 92;                        /* pr_MsgPort */
+    struct Message *msg;
+    struct DosPacket *pk;
+    WaitPort(fs->port);
+    msg = GetMsg(fs->port);
+    pk = (struct DosPacket *)msg->mn_Node.ln_Name;
+    struct DeviceNode *dn = BADDR(pk->dp_Arg3);
+    fs->dos = OpenLibrary("dos.library", 36);
+    LONG rk = fs_call(fs, BMHD_FS_LOOKUP, 0, 0, 0, "", &fs->fi, sizeof fs->fi);
+    if (!fs->dos || rk <= 0) {
+        if (fs->dos) DOS3(fs->dos, LVO_ReplyPkt, pk, 0, 0);
+        return;
+    }
+    fs->rootkey = (ULONG)rk;
+    dn->dn_Task = fs->port;
+    /* the volume: the folder's name */
+    struct DosListV *vol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[unit].volname, 2, 0);
+    if (vol) {
+        vol->dol_Task = fs->port;
+        vol->dol_DiskType = 0x444F5300;
+        vol->dol_VolumeDate[0] = (LONG)fs->fi.days;
+        vol->dol_VolumeDate[1] = (LONG)fs->fi.mins;
+        DOS3(fs->dos, LVO_LockDosList, 8 | 2, 0, 0);     /* LDF_VOLUMES | LDF_WRITE */
+        DOS3(fs->dos, LVO_AddDosEntry, vol, 0, 0);
+        DOS3(fs->dos, LVO_UnLockDosList, 8 | 2, 0, 0);
+    }
+    fs->vol = vol;
+    dbg("[BMHD] folder handler up\n");
+    DOS3(fs->dos, LVO_ReplyPkt, pk, DOSTRUE, 0);
+
+    for (;;) {
+        WaitPort(fs->port);
+        while ((msg = GetMsg(fs->port))) {
+            pk = (struct DosPacket *)msg->mn_Node.ln_Name;
+            LONG r1 = 0, r2 = 0;
+            switch (pk->dp_Type) {
+            case 8: {                                         /* LOCATE_OBJECT */
+                char nm[256];
+                bstr_from(BADDR(pk->dp_Arg2), nm, sizeof nm);
+                LONG k = fs_call(fs, BMHD_FS_LOOKUP, lock_key(fs, pk->dp_Arg1), 0, 0, nm, &fs->fi, sizeof fs->fi);
+                if (k > 0) { r1 = new_lock(fs, (ULONG)k); if (!r1) r2 = ERR_NOMEM; }
+                else r2 = ERR_NOT_FOUND;
+                break;
+            }
+            case 15:                                          /* FREE_LOCK */
+                if (pk->dp_Arg1) FreeMem(BADDR(pk->dp_Arg1), sizeof(struct FileLock));
+                r1 = DOSTRUE;
+                break;
+            case 19:                                          /* COPY_DIR */
+                r1 = new_lock(fs, lock_key(fs, pk->dp_Arg1));
+                if (!r1) r2 = ERR_NOMEM;
+                break;
+            case 1030: {                                      /* COPY_DIR_FH */
+                struct FH *h = (struct FH *)pk->dp_Arg1;
+                r1 = h ? new_lock(fs, h->key) : 0;
+                break;
+            }
+            case 29: case 1031: {                             /* PARENT, PARENT_FH */
+                ULONG k = pk->dp_Type == 29 ? lock_key(fs, pk->dp_Arg1) : ((struct FH *)pk->dp_Arg1)->key;
+                LONG p = fs_call(fs, BMHD_FS_PARENT, k, 0, 0, 0, 0, 0);
+                if (p > 0) r1 = new_lock(fs, (ULONG)p);
+                else if (p == 0) { r1 = 0; r2 = 0; }
+                else r2 = ERR_NOT_FOUND;
+                break;
+            }
+            case 23: case 1034: {                             /* EXAMINE_OBJECT, EXAMINE_FH */
+                ULONG k = pk->dp_Type == 23 ? lock_key(fs, pk->dp_Arg1) : ((struct FH *)pk->dp_Arg1)->key;
+                if (fs_call(fs, BMHD_FS_EXAMINE, k, 0, 0, 0, &fs->fi, sizeof fs->fi) < 0) { r2 = ERR_NOT_FOUND; break; }
+                fill_fib(fs, BADDR(pk->dp_Arg2), 0);
+                r1 = DOSTRUE;
+                break;
+            }
+            case 24: {                                        /* EXAMINE_NEXT */
+                UBYTE *fib = BADDR(pk->dp_Arg2);
+                ULONG idx = *(ULONG *)fib;
+                LONG k = fs_call(fs, BMHD_FS_NEXT, lock_key(fs, pk->dp_Arg1), idx, 0, 0, &fs->fi, sizeof fs->fi);
+                if (k < 0) { r2 = ERR_NO_MORE; break; }
+                fill_fib(fs, fib, idx + 1);
+                r1 = DOSTRUE;
+                break;
+            }
+            case 1005: case 1004: case 1026: {                /* FINDINPUT, FINDUPDATE, FH_FROM_LOCK */
+                struct FileHandleA *fh = BADDR(pk->dp_Arg1);
+                ULONG key;
+                if (pk->dp_Type == 1026) key = lock_key(fs, pk->dp_Arg2);
+                else {
+                    char nm[256];
+                    bstr_from(BADDR(pk->dp_Arg3), nm, sizeof nm);
+                    LONG k = fs_call(fs, BMHD_FS_LOOKUP, lock_key(fs, pk->dp_Arg2), 0, 0, nm, &fs->fi, sizeof fs->fi);
+                    if (k <= 0) { r2 = ERR_NOT_FOUND; break; }
+                    key = (ULONG)k;
+                }
+                struct FH *h = open_fh(fs, key, &r2);
+                if (!h) break;
+                fh->fh_Arg1 = (LONG)h;
+                fh->fh_Port = 0;                              /* not interactive */
+                if (pk->dp_Type == 1026 && pk->dp_Arg2) FreeMem(BADDR(pk->dp_Arg2), sizeof(struct FileLock));
+                r1 = DOSTRUE;
+                break;
+            }
+            case 82: {                                        /* READ */
+                struct FH *h = (struct FH *)pk->dp_Arg1;
+                UBYTE *buf = (UBYTE *)pk->dp_Arg2;
+                LONG want = pk->dp_Arg3, done = 0;
+                while (want > 0) {
+                    ULONG n = (ULONG)want > BMHD_BUF - 512 ? BMHD_BUF - 512 : (ULONG)want;
+                    LONG got = fs_call(fs, BMHD_FS_READ, h->key, n, h->pos, 0, buf + done, n);
+                    if (got < 0) { done = -1; r2 = ERR_NOT_FOUND; break; }
+                    if (got == 0) break;
+                    h->pos += (ULONG)got; done += got; want -= got;
+                    if ((ULONG)got < n) break;
+                }
+                r1 = done;
+                break;
+            }
+            case 1008: {                                      /* SEEK */
+                struct FH *h = (struct FH *)pk->dp_Arg1;
+                LONG np = pk->dp_Arg2;
+                if (pk->dp_Arg3 == 0) np += (LONG)h->pos;           /* OFFSET_CURRENT */
+                else if (pk->dp_Arg3 == 1) np += (LONG)h->size;     /* OFFSET_END */
+                if (np < 0 || (ULONG)np > h->size) { r1 = -1; r2 = ERR_SEEK; break; }
+                r1 = (LONG)h->pos;
+                h->pos = (ULONG)np;
+                break;
+            }
+            case 1007:                                        /* END */
+                if (pk->dp_Arg1) FreeMem((APTR)pk->dp_Arg1, sizeof(struct FH));
+                r1 = DOSTRUE;
+                break;
+            case 25:                                          /* DISK_INFO */
+                info_fill(fs, BADDR(pk->dp_Arg1));
+                r1 = DOSTRUE;
+                break;
+            case 26:                                          /* INFO */
+                info_fill(fs, BADDR(pk->dp_Arg2));
+                r1 = DOSTRUE;
+                break;
+            case 40:                                          /* SAME_LOCK */
+                r1 = lock_key(fs, pk->dp_Arg1) == lock_key(fs, pk->dp_Arg2) ? DOSTRUE : 0;
+                break;
+            case 7:                                           /* CURRENT_VOLUME */
+                r1 = MKBADDR(fs->vol);
+                break;
+            case 1027: case 27: case 31: case 5:              /* IS_FILESYSTEM, FLUSH, INHIBIT, DIE */
+                r1 = DOSTRUE;
+                break;
+            case 1006: case 87: case 16: case 17: case 22:    /* FINDOUTPUT WRITE DELETE RENAME CREATE_DIR */
+            case 21: case 28: case 34: case 1022: case 1001:  /* SET_PROTECT SET_COMMENT SET_DATE SET_FILE_SIZE */
+                r1 = pk->dp_Type == 87 ? -1 : 0;
+                r2 = ERR_WRITE_PROT;
+                break;
+            default:
+                r1 = 0; r2 = ERR_UNKNOWN;
+                break;
+            }
+            DOS3(fs->dos, LVO_ReplyPkt, pk, r1, r2);
+        }
+    }
+}
+
+/* a seglist DOS can start: pushes the device and unit, calls fs_main */
+static BPTR handler_seg(struct BMHDDev *d, ULONG unit)
+{
+    UWORD *m = AllocMem(40, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!m) return 0;
+    ULONG *l = (ULONG *)m;
+    l[0] = 40;                       /* the segment's size */
+    l[1] = 0;                        /* next segment */
+    UWORD *c = m + 4;
+    *c++ = 0x2F3C; *c++ = (UWORD)(unit >> 16); *c++ = (UWORD)unit;                      /* move.l #unit,-(sp) */
+    *c++ = 0x2F3C; *c++ = (UWORD)((ULONG)d >> 16); *c++ = (UWORD)(ULONG)d;              /* move.l #dev,-(sp)  */
+    *c++ = 0x4EB9; *c++ = (UWORD)((ULONG)fs_main >> 16); *c++ = (UWORD)(ULONG)fs_main;  /* jsr fs_main        */
+    *c++ = 0x508F;                                                                       /* addq.l #8,sp       */
+    *c++ = 0x4E75;                                                                       /* rts                */
+    CacheClearU();
+    return MKBADDR(l + 1);
+}
+
+static void mount_folder(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u)
+{
+    volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
+    ULONG env[20];
+    memset(env, 0, sizeof env);
+    env[0] = 19; env[1] = 128; env[3] = 1; env[4] = 1; env[5] = 1; env[10] = 1;
+    env[11] = 5; env[12] = MEMF_PUBLIC; env[13] = 0x7fffffff; env[14] = 0x7ffffffe;
+    env[15] = (ULONG)ui->bootpri; env[16] = 0x444F5300; env[19] = 0;
+    char *dname = AllocMem(32, MEMF_PUBLIC | MEMF_CLEAR);
+    ULONG *pp = AllocMem(4 * 24, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!dname || !pp) return;
+    for (int i = 0; i < 15 && ui->dosname[i]; i++) dname[i] = ui->dosname[i];
+    pp[0] = (ULONG)dname; pp[1] = (ULONG)NAME; pp[2] = u; pp[3] = 0;
+    for (int k = 0; k < 20; k++) pp[4 + k] = env[k];
+    struct DeviceNode *dn = MakeDosNode(eb, pp);
+    if (!dn) return;
+    dn->dn_SegList = handler_seg(d, u);
+    dn->dn_GlobalVec = (BPTR)-1;
+    dn->dn_StackSize = 8192;
+    dn->dn_Priority = 10;
+    if (!dn->dn_SegList) return;
+    AddBootNode(eb, ui->bootpri, ADNF_STARTPROC, dn, cd);
+    dbg("[BMHD] folder drive "); dbg(dname); dbg("\n");
+}
+
 /* ---- device entry points (called through stubs.S) ------------------------- */
 
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
@@ -370,7 +710,9 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     if (eb && blk) {
         APTR cd = FindConfigDev(eb, 0, 0x6d73, 2);    /* the Emu68 ROM board, for booting */
         for (ULONG u = 0; u < n && u < BMHD_UNITS; u++)
-            if (d->mb->unit_info[u].present) mount_unit(d, eb, cd, u, blk);
+            if (!d->mb->unit_info[u].present) continue;
+            else if (d->mb->unit_info[u].flags & BMHD_UF_FOLDER) mount_folder(d, eb, cd, u);
+            else mount_unit(d, eb, cd, u, blk);
     }
     if (blk) FreeMem(blk, 512);
     if (eb) CloseLibrary(eb);
@@ -380,7 +722,8 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
 LONG dev_open(struct BMHDDev *d, struct IOStdReq *io, ULONG unit, ULONG flags)
 {
     (void)flags;
-    if (!d->mb || unit >= d->mb->units || unit >= BMHD_UNITS || !d->mb->unit_info[unit].present) {
+    if (!d->mb || unit >= d->mb->units || unit >= BMHD_UNITS || !d->mb->unit_info[unit].present ||
+        (d->mb->unit_info[unit].flags & BMHD_UF_FOLDER)) {
         io->io_Error = IOERR_OPENFAIL;
         return IOERR_OPENFAIL;
     }

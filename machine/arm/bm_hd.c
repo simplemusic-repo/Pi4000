@@ -23,7 +23,8 @@ extern void *tlsf;
 #define RUN_MAX 1024
 
 struct unit {
-    char      file[96];       /* "amiga/hdf/work.hdf" */
+    char      file[96];       /* "amiga/hdf/work.hdf", or the folder "amiga/hdd/Work" */
+    int       folder;
     uint32_t  blocks;
     int       readonly;
     int       nrun;
@@ -113,6 +114,60 @@ static int add_unit(const char *dos, int dosn, const char *path, int pathn, int 
     return 0;
 }
 
+/* a folder of amiga/hdd as a drive: filesystem2=rw,DH0:Work:amiga/hdd/Work,0 */
+static int add_folder(const char *dos, int dosn, const char *vol, int voln,
+                      const char *path, int pathn, int bootpri)
+{
+    if (nunits >= (int)BMHD_UNITS) return -1;
+    struct unit *u = &units[nunits];
+    memset(u, 0, sizeof *u);
+    int bn;
+    const char *b = base_of(path, pathn, &bn);
+    if (pathn > 10 && ieqn(path, "amiga/hdd/", 10)) scopy(u->file, path, pathn, sizeof u->file);
+    else {
+        memcpy(u->file, "amiga/hdd/", 10);
+        scopy(u->file + 10, b, bn, (int)sizeof u->file - 10);
+    }
+    bm_file_t f;
+    if (bm_fat_find(u->file, &f) || !f.is_dir) {
+        kprintf("[BM-HD] %s: no such folder\n", u->file);
+        return -3;
+    }
+    u->folder = 1;
+    u->readonly = 1;                         /* for now: folders are read-only */
+    u->info.present = 1;
+    u->info.readonly = 1;
+    u->info.flags = BMHD_UF_FOLDER;
+    u->info.bootpri = bootpri;
+    if (dosn > 0) scopy(u->info.dosname, dos, dosn, sizeof u->info.dosname);
+    else { memcpy(u->info.dosname, "DH0", 4); u->info.dosname[2] = (char)('0' + nunits); }
+    if (voln > 0) scopy(u->info.volname, vol, voln, sizeof u->info.volname);
+    else scopy(u->info.volname, b, bn, sizeof u->info.volname);
+    kprintf("[BM-HD] unit %d: folder %s as %s (%s:)\n", nunits, u->file, u->info.dosname, u->info.volname);
+    nunits++;
+    return 0;
+}
+
+static void parse_fs_line(const char *v, int n)
+{
+    int c1 = 0;                                  /* access */
+    while (c1 < n && v[c1] != ',') c1++;
+    if (c1 >= n) return;
+    int last = n;                                /* bootpri after the last comma */
+    while (last > c1 && v[last - 1] != ',') last--;
+    int bootpri = 0, end = n;
+    if (last > c1 + 1) { bootpri = num(v + last, n - last); end = last - 1; }
+    const char *d = v + c1 + 1;
+    int dn = end - (c1 + 1);
+    int a = 0;
+    while (a < dn && d[a] != ':') a++;           /* DH0 */
+    if (a >= dn) return;
+    int b2 = a + 1;
+    while (b2 < dn && d[b2] != ':') b2++;        /* Volume */
+    if (b2 >= dn) return;
+    add_folder(d, a, d + a + 1, b2 - a - 1, d + b2 + 1, dn - b2 - 1, bootpri);
+}
+
 /* hardfile2=rw,DH0:C:\Amiga\work.hdf,32,1,2,512,0,,uae0     (WinUAE)
    hardfile=rw,32,1,2,512,work.hdf                            (old UAE)  */
 static void parse_line(const char *v, int n, int old)
@@ -151,13 +206,15 @@ void bm_hd_boot(const char *t)
         while (*le && *le != '\n') le++;
         const char *q = p;
         while (q < le && (*q == ' ' || *q == '\t')) q++;
-        int old = 0, k = 0;
+        int old = 0, k = 0, fs = 0;
         if (ieqn(q, "hardfile2=", 10)) k = 10;
         else if (ieqn(q, "hardfile=", 9)) { k = 9; old = 1; }
+        else if (ieqn(q, "filesystem2=", 12)) { k = 12; fs = 1; }
         if (k) {
             const char *v = q + k, *e = le;
             while (e > v && (e[-1] == '\r' || e[-1] == ' ')) e--;
-            parse_line(v, (int)(e - v), old);
+            if (fs) parse_fs_line(v, (int)(e - v));
+            else parse_line(v, (int)(e - v), old);
         }
         p = *le ? le + 1 : le;
     }
@@ -215,6 +272,215 @@ static int xfer(struct unit *u, uint32_t lba, uint32_t n, uint8_t *buf, int wr)
     return n ? -30 : 0;
 }
 
+
+/* ---- folder drives: objects by path ---------------------------------------
+   A key names one file or directory (its path on the card); the Amiga's
+   locks and file handles hold keys. Paths compare case-blind, as FAT and
+   AmigaDOS both do. */
+#define OBJ_MAX   8192
+#define OBJ_PATH  232
+#define HASH_N    4096
+struct obj { uint32_t next; uint16_t unit; uint8_t isdir, pad; uint32_t size; char path[OBJ_PATH]; };
+static struct obj *objs;            /* objs[key - 1] */
+static uint32_t nobj, *hash_head;
+static uint8_t *stage;              /* cached staging for file reads */
+
+static uint32_t phash(const char *p)
+{
+    uint32_t h = 2166136261u;
+    for (; *p; p++) h = (h ^ (uint8_t)lc(*p)) * 16777619u;
+    return h % HASH_N;
+}
+static int ieq_str(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) if (lc(*a) != lc(*b)) return 0;
+    return !*a && !*b;
+}
+static uint32_t obj_get(int unit, const char *path, int isdir, uint32_t size)
+{
+    if (!objs) {
+        objs = tlsf_malloc(tlsf, OBJ_MAX * sizeof *objs);
+        hash_head = tlsf_malloc(tlsf, HASH_N * sizeof *hash_head);
+        stage = tlsf_malloc(tlsf, BMHD_BUF + 1024);
+        if (!objs || !hash_head || !stage) { objs = NULL; return 0; }
+        memset(hash_head, 0, HASH_N * sizeof *hash_head);
+    }
+    uint32_t h = phash(path);
+    for (uint32_t k = hash_head[h]; k; k = objs[k - 1].next)
+        if (objs[k - 1].unit == unit && ieq_str(objs[k - 1].path, path)) {
+            objs[k - 1].size = size; objs[k - 1].isdir = (uint8_t)isdir;
+            return k;
+        }
+    if (nobj >= OBJ_MAX || strlen(path) >= OBJ_PATH) return 0;
+    struct obj *o = &objs[nobj++];
+    o->unit = (uint16_t)unit; o->isdir = (uint8_t)isdir; o->size = size;
+    scopy(o->path, path, (int)strlen(path), OBJ_PATH);
+    o->next = hash_head[h];
+    hash_head[h] = nobj;
+    return nobj;
+}
+static struct obj *obj_at(uint32_t key, int unit)
+{
+    if (!key || key > nobj || objs[key - 1].unit != unit) return NULL;
+    return &objs[key - 1];
+}
+
+/* 6 Dec 2026, as AmigaDOS days since 1 Jan 1978: one date for everything */
+#define FS_DAYS 17883u
+
+static void info_out(volatile struct bmhd_fsinfo *fi, uint32_t key, int type, uint32_t size, const char *name)
+{
+    fi->key = key; fi->type = (uint32_t)type; fi->size = size;
+    fi->days = FS_DAYS; fi->mins = 12 * 60; fi->ticks = 0;
+    int i = 0;
+    for (; name[i] && i < 107; i++) fi->name[i] = name[i];
+    fi->name[i] = 0;
+}
+
+static const char *last_comp(const char *p)
+{
+    const char *b = p;
+    for (; *p; p++) if (*p == '/') b = p + 1;
+    return b;
+}
+
+/* parent key (0 = the unit's root) + an AmigaDOS name ("a/b", "/x", "Vol:c") */
+static int32_t fs_lookup(int un, uint32_t parent, const char *name, volatile struct bmhd_fsinfo *fi)
+{
+    struct unit *u = &units[un];
+    char path[OBJ_PATH + 8];
+    int rootlen = (int)strlen(u->file);
+    const char *colon = NULL;
+    for (const char *q = name; *q; q++) if (*q == ':') colon = q;
+    if (colon || !parent) { scopy(path, u->file, rootlen, sizeof path); if (colon) name = colon + 1; }
+    else {
+        struct obj *o = obj_at(parent, un);
+        if (!o) return -1;
+        scopy(path, o->path, (int)strlen(o->path), sizeof path);
+    }
+    while (*name) {
+        const char *e = name;
+        while (*e && *e != '/') e++;
+        int n = (int)(e - name);
+        int pl = (int)strlen(path);
+        if (n == 0) {                            /* "/": one up, never above the root */
+            if (pl <= rootlen) return -2;
+            char *q = path + pl;
+            while (q > path && *q != '/') q--;
+            *q = 0;
+        } else {
+            if (pl + 1 + n >= OBJ_PATH) return -3;
+            path[pl] = '/';
+            scopy(path + pl + 1, name, n, (int)sizeof path - pl - 1);
+        }
+        name = *e ? e + 1 : e;
+    }
+    if ((int)strlen(path) <= rootlen) {
+        uint32_t k = obj_get(un, u->file, 1, 0);
+        info_out(fi, k, 3, 0, u->info.volname);
+        return (int32_t)k;
+    }
+    bm_file_t f;
+    if (bm_fat_find(path, &f)) return -4;
+    uint32_t k = obj_get(un, path, f.is_dir, f.size);
+    if (!k) return -5;
+    info_out(fi, k, f.is_dir ? 1 : 2, f.size, f.name[0] ? f.name : last_comp(path));
+    return (int32_t)k;
+}
+
+/* the entries of one directory, kept while it is being listed */
+#define DC_MAX 4096
+struct dent { char name[96]; uint32_t size; uint8_t isdir; };
+static struct dent *dcache;
+static uint32_t dcache_key;
+static int dcache_n;
+static int dc_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    if (dcache_n >= DC_MAX) return 1;
+    struct dent *d = &dcache[dcache_n++];
+    scopy(d->name, f->name, (int)strlen(f->name), sizeof d->name);
+    d->size = f->size;
+    d->isdir = f->is_dir;
+    return 0;
+}
+static int32_t fs_next(int un, uint32_t key, uint32_t index, volatile struct bmhd_fsinfo *fi)
+{
+    struct obj *o = obj_at(key, un);
+    if (!o || !o->isdir) return -1;
+    if (!dcache) { dcache = tlsf_malloc(tlsf, DC_MAX * sizeof *dcache); if (!dcache) return -2; }
+    if (dcache_key != key || index == 0) {
+        bm_file_t d;
+        dcache_key = 0; dcache_n = 0;
+        if (bm_fat_find(o->path, &d) || !d.is_dir) return -3;
+        if (bm_fat_list_dir(&d, dc_cb, NULL) < 0) return -4;
+        dcache_key = key;
+    }
+    if ((int)index >= dcache_n) return -10;     /* no more entries */
+    struct dent *e = &dcache[index];
+    info_out(fi, 0, e->isdir ? 1 : 2, e->size, e->name);
+    return (int32_t)index;
+}
+
+/* a file's sectors, for the last few files read */
+#define RC_N 8
+struct runs { uint32_t key; int n; uint32_t start[RUN_MAX], count[RUN_MAX]; };
+static struct runs *rcache;
+static int rc_next;
+static struct runs *runs_for(struct obj *o, uint32_t key)
+{
+    if (!rcache) { rcache = tlsf_malloc(tlsf, RC_N * sizeof *rcache); if (!rcache) return NULL; memset(rcache, 0, RC_N * sizeof *rcache); }
+    for (int i = 0; i < RC_N; i++) if (rcache[i].key == key) return &rcache[i];
+    bm_file_t f;
+    if (bm_fat_find(o->path, &f) || f.is_dir) return NULL;
+    struct runs *r = &rcache[rc_next];
+    rc_next = (rc_next + 1) % RC_N;
+    r->key = 0;
+    r->n = f.size ? bm_fat_runs(&f, r->start, r->count, RUN_MAX) : 0;
+    if (r->n < 0) return NULL;
+    o->size = f.size;
+    r->key = key;
+    return r;
+}
+static int32_t fs_read(int un, uint32_t key, uint32_t off, uint32_t len, volatile uint8_t *out)
+{
+    struct obj *o = obj_at(key, un);
+    if (!o || o->isdir) return -1;
+    struct runs *r = runs_for(o, key);
+    if (!r) return -2;
+    if (off >= o->size) return 0;
+    if (len > o->size - off) len = o->size - off;
+    if (len > BMHD_BUF - 512) len = BMHD_BUF - 512;
+    uint32_t s0 = off / 512u, s1 = (off + len + 511u) / 512u, n = s1 - s0, base = 0, got = 0;
+    for (int i = 0; i < r->n && got < n; i++) {
+        uint32_t c = r->count[i];
+        if (s0 + got < base + c) {
+            uint32_t in = s0 + got - base, k = c - in;
+            if (k > n - got) k = n - got;
+            if (bm_sd_read(r->start[i] + in, k, stage + got * 512u)) return -3;
+            got += k;
+        }
+        base += c;
+    }
+    if (got < n) return -4;
+    memcpy((void *)out, stage + (off % 512u), len);
+    return (int32_t)len;
+}
+
+static int32_t fs_parent(int un, uint32_t key)
+{
+    struct obj *o = obj_at(key, un);
+    if (!o) return -1;
+    int rootlen = (int)strlen(units[un].file);
+    if ((int)strlen(o->path) <= rootlen) return 0;   /* the root has none */
+    char p[OBJ_PATH];
+    scopy(p, o->path, (int)strlen(o->path), sizeof p);
+    char *q = p + strlen(p);
+    while (q > p && *q != '/') q--;
+    *q = 0;
+    return (int32_t)obj_get(un, p, 1, 0);
+}
+
 void bm_hd_service(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
@@ -223,6 +489,38 @@ void bm_hd_service(void)
     s->state = BMHD_BUSY;
     uint32_t seq = s->seq, cmd = s->cmd, un = s->unit, lba = s->lba, n = s->count;
     int32_t res;
+    volatile struct bmhd_fsinfo *fi = (volatile struct bmhd_fsinfo *)s->data;
+    if (un < (uint32_t)nunits && units[un].folder) {
+        switch (cmd) {
+        case BMHD_FS_LOOKUP: {
+            char nm[256];
+            int i = 0;
+            for (; i < 255 && s->data[i]; i++) nm[i] = (char)s->data[i];
+            nm[i] = 0;
+            res = fs_lookup((int)un, lba, nm, fi);
+            break;
+        }
+        case BMHD_FS_EXAMINE: {
+            struct obj *o = obj_at(lba, (int)un);
+            if (!o) { res = -1; break; }
+            int root = strlen(o->path) <= strlen(units[un].file);
+            info_out(fi, lba, root ? 3 : o->isdir ? 1 : 2, o->size,
+                     root ? units[un].info.volname : last_comp(o->path));
+            res = (int32_t)lba;
+            break;
+        }
+        case BMHD_FS_NEXT:   res = fs_next((int)un, lba, n, fi); break;
+        case BMHD_FS_READ:   res = fs_read((int)un, lba, s->arg, n, s->data); break;
+        case BMHD_FS_PARENT: res = fs_parent((int)un, lba); break;
+        default:             res = -9; break;
+        }
+        s->result = (uint32_t)res;
+        s->completed = seq;
+        __asm__ volatile("dmb ish" ::: "memory");
+        s->state = BMHD_DONE;                    /* folder results carry their own errors */
+        __asm__ volatile("dsb ish; sev" ::: "memory");
+        return;
+    }
     if (un >= (uint32_t)nunits) res = -1;
     else if (n == 0 || n > BMHD_BUF / 512u || lba >= units[un].blocks || n > units[un].blocks - lba) res = -2;
     else if (cmd == BMHD_WRITE && units[un].readonly) res = -3;

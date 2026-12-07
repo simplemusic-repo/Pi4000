@@ -202,6 +202,38 @@ static inline void AddHead(struct List *l, struct Node *n)
 static inline void CacheClearU(void) { (void)LP0(-636, ULONG, SysBase); }
 #define MEMF_CHIP 2
 
+static inline APTR FindTask(APTR name)
+{
+    register APTR r __asm__("d0"); register APTR a1 __asm__("a1") = name; register APTR a6 __asm__("a6") = SysBase;
+    __asm__ volatile("jsr -294(%%a6)" : "=r"(r), "+r"(a1) : "r"(a6) : "d1", "a0", "cc", "memory");
+    return r;
+}
+static inline APTR WaitPort(APTR port)
+{
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; register APTR a6 __asm__("a6") = SysBase;
+    __asm__ volatile("jsr -384(%%a6)" : "=r"(r), "+r"(a0) : "r"(a6) : "d1", "a1", "cc", "memory");
+    return r;
+}
+static inline APTR GetMsg(APTR port)
+{
+    register APTR r __asm__("d0"); register APTR a0 __asm__("a0") = port; register APTR a6 __asm__("a6") = SysBase;
+    __asm__ volatile("jsr -372(%%a6)" : "=r"(r), "+r"(a0) : "r"(a6) : "d1", "a1", "cc", "memory");
+    return r;
+}
+
+/* dos.library: arguments in d1, d2, d3 */
+#define DOS3(dos, off, a, b, c) ({ \
+    register LONG _r __asm__("d0"); register LONG _d1 __asm__("d1") = (LONG)(a); \
+    register LONG _d2 __asm__("d2") = (LONG)(b); register LONG _d3 __asm__("d3") = (LONG)(c); \
+    register APTR _a6 __asm__("a6") = (dos); \
+    __asm__ volatile("jsr %c5(%%a6)" : "=r"(_r), "+r"(_d1), "+r"(_d2), "+r"(_d3) : "r"(_a6), "i"(off) \
+                     : "a0", "a1", "cc", "memory"); _r; })
+#define LVO_ReplyPkt      (-258)
+#define LVO_LockDosList   (-654)
+#define LVO_UnLockDosList (-660)
+#define LVO_AddDosEntry   (-678)
+#define LVO_MakeDosEntry  (-702)
+
 /* expansion.library */
 static inline struct DeviceNode *MakeDosNode(struct Library *eb, APTR parm)
 {
