@@ -1904,7 +1904,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
-       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW,
+       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1916,7 +1916,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
-    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk",
+    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller",
 };
@@ -1929,7 +1929,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
-    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte",
+    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller",
 };
@@ -1938,7 +1938,7 @@ static const char *const osd_label_de[OI_N] = {
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
                                         OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
-static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
+static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_MHZ, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
 static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP,
@@ -2126,6 +2126,18 @@ static void osd_value_text(int item, char *buf)
         *p++ = ' '; *p++ = 'C';
         if (thr & 0x6u) { const char *x = osd_en() ? "  throttled" : "  gebremst"; while (*x) *p++ = *x++; }
         if (thr & 0x1u) { const char *x = osd_en() ? "  low voltage" : "  Unterspannung"; while (*x) *p++ = *x++; }
+        *p = 0;
+        return;
+    }
+    case OI_PI_MHZ: {
+        extern int bm_osd_temp(uint32_t *thr);
+        extern int bm_osd_arm_mhz(void);
+        uint32_t thr;
+        (void)bm_osd_temp(&thr);               /* the same reading, every 2 s */
+        int m = bm_osd_arm_mhz();
+        if (m <= 0) { s = "-"; break; }
+        char *p = osd_num(buf, m);
+        const char *t = " MHz"; while (*t) *p++ = *t++;
         *p = 0;
         return;
     }
@@ -2660,7 +2672,7 @@ static void osd_enter(void)
         osd_learn_prev = bm_pad_raw;
         return;
     }
-    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP) return;
+    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ) return;
     if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
@@ -3010,7 +3022,10 @@ static void hud_sample(void)
     }
 }
 
-/* Pi4000: F11 > System > Temperatur - read every 2 s while asked for */
+/* Pi4000: F11 > System > Temperatur and the ARM clock as measured - read
+   every 2 s while asked for */
+static int osd_arm_mhz = -1;
+int bm_osd_arm_mhz(void) { return osd_arm_mhz; }
 int bm_osd_temp(uint32_t *thr)
 {
     uint64_t now = mbox_now();
@@ -3021,11 +3036,14 @@ int bm_osd_temp(uint32_t *thr)
         int tpos = c; hud_req[c++] = 0; hud_req[c++] = 0;
         hud_req[c++] = LE32(0x30046); hud_req[c++] = LE32(4); hud_req[c++] = 0;
         int fpos = c; hud_req[c++] = 0;
+        hud_req[c++] = LE32(0x30047); hud_req[c++] = LE32(8); hud_req[c++] = 0;   /* GET_CLOCK_RATE_MEASURED */
+        int mpos = c; hud_req[c++] = LE32(3); hud_req[c++] = 0;                   /* ARM */
         hud_req[c++] = 0;
         hud_req[0] = LE32(c << 2);
         if (mbox_call_on(hud_req, MBOX_BUF_BYTES, 0) == 0) {
             hud_temp = (int)((LE32(hud_req[tpos + 1]) + 500) / 1000);
             hud_thr = LE32(hud_req[fpos]);
+            osd_arm_mhz = (int)((LE32(hud_req[mpos + 1]) + 500000u) / 1000000u);
         }
         uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
         hud_next = now + 2 * f;
