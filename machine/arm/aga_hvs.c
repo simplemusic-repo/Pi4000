@@ -2930,100 +2930,117 @@ __attribute__((unused)) static void osd_fps_draw(const struct osd_fb *f, int x, 
     osd_text(f, x + w - 10 - osd_len(b) * OSD_CW, y, b, col);
 }
 
+/* F12, BMCA's floppy menu: drive tabs on top (DF0 DF1 | RESET), the disk in
+   the drive, then the list - "..", eject, [folders], images - and help. */
 static void flp_draw(const struct osd_fb *f)
 {
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
-                   orange = 0xFFFF8800u, blue = 0xFF0055AAu;
-    const int cols = 36;
-    int n = flp_n();
-    int max_visible = (f->h - 38) / OSD_CH - 8;
-    if (max_visible < 5) max_visible = 5;
-    if (max_visible > 14) max_visible = 14;
-    int visible = n < max_visible ? n : max_visible;
-    int first = flp_row >= visible ? flp_row - visible + 1 : 0;
-    int w = cols * OSD_CW + 16, h = (visible + 6) * OSD_CH + 14;
+                   orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
+    const int cw = OSD_CW, ch = OSD_CH;
+    const int en = osd_en();
+    const int ndf = FT_RESET, reset_tab = flp_drive == FT_RESET;
+    const char *help = reset_tab ? (en ? "<> drive  Enter reset  Esc close" : "<> Laufwerk  Enter Reset  Esc zu")
+                                 : (en ? "<> drive  Enter  Backspace up  Esc close" : "<> Laufwerk  Enter  Ruecktaste hoch  Esc zu");
+    int need = (ndf * 5 + 8) * cw + 24 * cw;                 /* tabs and the folder */
+    int nh = (osd_len(help) + 2) * cw;
+    if (nh > need) need = nh;
+    int w = f->w / 2;
+    if (w < need) w = need;
+    if (w > f->w - 8) w = f->w - 8;
+    int h = f->h * 2 / 3;
     int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
-    if (x < f->x0) x = f->x0;
-    if (y < f->y0) y = f->y0;
-    int en = osd_en();
+    int cols = w / cw - 2;
+    int rows = h / ch - 6;
+    if (rows < 3) rows = 3;
+
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
     osd_fill(f, x, y, w, h, back);
-    osd_text(f, x + 10, y + 4, en ? "FLOPPY DISKS" : "DISKETTEN", white);
-    {   /* folder, right-aligned, its end if too long */
+
+    /* tabs: DF0 DF1 ..., a small line, RESET */
+    int ty = y + ch / 2 + 1;
+    for (int d = 0; d < ndf; d++) {
+        char tab[4] = { 'D', 'F', (char)('0' + d), 0 };
+        int tx = x + cw + d * 5 * cw;
+        int sel = d == flp_drive;
+        if (sel) osd_fill(f, tx - cw / 2, ty - 1, 4 * cw, ch, white);
+        osd_text(f, tx, ty, tab, sel ? sel_fg : dim);
+    }
+    {
+        int tx = x + cw + ndf * 5 * cw;
+        osd_fill(f, tx - cw, ty - 1, 1, ch, dim);
+        if (reset_tab) osd_fill(f, tx - cw / 2, ty - 1, 6 * cw, ch, white);
+        osd_text(f, tx, ty, "RESET", reset_tab ? sel_fg : dim);
+    }
+    if (!reset_tab) {   /* the folder, right; its end if it is long */
         const char *d = bm_flp_dir();
-        int l = osd_len(d);
-        if (l > 20) d += l - 20, l = 20;
-        osd_text(f, x + w - 10 - l * OSD_CW, y + 4, d, dim);
+        int l = osd_len(d), room = cols - (ndf * 5 + 8);
+        if (room > 4) {
+            if (l > room) d += l - room, l = room;
+            osd_text(f, x + w - cw - l * cw, ty, d, dim);
+        }
     }
-    osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
-    /* tabs */
-    static const char *const tabs[5] = { "DF0", "DF1", "DF2", "DF3", "RESET" };
-    int tx = x + 10, ty = y + 4 + 2 * OSD_CH;
-    for (int t = 0; t < FT_N; t++) {
-        const char *tn = t == FT_RESET ? tabs[4] : tabs[t];
-        int tw = osd_len(tn) * OSD_CW;
-        if (t == flp_drive) osd_fill(f, tx - 4, ty - 1, tw + 8, OSD_CH, white);
-        osd_text(f, tx, ty, tn, t == flp_drive ? blue : white);
-        tx += tw + 2 * OSD_CW;
-    }
+
     /* what is in the drive */
-    char info[48]; int k = 0;
-    if (flp_drive < FT_RESET) {
-        const char *in = flp_in();
-        const char *pre = flp_is_dh() ? (in[0] ? "IN DH" : "DH") : (in[0] ? "IN DF" : "DF");
-        for (; *pre; pre++) info[k++] = *pre;
-        info[k++] = (char)('0' + (flp_is_dh() ? flp_drive - FT_DH0 : flp_drive));
-        info[k++] = ':'; info[k++] = ' ';
-        const char *v = in[0] ? in : (en ? "EMPTY" : "LEER");
-        for (int i = 0; v[i] && k < cols - 1; i++) info[k++] = v[i];
-    } else {
-        const char *v = en ? "SOFT RESET OF THE AMIGA" : "AMIGA NEU STARTEN (RESET)";
-        for (; *v; v++) info[k++] = *v;
+    int y0 = y + 2 * ch + ch / 2;
+    {
+        char info[80]; int k = 0;
+        const char *v;
+        if (reset_tab) v = en ? "Restart the Amiga (reset)" : "Amiga neu starten (Reset)";
+        else { const char *in = flp_in(); v = in[0] ? in : "-"; }
+        for (; *v && k < cols && k < 79; v++) info[k++] = *v;
+        info[k] = 0;
+        osd_text(f, x + cw, y0, info, white);
     }
-    info[k] = 0;
-    osd_text(f, x + 10, ty + OSD_CH + 2, info, dim);
-    /* list */
-    int ly0 = ty + 2 * OSD_CH + 6;
-    for (int j = 0; j < visible; j++) {
-        int r = first + j, ly = ly0 + j * OSD_CH;
-        char t[48]; int m = 0;
-        if (flp_drive == FT_RESET) {
-            const char *v = flp_msg == 3 ? (en ? "ENTER AGAIN = RESET" : "NOCHMAL ENTER = RESET")
-                                         : (en ? "ENTER = RESET" : "ENTER = RESET");
+    osd_fill(f, x + cw, y0 + ch + 1, w - 2 * cw, 1, dim);
+
+    /* the list */
+    int y_list = y0 + ch + ch / 2;
+    int n = flp_n();
+    int first = flp_row >= rows ? flp_row - rows + 1 : 0;
+    for (int j = 0; j < rows && first + j < n; j++) {
+        int r = first + j, ly = y_list + j * ch;
+        int sel = r == flp_row;
+        if (sel) osd_fill(f, x + cw / 2, ly - 1, w - cw, ch, white);
+        char t[80]; int m = 0;
+        uint32_t col = white;
+        if (reset_tab) {
+            const char *v = en ? "Enter = reset" : "Enter = Reset";
             for (; *v; v++) t[m++] = *v;
         } else {
             int e = flp_entry(r);
-            const char *v = e == FLP_EJECT ? (flp_is_dh() ? (en ? "( REMOVE )" : "( ENTFERNEN )")
-                                                          : (en ? "( EJECT )" : "( AUSWERFEN )"))
-                          : e == FLP_UP ? "( .. )" : bm_flp_name(e);
-            int dir = e >= 0 && bm_flp_is_dir(e), vol = e >= 0 && bm_flp_is_vol(e);
-            if (dir) t[m++] = '/';
-            if (vol) t[m++] = '[';
-            int l = osd_len(v);
-            if (e >= 0 && !dir && !vol && l > 4) l -= 4;            /* no ".adf" / ".hdf" */
-            for (int i = 0; i < l && m < cols - 3; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
-            if (vol) t[m++] = ']';
+            if (e == FLP_UP) { t[m++] = '.'; t[m++] = '.'; }
+            else if (e == FLP_EJECT) {
+                const char *v = en ? "< eject >" : "< auswerfen >";
+                for (; *v; v++) t[m++] = *v;
+                col = dim;
+            } else {
+                const char *v = bm_flp_name(e);
+                int dir = bm_flp_is_dir(e), vol = bm_flp_is_vol(e);
+                int l = osd_len(v);
+                if (!dir && !vol && l > 4) l -= 4;                  /* no ".adf" */
+                if (dir || vol) t[m++] = '[';
+                for (int i = 0; i < l && m < cols - 1 && m < 78; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
+                if (dir || vol) t[m++] = ']';
+            }
         }
         t[m] = 0;
-        int sel = r == flp_row;
-        if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
-        int e = flp_drive < FT_RESET ? flp_entry(r) : 0;
-        osd_text(f, x + 10, ly, t, sel ? blue : (e < 0 ? dim : (e >= 0 && flp_drive < FT_RESET && bm_flp_is_dir(e)) ? orange : white));
+        osd_text(f, x + cw, ly, t, sel ? sel_fg : col);
     }
-    if (first > 0) osd_text(f, x + w - 22, ly0, "<", orange);
-    if (first + visible < n) osd_text(f, x + w - 22, ly0 + (visible - 1) * OSD_CH, ">", orange);
-    int by = ly0 + visible * OSD_CH;
-    osd_fill(f, x + 8, by + 2, w - 16, 1, dim);
+    if (first > 0) osd_text(f, x + w - 2 * cw, y_list, "^", orange);
+    if (first + rows < n) osd_text(f, x + w - 2 * cw, y_list + (rows - 1) * ch, "v", orange);
+
+    /* a message, else the help */
     const char *msg =
-        flp_msg == 1  ? (en ? "INSERTED" : "EINGELEGT") :
-        flp_msg == 2  ? (en ? "EJECTED" : "AUSGEWORFEN") :
-        flp_msg == -2 ? (en ? "DISK WAS WRITTEN - KEPT" : "DISKETTE BESCHRIEBEN - BLEIBT") :
-        flp_msg == -20? (en ? "SD BUSY - PRESS F12 AGAIN" : "SD BELEGT - F12 NOCHMAL") :
-        flp_msg == -1 ? (en ? "COULD NOT READ" : "KONNTE NICHT GELESEN WERDEN") :
-        flp_msg == -3 ? (en ? "COULD NOT SAVE" : "KONNTE NICHT SPEICHERN") :
+        flp_msg == 1  ? (en ? "Inserted" : "Eingelegt") :
+        flp_msg == 2  ? (en ? "Ejected" : "Ausgeworfen") :
+        flp_msg == -2 ? (en ? "Disk was written - it stays in" : "Diskette beschrieben - bleibt drin") :
+        flp_msg == -20? (en ? "SD card busy - press F12 again" : "SD-Karte belegt - F12 nochmal") :
+        flp_msg == -1 ? (en ? "Could not read the image" : "Image konnte nicht gelesen werden") :
+        flp_msg == -3 ? (en ? "Could not save" : "Konnte nicht speichern") :
         NULL;
-    if (msg) osd_text(f, x + 10, by + 6, msg, orange);
-    else osd_text(f, x + 10, by + 6, en ? "<> DRIVE  ENTER SELECT  ESC" : "<> LAUFWERK  ENTER WAEHLEN  ESC", dim);
+    int yb = y + h - ch - ch / 2;
+    osd_fill(f, x + cw, yb - 4, w - 2 * cw, 1, dim);
+    osd_text(f, x + cw, yb, msg ? msg : help, msg ? orange : dim);
 }
 
 /* DHn's choice list: off, the .hdf files (with their ending), the folders [like this] */
@@ -3043,7 +3060,7 @@ static void pick_draw(const struct osd_fb *f)
     osd_fill(f, x, y, w, h, back);
     char t[40] = "DH0";
     t[2] = (char)('0' + osd_pick);
-    const char *a = en ? " - CHOOSE" : " - AUSWAEHLEN";
+    const char *a = en ? " - choose" : " - auswaehlen";
     int k = 3;
     while (*a && k < 38) t[k++] = *a++;
     t[k] = 0;
@@ -3063,7 +3080,7 @@ static void pick_draw(const struct osd_fb *f)
     if (first + visible < n) osd_text(f, x + w - 22, y + 4 + (visible + 1) * OSD_CH, ">", orange);
     int by = y + 4 + (visible + 2) * OSD_CH;
     osd_fill(f, x + 8, by + 2, w - 16, 1, dim);
-    osd_text(f, x + 10, by + 6, en ? "ENTER TAKE   ESC BACK" : "ENTER UEBERNEHMEN   ESC ZURUECK", dim);
+    osd_text(f, x + 10, by + 6, en ? "Enter take   Esc back" : "Enter uebernehmen   Esc zurueck", dim);
 }
 
 /* what an action on the left does, and where it stands (BMCA's two lines) */
