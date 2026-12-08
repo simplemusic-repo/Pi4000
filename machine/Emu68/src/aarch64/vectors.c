@@ -1434,7 +1434,13 @@ int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
     }
 
     if (far >= 0xff000000) {
-        kprintf("Z3 write access with far %08x, size %d, value %08x\n", far, size, value);
+        /* Pi4000: a runaway stack below $0 writes here thousands of times a
+           second and buried the whole log (AROS, v0.71) - the first 24, then
+           one in 100000 */
+        static uint32_t z3_said;
+        if (z3_said < 24 || z3_said % 100000u == 0)
+            kprintf("Z3 write access with far %08x, size %d, value %08x\n", far, size, value);
+        z3_said++;
     }
 
     if (far >= 0x1000000) {

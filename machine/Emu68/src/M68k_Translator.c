@@ -927,6 +927,29 @@ struct M68KTranslationUnit *M68K_GetTranslationUnit(uint16_t *m68kcodeptr)
     /* every call here is a translation: count the sandbox's, and chip RAM
        code's (agastat jit_new, jit_new_chip) */
     { extern void aga_diag_jit_new(uint32_t m68k_addr); aga_diag_jit_new((uint32_t)(uintptr_t)m68kcodeptr); }
+    /* Pi4000: code in the lowest chip RAM ($0400-$1FFF) is never right on an
+       Amiga - something jumped into the weeds (AROS + Wanderer, v0.71). Say
+       once where the 68k stood and what its stack held, for the log. */
+    {
+        static int told;
+        uint32_t a = (uint32_t)(uintptr_t)m68kcodeptr;
+        if (a >= 0x400 && a < 0x2000 && told < 3) {
+            told++;
+            struct M68KState *c = __m68k_state;
+            kprintf("[PI4000] Code bei %08x - Sprung ins Leere?\n", a);
+            kprintf("[PI4000]  SR %04x USP %08x ISP %08x MSP %08x\n", c->SR, c->USP.u32, c->ISP.u32, c->MSP.u32);
+            kprintf("[PI4000]  D %08x %08x %08x %08x %08x %08x %08x %08x\n", c->D[0].u32, c->D[1].u32, c->D[2].u32,
+                    c->D[3].u32, c->D[4].u32, c->D[5].u32, c->D[6].u32, c->D[7].u32);
+            kprintf("[PI4000]  A %08x %08x %08x %08x %08x %08x %08x %08x\n", c->A[0].u32, c->A[1].u32, c->A[2].u32,
+                    c->A[3].u32, c->A[4].u32, c->A[5].u32, c->A[6].u32, c->A[7].u32);
+            uint32_t sp = c->A[7].u32;
+            if ((sp >= 0x1000 && sp < 0x1fffe0) || (sp >= 0x48000000 && sp < 0x4fffffe0)) {
+                kprintf("[PI4000]  Stapel");
+                for (int i = 0; i < 8; i++) kprintf(" %08x", cache_read_32(DCACHE, sp + 4u * (uint32_t)i));
+                kprintf("\n");
+            }
+        }
+    }
 #endif
     int debug = 0;
 
