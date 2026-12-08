@@ -669,7 +669,7 @@ static void end_of_frame(aga_t *a)
             memset(a->trace[a->trace_cur], 0, (size_t)AGA_MAX_VPOS * AGA_MAX_HPOS * sizeof(aga_slot_t));
 #endif
     }
-    if (a->skip_req && a->skip_run < SKIP_RUN_MAX && !(a->cfg.collisions || a->clx_frames > 0)) {
+    if (a->skip_req && a->skip_run < SKIP_RUN_MAX) {
         a->frame_skip = 1;
         a->skip_run++;
     } else {

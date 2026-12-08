@@ -26,7 +26,7 @@ static inline uint64_t chip_rd64(const aga_t *a, uint32_t addr);
 static inline void     chip_wr16(aga_t *a, uint32_t addr, uint16_t v);
 
 /* a CLXDAT read keeps collision detection on for this many frames (2 s PAL) */
-#define CLX_FRAMES 100
+#define CLX_FRAMES 10   /* Pi4000: was 100 - a game that wants collisions reads CLXDAT every frame */
 
 #define RES_LORES 0
 #define RES_HIRES 1

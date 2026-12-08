@@ -1090,6 +1090,13 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
        frame na CM4 s ovom petljom na 40% vremena chipset jezgre.
        Byte-identical općoj petlji; hostovi regresijski frameovi su
        čuvar. */
+    /* Pi4000: with collisions on, the slow general loop only where it can
+       still find one - a line with sprite pixels, or while the playfield bit
+       (0) is not yet set this frame. Otherwise it would change nothing in
+       CLXDAT and the fast path draws the same pixels. Turrican 2 reads CLXDAT
+       once at its start, and the 100 frames that followed ran every line the
+       slow way: 26-34 pictures a second instead of 50. */
+    if (clx && !sprm && (cx & 1)) clx = 0;
     if (!clx && !ham) {
         const int L2 = AGA_OUT_LEFT_LORES * 2;
         int w0 = hx1, w1 = hx1;                       /* pikseli okna: [w0, w1) */
@@ -1364,7 +1371,14 @@ void pf_finish_line(aga_t *a)
     }
     /* preskočeni frame ne crta ništa - osim ako su se sudari uključili tijekom
        njega, jer CLXDAT računa renderer ispod */
-    if (a->frame_skip && !(a->cfg.collisions || a->clx_frames > 0)) return;
+    int clx = a->cfg.collisions || a->clx_frames > 0;
+    int any_sprite = 0;
+    for (int i = 0; i < AGA_MAX_SPRITES; i++) if (a->spr[i].armed) { any_sprite = 1; break; }
+    /* a skipped frame draws nothing - only the lines where collisions can
+       still be found (sprites on the line, or the playfield bit not yet set),
+       because the renderer below works CLXDAT out. Pi4000: before, collisions
+       switched frame skip off altogether. */
+    if (a->frame_skip && !(clx && (any_sprite || a->spr_touched || !(a->clxdat & 1)))) return;
     int nbits = 0, x0 = 0;
     if (have_data) {
         int W = 16 << p->line_fm;
@@ -1375,9 +1389,6 @@ void pf_finish_line(aga_t *a)
         x0 = (p->line_plfleft * 2 + DISP_OFFSET) << p->line_res;
     }
 
-    int clx = a->cfg.collisions || a->clx_frames > 0;
-    int any_sprite = 0;
-    for (int i = 0; i < AGA_MAX_SPRITES; i++) if (a->spr[i].armed) { any_sprite = 1; break; }
     /* sprite upisan tijekom retka možda se pokazao i od tada razoružao */
     if (any_sprite || a->spr_touched) spr_build_line(a, clx); else a->sprline_valid = a->sprclx_valid = 0;
 
