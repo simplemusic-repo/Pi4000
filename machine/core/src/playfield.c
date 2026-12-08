@@ -1097,7 +1097,12 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
        once at its start, and the 100 frames that followed ran every line the
        slow way: 26-34 pictures a second instead of 50. */
     if (clx && !sprm && (cx & 1)) clx = 0;
-    if (!clx && !ham) {
+    /* Pi4000 v0.52: collisions no longer force the whole line down the slow
+       general loop. The fast path draws the pixels, then a collision-only pass
+       below looks at just the pixels where a collision can still turn up.
+       Turrican 2's special weapon (sprites from top to bottom, CLXDAT read
+       every frame) sent every line of every frame the slow way. */
+    if (!ham) {
         const int L2 = AGA_OUT_LEFT_LORES * 2;
         int w0 = hx1, w1 = hx1;                       /* pikseli okna: [w0, w1) */
         if (vdiw) {
@@ -1210,6 +1215,50 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
                     out[hx] = c;
                 }
             }
+        }
+        if (!clx) return;
+        /* collision-only pass: the same test as the general loop below
+           (first sub-pixel, in the window), nothing drawn */
+        {
+            const int L2 = AGA_OUT_LEFT_LORES * 2;
+            int c0 = hx0, c1 = hx1;
+            if (cx & 1) {                             /* only sprite pixels can add anything */
+                if (!sprm || a->sprline_hi <= a->sprline_lo) { a->clxdat |= cx; return; }
+                int lo = a->sprline_lo / 2 - L2 - 1, hi = (a->sprline_hi + 1) / 2 - L2 + 1;
+                if (lo > c0) c0 = lo;
+                if (hi < c1) c1 = hi;
+            }
+            for (int hx = c0; hx < c1; hx++) {
+                int hires = L2 + hx;
+                int sx = hires << 1;
+                unsigned m = (sprm && sx < sprlen) ? (sprm[sx] & c_emask) : 0;
+                if (!m && (cx & 1)) continue;
+                int in_window = vdiw && sx >= s->diw_hstart + DIW_HW_OFFSET * 4
+                                     && sx <  s->diw_hstop  + DIW_HW_OFFSET * 4;
+                if (!in_window) continue;
+                unsigned v = 0; int fetched = 0;
+                if (have_data) {
+                    int nx = (res == 0) ? (hires >> 1) : (res == 1) ? hires : sx;
+                    int i1 = nx - x0 - d1, i2 = nx - x0 - d2;
+                    if (i1 >= 0 && i1 < nbits) { v = p->idx_odd[i1]; fetched = 1; }
+                    if (i2 >= 0 && i2 < nbits) { v |= p->idx_even[i2]; fetched = 1; }
+                }
+                unsigned g = 0;
+                if (m) {
+                    m = (m | (m >> 1)) & 0x55;
+                    g = (m & 1) | ((m >> 1) & 2) | ((m >> 2) & 4) | ((m >> 3) & 8);
+                    cx |= clx_sprspr[g];
+                }
+                if (fetched) {
+                    unsigned d = (v ^ c_match) & c_ena;
+                    unsigned even_ok = !(d & 0xAA), odd_ok = !(d & 0x55);
+                    if (even_ok && odd_ok) cx |= 0x0001;
+                    if (!dpf) odd_ok &= even_ok;
+                    if (odd_ok)  cx |= (uint16_t)(g << 1);
+                    if (even_ok) cx |= (uint16_t)(g << 5);
+                }
+            }
+            a->clxdat |= cx;
         }
         return;
     }
