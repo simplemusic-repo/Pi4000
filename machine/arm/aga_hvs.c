@@ -3700,9 +3700,13 @@ static void rtg_log(const char *what, uint32_t a, uint32_t b, uint32_t c)
 
 static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uint32_t bpr, uint32_t ctlf)
 {
-    /* as big as fits, square pixels */
-    uint32_t dw = disp_w, dh = (uint32_t)((uint64_t)h * disp_w / w);
-    if (dh > disp_h) { dh = disp_h; dw = (uint32_t)((uint64_t)w * disp_h / h); }
+    /* as big as fits, square pixels ON THE GLASS: a panel whose shape is not
+       the signal's (a 5:4 or 4:3 monitor fed 16:9 and stretching it) has
+       non-square signal pixels - EDID's cm (phys_w/phys_h), as fit() does */
+    uint64_t aw = (uint64_t)w, ah = (uint64_t)h;      /* wanted width:height in signal pixels */
+    if (phys_w && phys_h) { aw *= (uint64_t)disp_w * phys_h; ah *= (uint64_t)disp_h * phys_w; }
+    uint32_t dw = disp_w, dh = (uint32_t)(ah * disp_w / aw);
+    if (dh > disp_h) { dh = disp_h; dw = (uint32_t)(aw * disp_h / ah); }
     if (dw < 1) dw = 1;
     if (dh < 1) dh = 1;
     uint32_t dx = (disp_w - dw) / 2u, dy = (disp_h - dh) / 2u;
@@ -3744,7 +3748,11 @@ static int rtg_present(void)
     uint32_t say = ok ? (w << 16) ^ (h << 4) ^ fmt ^ 0x80000000u : (on ? 2u + (fmt_ok ? 0u : 4u) : 1u);
     if (say != rtg_said) {
         rtg_said = say;
-        if (ok) rtg_log("[RTG] uaegfx: Bild auf HDMI, Breite Hoehe Format", w, h, fmt);
+        if (ok) {
+            rtg_log("[RTG] uaegfx: Bild auf HDMI, Breite Hoehe Format", w, h, fmt);
+            rtg_log("[RTG] HDMI-Signal Breite Hoehe, Bildschirm cm (Breite*1000+Hoehe, 0 = quadratische Pixel)",
+                    disp_w, disp_h, phys_w * 1000u + phys_h);
+        }
         else if (!on) { if (rtg_shown) rtg_log("[RTG] uaegfx: aus, Amiga-Bild zurueck", 0, 0, 0); }
         else if (!fmt_ok) rtg_log("[RTG] uaegfx: Format nicht unterstuetzt (Format, Breite, Hoehe)", fmt, w, h);
         else rtg_log("[RTG] uaegfx: Werte unbrauchbar (Breite, Hoehe, Bytes je Zeile)", w, h, bpr);
