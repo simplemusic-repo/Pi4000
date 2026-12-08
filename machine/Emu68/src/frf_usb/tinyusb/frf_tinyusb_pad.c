@@ -166,9 +166,31 @@ static void frf_pad_publish_device(uint8_t addr) {
     }
     /* Convert decoded physical-button bits through the external profile.
        With no valid profile, preserve verified R40a low-nibble Fire1. */
-    const uint32_t logical=frf_joymap_apply(buttons);
-    aga_virtual_joy_set(port,joy,(logical&1u)!=0u);
-    aga_virtual_pad_buttons(port,logical);
+    /* Pi4000: the F11 controller assignment (bm_cfg.c, like BMCA) -
+       fire, fire 2, jump (= up), autofire; the joymap profile only when
+       a dtbo sets one. */
+    int up=0,autof=0,act=0;
+    uint32_t logical;
+    { int b[4]; frf_joymap_get(b,&act); }
+    if(act) logical=frf_joymap_apply(buttons);
+    else {
+        extern uint32_t bm_pad_map(uint32_t raw,int first,int *up,int *autof);
+        logical=bm_pad_map(buttons,port==1,&up,&autof);
+    }
+    {
+        extern volatile int bm_pad_port1;
+        int p2=bm_pad_port1 ? 1-port : port;          /* the first pad into port 1 */
+        if(up) {                                      /* jump: up on the Amiga */
+            int l=!!(joy&0x0200u),r=!!(joy&0x0002u);
+            int u=l^!!(joy&0x0100u),d=r^!!(joy&0x0001u);
+            u=1; d=0;
+            joy=(uint16_t)((l?0x0200u:0u)|((l^u)?0x0100u:0u)|(r?0x0002u:0u)|((r^d)?0x0001u:0u));
+        }
+        extern void aga_virtual_pad_auto(int port,int held);
+        aga_virtual_joy_set(p2,joy,(logical&1u)!=0u);
+        aga_virtual_pad_auto(p2,autof);
+        aga_virtual_pad_buttons(p2,logical);
+    }
 }
 static void frf_pad_publish_report(struct pad_itf *p,uint16_t joy,
                                    int fire,uint32_t buttons) {
@@ -352,8 +374,12 @@ void frf_tinyusb_pad_unmount(uint8_t addr,uint8_t idx)
     if(active_pads)--active_pads;
     /* Disconnect releases direction, CIA fire and both POTGOR buttons. */
     if(oldport>=0){
-        aga_virtual_joy_set(oldport,0,0);
-        aga_virtual_pad_buttons(oldport,0);
+        extern volatile int bm_pad_port1;
+        extern void aga_virtual_pad_auto(int port,int held);
+        int op=bm_pad_port1 ? 1-oldport : oldport;
+        aga_virtual_joy_set(op,0,0);
+        aga_virtual_pad_buttons(op,0);
+        aga_virtual_pad_auto(op,0);
     }
     if(!active_pads)frf_r32_last_buttons=0;
     for(unsigned i=0;i<FRF_PAD_SLOTS;i++){

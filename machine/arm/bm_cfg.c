@@ -75,6 +75,14 @@ static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
 static int    pause_on = 1;     /* Amiga stands still while a menu is open */
+/* Pi4000: controller (like BMCA's): which USB pad button is what. Button
+   numbers are 1.. (the pad's own numbering, bit n-1), 0 = none. Autofire:
+   held, it fires on and off - rate 0 slow 6, 1 medium 12, 2 fast 25 shots
+   a second. pad_port1: the first pad goes into Amiga port 1, not 2.
+   kb_auto: the keyboard joystick's fire key fires on and off too. */
+volatile int bm_pad_fire = 1, bm_pad_fire2 = 2, bm_pad_up, bm_pad_auto, bm_pad_rate = 1,
+             bm_pad_port1, bm_kb_auto;
+volatile uint32_t bm_pad_raw;             /* buttons held on the first pad, for learning */
 static int    floppy_turbo = 1;  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
 static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
 static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
@@ -575,6 +583,19 @@ void bm_cfg_boot(void)
             if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "audio", c, sizeof c);
             if (c[0]) audio_jack = !ieq(c, "hdmi");
+            {   static const char *const k[7] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate", "pad_port", "kb_auto" };
+                volatile int *v[7] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate, &bm_pad_port1, &bm_kb_auto };
+                for (int i = 0; i < 7; i++) {
+                    kv_get(ini_text, k[i], c, sizeof c);
+                    if (!c[0]) continue;
+                    int n = 0;
+                    for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) n = n * 10 + (c[j] - '0');
+                    if (i == 5) n = ieq(c, "1") || ieq(c, "port1");
+                    if (i == 6) n = ieq(c, "on") || ieq(c, "1");
+                    *v[i] = n > 32 ? 0 : n;
+                }
+                if (bm_pad_rate > 2) bm_pad_rate = 1;
+            }
             kv_get(ini_text, "turbo", c, sizeof c);
             if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "takt", c, sizeof c);
@@ -1151,6 +1172,28 @@ void bm_osd_lang_set(int en) { lang_en = !!en; }
 int  bm_osd_sd_ok(void) { return sd_ok; }
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
+/* core 1 (frf_tinyusb_pad.c): a pad's buttons -> Amiga. Returns the logical
+   buttons (bit 0 fire, bit 1 fire 2, bit 2 fire 3 as before); *up: the jump
+   button is held, *autof: the autofire button is held. first: this is the
+   first pad (its buttons are what the menu learns from). */
+uint32_t bm_pad_map(uint32_t raw, int first, int *up, int *autof)
+{
+    if (first) bm_pad_raw = raw;
+    int f1 = bm_pad_fire, f2 = bm_pad_fire2, ju = bm_pad_up, au = bm_pad_auto;
+    uint32_t used = 0, l = 0;
+    #define HELD(n) ((n) > 0 && (raw >> ((n) - 1)) & 1u)
+    if (HELD(f1)) l |= 1u;
+    if (HELD(f2)) l |= 2u;
+    if (f1 > 0) used |= 1u << (f1 - 1);
+    if (f2 > 0) used |= 1u << (f2 - 1);
+    if (ju > 0) used |= 1u << (ju - 1);
+    if (au > 0) used |= 1u << (au - 1);
+    if ((raw & ~used) & 4u && !(used & 4u)) l |= 4u;           /* button 3: fire 3 as before, when free */
+    *up = HELD(ju);
+    *autof = HELD(au);
+    #undef HELD
+    return l;
+}
 int  bm_osd_turbo(void) { return floppy_turbo; }
 void bm_osd_turbo_set(int on)
 {
@@ -1296,6 +1339,13 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
+    {   char b[8];
+        static const char *const k[5] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate" };
+        volatile int *v[5] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate };
+        for (int i = 0; i < 5; i++) { itoa_s(b, *v[i]); kv_set(ini_text, &ini_len, 4096, k[i], b); }
+        kv_set(ini_text, &ini_len, 4096, "pad_port", bm_pad_port1 ? "port1" : "port2");
+        kv_set(ini_text, &ini_len, 4096, "kb_auto", bm_kb_auto ? "on" : "off");
+    }
     {   char t[4] = { (char)('0' + pi_clock_pct / 100), (char)('0' + pi_clock_pct / 10 % 10), (char)('0' + pi_clock_pct % 10), 0 };
         kv_set(ini_text, &ini_len, 4096, "takt", pi_clock_pct == 100 ? "100" : t + 1); }
     kv_set(ini_text, &ini_len, 4096, "audio", audio_jack ? "jack" : "hdmi");

@@ -223,11 +223,38 @@ static uint16_t joy1_with_keys(uint16_t pad)
                       (r ? 0x0002u : 0u) | ((r ^ d) ? 0x0001u : 0u));
 }
 
+/* Pi4000: autofire (like BMCA): held, the fire button goes on and off -
+   slow 6, medium 12, fast 25 shots a second (BMCA's 50 Hz half periods of
+   4, 2 and 1 frames). Pads: their autofire button; the keyboard joystick:
+   its fire key, when "keyboard autofire" is on. */
+static volatile uint8_t pad_auto_bits;
+void aga_virtual_pad_auto(int port, int held)
+{
+    if ((unsigned)port > 1u) return;
+    uint8_t bit = (uint8_t)(1u << port);
+    if (held) __atomic_fetch_or(&pad_auto_bits, bit, __ATOMIC_ACQ_REL);
+    else      __atomic_fetch_and(&pad_auto_bits, (uint8_t)~bit, __ATOMIC_ACQ_REL);
+}
+static int autofire_phase(void)
+{
+    extern volatile int bm_pad_rate;
+    static const unsigned half[3] = { 4, 2, 1 };
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    unsigned r = (unsigned)bm_pad_rate;
+    uint64_t frame = t / (f / 50u);
+    return ((frame / half[r < 3 ? r : 1]) & 1u) == 0;
+}
 static uint8_t frf_virtual_ciaa_buttons_value(void)
 {
+    extern volatile int bm_kb_auto;
     uint8_t v = 0xC0u;
-    if (frf_fire_bits & 1u) v &= (uint8_t)~0x40u;
-    if ((frf_fire_bits & 2u) || __atomic_load_n(&kbjoy_fire, __ATOMIC_ACQUIRE)) v &= (uint8_t)~0x80u;
+    uint8_t ab = __atomic_load_n(&pad_auto_bits, __ATOMIC_ACQUIRE);
+    int kf = __atomic_load_n(&kbjoy_fire, __ATOMIC_ACQUIRE);
+    int ph = (ab || (kf && bm_kb_auto)) ? autofire_phase() : 0;
+    if ((frf_fire_bits & 1u) || ((ab & 1u) && ph)) v &= (uint8_t)~0x40u;
+    if ((frf_fire_bits & 2u) || (kf && (!bm_kb_auto || ph)) || ((ab & 2u) && ph)) v &= (uint8_t)~0x80u;
     return v;
 }
 uint8_t aga_virtual_ciaa_buttons(void)
