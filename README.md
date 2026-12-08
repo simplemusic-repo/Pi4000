@@ -68,6 +68,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
+| `amiga/hdd/AROS` | AROS als Startsystem (freies AmigaOS-3.1-kompatibles System, mit Wanderer); ab Werk DH0 mit Kickstart AROS. WHDLoad und Kickstart-Dateien selbst dazulegen, siehe `Pi4000-LIESMICH.txt` darin |
 | `amiga/hdd/RTG` | Anleitung (`LIESMICH.txt`) und Einrichtungsskript `RTG-Einrichten` für Picasso96 mit der eingebauten Karte uaegfx – als Laufwerk `RTG:` einbinden |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo und Pi-Takt |

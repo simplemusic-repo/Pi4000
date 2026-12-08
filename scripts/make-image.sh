@@ -264,6 +264,18 @@ if true; then
     done
     info "  RTG: LIESMICH.txt + RTG-Einrichten in amiga/hdd/RTG"
 
+    # AROS als Startsystem: das AROS-68k-System (Nightly, passend zum
+    # AROS-ROM in image/roms) als Ordner-Laufwerk amiga/hdd/AROS. Liegt nicht
+    # im Repo (120 MB): AROS_SYS zeigt auf das ausgepackte System.
+    AROS_SYS=${AROS_SYS:-$REPO_ROOT/work/aros-system}
+    if [[ -f "$AROS_SYS/AROS.boot" ]]; then
+        mmd -i "$D" "$R/amiga/hdd/AROS" 2>/dev/null || true
+        mcopy -s -i "$D" "$AROS_SYS"/* "$R/amiga/hdd/AROS/"
+        info "  AROS: System in amiga/hdd/AROS ($(du -sh "$AROS_SYS" | cut -f1))"
+    else
+        warn "AROS-System fehlt ($AROS_SYS) - Image ohne amiga/hdd/AROS"
+    fi
+
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
 

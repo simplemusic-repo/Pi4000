@@ -99,13 +99,19 @@ Bitte unterstützt die Entwicklung der Originalprojekte direkt:
 Spenden an dieses Projekt sind von den Originalprojekten getrennt und dürfen
 nicht als Unterstützung ihrer Autoren dargestellt werden.
 
-## AROS Kickstart-ROM (`image/roms/aros-rom.bin`, `image/roms/aros-ext.bin`)
+## AROS Kickstart-ROM und AROS-System (`image/roms/aros-*.bin`, im Image `amiga/hdd/AROS`)
 
-Freies, quelloffenes Kickstart-Ersatz-ROM des AROS-Projekts (m68k-Amiga-Port,
-Stand 13.10.2026), übernommen aus dem Amiberry-Repository
-(`roms/aros-rom.bin`, `roms/aros-ext.bin`). Lizenz: AROS Public License
-(APL, auf der Mozilla Public License 1.1 basierend), https://aros.sourceforge.io/license.html.
-Pi4000 startet damit, wenn in `amiga/rom` kein eigenes Kickstart liegt.
+Freies, quelloffenes Kickstart-Ersatz-ROM und Betriebssystem des AROS-Projekts
+(m68k-Amiga-Port, Nightly-Build vom 7.12.2026, `AROS-20261207-amiga-m68k-boot-iso`
+von https://aros.sourceforge.io/nightly1.php). ROM (`aros-rom.bin`, `aros-ext.bin`)
+und System stammen aus demselben Build. Ins Image kommt das System ohne den
+Ordner `Developer` und ohne die Notfall-Diskette; die Treiber SAGA, Z3660, ZZ9000
+und P96 liegen nach `Storage/Monitors` verschoben, `Devs/DOSDrivers/AUX` entfernt (AUX ist unter FAT und exFAT ein verbotener Name), dazu ein Monitor `uaegfx`
+(Kopie von P96 mit `CARD=uaegfx.card`) und `Pi4000-LIESMICH.txt`.
+Lizenz: AROS Public License (APL, auf der Mozilla Public License 1.1 basierend),
+https://aros.sourceforge.io/license.html; Lizenztext und Danksagungen
+(`LICENSE`, `ACKNOWLEDGEMENTS`) liegen im Laufwerk mit dabei.
+Pi4000 startet ab Werk damit.
 
 ## stb_image (`machine/arm/ext/stb_image.h`)
 

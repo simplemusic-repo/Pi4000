@@ -5,7 +5,7 @@
 ; (A4000.uae) hierher kopiert werden. Pi4000 wertet aus:
 ;   kickstart_rom_file  Datei in amiga/rom (kick31, kick32 ... oder voller
 ;                       Dateiname). Leer = passend zum A4000 (kick31),
-;                       sonst AROS. :AROS = immer AROS
+;                       sonst AROS. :AROS = immer AROS (ab Werk)
 ;   chipset             aga oder ecs (ocs/ecs_agnus/ecs_denise laufen als ECS)
 ;   ntsc                false = PAL (50 Hz), true = NTSC (60 Hz)
 ;   chipmem_size        1 = 512 KB, 2 = 1 MB, 4 = 2 MB
@@ -19,7 +19,7 @@
 config_description=Amiga 4000 (Standard)
 config_hardware=true
 
-kickstart_rom_file=
+kickstart_rom_file=:AROS
 kickstart_ext_rom_file=
 
 chipset_compatible=A4000
@@ -41,3 +41,6 @@ floppy3=
 
 joyport0=mouse
 joyport1=joy0
+
+; AROS als Startsystem: der Ordner amiga/hdd/AROS ist DH0
+filesystem2=rw,DH0:AROS:amiga/hdd/AROS,0
