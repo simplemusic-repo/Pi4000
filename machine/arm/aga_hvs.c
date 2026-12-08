@@ -1956,7 +1956,7 @@ static const char *const osd_label[OI_N] = {
     "Load state", "Volume", "Display detail", "Disk",
     "DF0 insert", "DF0 eject", "DF1 insert", "DF1 eject",
     "Amiga reset", "Soft H", "Soft V", "Close",
-    "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
+    "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels",
@@ -1969,7 +1969,7 @@ static const char *const osd_label_de[OI_N] = {
     "Load State", "Lautstaerke", "Detail", "Diskette",
     "DF0 einlegen", "DF0 auswerfen", "DF1 einlegen", "DF1 auswerfen",
     "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
-    "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
+    "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele",
@@ -2063,6 +2063,50 @@ static int osd_value(int item)
     return 0;
 }
 
+#include <mmu.h>
+/* a 68k longword, if the 68k address is mapped on this core - else 0 */
+static int osd_peek68k(uint32_t a, uint32_t *v)
+{
+    if (a & 3) return 0;
+    uintptr_t ph = mmu_virt2phys((uintptr_t)a);
+    if (ph == (uintptr_t)-1 || mmu_virt2phys((uintptr_t)a + 3) == (uintptr_t)-1) return 0;
+    uintptr_t pa = a;
+    __asm__ volatile("" : "+r"(pa));             /* a real address, not a null pointer plus 4 */
+    *v = *(volatile uint32_t *)pa;               /* Emu68 is big-endian: as the 68k sees it */
+    return 1;
+}
+/* AmigaOS's memory list (ExecBase->MemList): free and total of everything
+   that is not Chip RAM. 0 while no OS runs (a WHDLoad game). */
+static int osd_amiga_fastmem(uint32_t *fr, uint32_t *tot)
+{
+    uint32_t eb, node;
+    if (!osd_peek68k(4, &eb) || !eb || (eb & 1)) return 0;
+    if (!osd_peek68k(eb + 322, &node)) return 0;             /* MemList.lh_Head */
+    uint32_t f = 0, t = 0;
+    int n = 0;
+    for (int k = 0; k < 16 && node; k++) {
+        uint32_t succ, attr, lo, hi, fre;
+        if (!osd_peek68k(node, &succ)) return 0;
+        if (!succ) break;                                     /* the list's tail */
+        if (!osd_peek68k(node + 12, &attr) || !osd_peek68k(node + 20, &lo) ||
+            !osd_peek68k(node + 24, &hi) || !osd_peek68k(node + 28, &fre)) return 0;
+        attr &= 0xFFFF;                                       /* mh_Attributes at +14 */
+        if (!(attr & 2) && hi > lo) { t += hi - lo; f += fre; n++; }   /* not MEMF_CHIP */
+        node = succ;
+    }
+    if (!n || f > t) return 0;
+    *fr = f; *tot = t;
+    return 1;
+}
+/* 123.456.789 */
+static char *osd_dots(char *p, uint32_t v)
+{
+    char d[16]; int n = 0;
+    do { d[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
+    for (int i = n - 1; i >= 0; i--) { *p++ = d[i]; if (i && i % 3 == 0) *p++ = '.'; }
+    *p = 0;
+    return p;
+}
 static void osd_value_text(int item, char *buf)
 {
     int v = osd_value(item);
@@ -2147,7 +2191,18 @@ static void osd_value_text(int item, char *buf)
     case OI_CHIPSET: s = bm_osd_ecs() ? "ECS" : "AGA"; break;
     case OI_VIDEO: s = bm_osd_ntsc() ? "NTSC" : "PAL"; break;
     case OI_CHIPRAM: v = bm_osd_chip_kb(); s = v == 512 ? "512 KB" : v == 1024 ? "1 MB" : "2 MB"; break;
-    case OI_FASTRAM:
+    case OI_FASTRAM: {
+        /* Pi4000: what AmigaOS has, like the Workbench title - free and
+           total of every memory that is not Chip RAM, in bytes */
+        uint32_t fr, tot;
+        if (osd_amiga_fastmem(&fr, &tot)) {
+            char *p = osd_dots(buf, fr);
+            const char *t = osd_en() ? " free of " : " frei von ";
+            while (*t) *p++ = *t++;
+            osd_dots(p, tot);
+            return;
+        }
+    }
         v = bm_osd_z3_mb();
         if (!v) { s = osd_en() ? "None" : "Keins"; break; }
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
