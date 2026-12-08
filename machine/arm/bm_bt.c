@@ -147,7 +147,7 @@ static void uart_baud(uint32_t baud)
 {
     uint32_t clk = uart_clk ? uart_clk : 48000000u;
     uint32_t div64 = (uint32_t)(((uint64_t)clk * 4u + baud / 2u) / baud);   /* clk / (16 baud) in 1/64 */
-    while (ur(U_FR) & FR_BUSY) {}
+    for (int k = 0; k < 20000 && (ur(U_FR) & FR_BUSY); k++) spin_us(1);   /* never for ever: CTS may hold it */
     uw(U_CR, 0);
     uw(U_IMSC, 0);                                    /* polled: no interrupts */
     uw(U_ICR, 0x7ff);
@@ -908,7 +908,18 @@ static void fail(const char *why)
 static void go(int s) { st = s; st_t = now_ms(); }
 static void bm_bt_menu_service(void);
 
+static void bt_step(void);
+/* core 2: one step, and a note in the log when one ever took long */
 void bm_bt_service(void)
+{
+    uint64_t a = now_ms();
+    bt_step();
+    uint64_t d = now_ms() - a;
+    static uint64_t worst;
+    if (d > 50 && d > worst) { worst = d; kprintf("[BT] one step took %u ms (state %d)\n", (unsigned)d, st); }
+}
+
+static void bt_step(void)
 {
     if (!bm_bt_enable && st == ST_IDLE) return;
     if (st == ST_FAIL) return;
@@ -920,9 +931,11 @@ void bm_bt_service(void)
         /* a few seconds after boot: the rest of the start comes first */
         static uint64_t t0;
         if (!t0) t0 = t;
-        if (t - t0 < 3000) return;
+        /* well after the start: the Amiga runs, USB and the boot code are
+           done with the mailbox */
+        if (t - t0 < 12000) return;
         keys_load();
-        uart_clk = aga_fw_clock(2);
+        uart_clk = 48000000u;                      /* the firmware's UART clock on Pi 3 and Pi 4 */
         kprintf("[BT] starting: UART clock %u Hz, messages leave the serial port\n", uart_clk);
         emu68_serial_off();
         spin_us(2000);
@@ -932,6 +945,7 @@ void bm_bt_service(void)
     }
     case ST_PWR_OFF:
         if (t - st_t < 50) return;
+        kprintf("[BT] radio on\n");
         aga_fw_gpio_set(BT_ON_GPIO, 1);
         go(ST_PWR_ON);
         break;
@@ -939,7 +953,8 @@ void bm_bt_service(void)
         if (t - st_t < 200) return;
         pins_to_bt();
         uart_baud(115200);
-        while (!(ur(U_FR) & FR_RXFE)) (void)ur(U_DR);
+        kprintf("[BT] UART0 on GPIO 30-33, 115200 baud\n");
+        for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) (void)ur(U_DR);
         rxn = 0;
         cmd_send_now(0x0c03, NULL, 0);            /* reset */
         go(ST_RESET);
@@ -1002,7 +1017,7 @@ void bm_bt_service(void)
         if (t - st_t < 300) return;               /* the radio restarts with the patch, at 115200 */
         uart_baud(115200);
         cmd_wait = 0; rxn = 0;
-        while (!(ur(U_FR) & FR_RXFE)) (void)ur(U_DR);
+        for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) (void)ur(U_DR);
         cmd_send_now(0x0c03, NULL, 0);
         go(ST_RESET2);
         break;
