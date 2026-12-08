@@ -1904,7 +1904,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
-       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD,
+       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1916,7 +1916,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
-    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held",
+    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller",
 };
@@ -1929,7 +1929,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
-    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt",
+    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller",
 };
@@ -1938,17 +1938,17 @@ static const char *const osd_label_de[OI_N] = {
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
                                         OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
-static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_CHIPSET, OI_VIDEO,
+static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
 static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP,
-                                        OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_PAD_HELD };
+                                        OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
-                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_STEREO, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
@@ -2117,6 +2117,25 @@ static void osd_value_text(int item, char *buf)
         return;
     }
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; s = bm_pad_port1 ? "Port 1" : "Port 2"; break; }
+    case OI_PI_TEMP: {           /* "54 C", "gebremst" when the firmware holds it back */
+        extern int bm_osd_temp(uint32_t *thr);
+        uint32_t thr = 0;
+        int t = bm_osd_temp(&thr);
+        if (t < 0) { s = "-"; break; }
+        char *p = osd_num(buf, t);
+        *p++ = ' '; *p++ = 'C';
+        if (thr & 0x6u) { const char *x = osd_en() ? "  throttled" : "  gebremst"; while (*x) *p++ = *x++; }
+        if (thr & 0x1u) { const char *x = osd_en() ? "  low voltage" : "  Unterspannung"; while (*x) *p++ = *x++; }
+        *p = 0;
+        return;
+    }
+    case OI_STEREO: {
+        static const char *const de[5] = { "Amiga (100%)", "75%", "50%", "25%", "Mono" };
+        static const char *const en[5] = { "Amiga (100%)", "75%", "50%", "25%", "Mono" };
+        s = (osd_en() ? en : de)[bm_osd_stereo() % 5];
+        break;
+    }
+    case OI_MOUSE_SPEED: { char *p = osd_num(buf, bm_osd_mouse_pct()); *p++ = '%'; *p = 0; return; }
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         if (osd_learn == item) { s = osd_en() ? "press a button..." : "Taste druecken..."; break; }
@@ -2312,6 +2331,8 @@ static void osd_change(int item, int dir)
     case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
     case OI_HDMIMODE: bm_osd_hdmi_native_set(!bm_osd_hdmi_native()); return;
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; bm_pad_port1 = !bm_pad_port1; return; }
+    case OI_STEREO: bm_osd_stereo_set((bm_osd_stereo() + 5 + dir) % 5); return;
+    case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         volatile int *b = item == OI_PAD_FIRE ? &bm_pad_fire : item == OI_PAD_FIRE2 ? &bm_pad_fire2
@@ -2427,7 +2448,7 @@ static int toast_on(void)
    Floppies come from amiga/adf and go in at once; a hard disk image from
    amiga/hdf is written into the .uae and the Pi restarts with it. */
 static int flp_drive, flp_row, flp_msg;
-enum { FLP_EJECT = -3, FLP_UP = -2 };
+enum { FLP_NEW = -4, FLP_EJECT = -3, FLP_UP = -2 };
 /* tabs: DF0 .. DFn-1 (the drives connected this start), then RESET */
 #define FT_RESET (bm_osd_nfloppy_boot())
 #define FT_N     (FT_RESET + 1)
@@ -2442,12 +2463,13 @@ static const char *flp_in(void)               /* what is in the selected drive *
 static int flp_n(void)
 {
     if (flp_drive == FT_RESET) return 1;
-    return 1 + (bm_flp_at_root() ? 0 : 1) + bm_flp_count();
+    return 2 + (bm_flp_at_root() ? 0 : 1) + bm_flp_count();
 }
 static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list index */
 {
     if (r == 0) return FLP_EJECT;
-    r--;
+    if (r == 1) return FLP_NEW;
+    r -= 2;
     if (!bm_flp_at_root()) { if (r == 0) return FLP_UP; r--; }
     return r;
 }
@@ -2486,6 +2508,14 @@ static void flp_enter(void)
         return;
     }
     if (e == FLP_UP) { bm_flp_up(); flp_row = 0; flp_msg = 0; return; }
+    if (e == FLP_NEW) {                          /* a blank disk, then the cursor on it */
+        extern int bm_flp_new_blank(void);
+        int k = bm_flp_new_blank();
+        if (k < 0) { flp_msg = -3; return; }
+        for (int r = 0; r < flp_n(); r++) if (flp_entry(r) == k) { flp_row = r; break; }
+        flp_msg = 4;
+        return;
+    }
     if (bm_flp_is_dir(e)) { flp_msg = bm_flp_open(e) < 0 ? -20 : 0; flp_row = 0; return; }
     int rc = bm_flp_insert(e, flp_drive);
     if (rc == 1) {                               /* inserted: menu closes, the Amiga goes on */
@@ -2602,7 +2632,7 @@ static void osd_enter(void)
         osd_learn_prev = bm_pad_raw;
         return;
     }
-    if (it == OI_PAD_INFO || it == OI_PAD_HELD) return;
+    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP) return;
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
     else osd_change(it, +1);
@@ -2951,6 +2981,30 @@ static void hud_sample(void)
     }
 }
 
+/* Pi4000: F11 > System > Temperatur - read every 2 s while asked for */
+int bm_osd_temp(uint32_t *thr)
+{
+    uint64_t now = mbox_now();
+    if (now >= hud_next) {
+        int c = 1;
+        hud_req[c++] = 0;
+        hud_req[c++] = LE32(0x30006); hud_req[c++] = LE32(8); hud_req[c++] = 0;
+        int tpos = c; hud_req[c++] = 0; hud_req[c++] = 0;
+        hud_req[c++] = LE32(0x30046); hud_req[c++] = LE32(4); hud_req[c++] = 0;
+        int fpos = c; hud_req[c++] = 0;
+        hud_req[c++] = 0;
+        hud_req[0] = LE32(c << 2);
+        if (mbox_call_on(hud_req, MBOX_BUF_BYTES, 0) == 0) {
+            hud_temp = (int)((LE32(hud_req[tpos + 1]) + 500) / 1000);
+            hud_thr = LE32(hud_req[fpos]);
+        }
+        uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+        hud_next = now + 2 * f;
+    }
+    *thr = hud_thr;
+    return hud_temp;
+}
+
 /* The TinyUSB wheel counter is optional (the alternative native DWC2
  * backend has no report parser). Missing symbols must not break its link. */
 extern void frf_tinyusb_mouse_wheel_stats(uint32_t*,uint32_t*)
@@ -3114,8 +3168,9 @@ static void flp_draw(const struct osd_fb *f)
         } else {
             int e = flp_entry(r);
             if (e == FLP_UP) { t[m++] = '.'; t[m++] = '.'; }
-            else if (e == FLP_EJECT) {
-                const char *v = en ? "< eject >" : "< auswerfen >";
+            else if (e == FLP_EJECT || e == FLP_NEW) {
+                const char *v = e == FLP_EJECT ? (en ? "< eject >" : "< auswerfen >")
+                                               : (en ? "< new blank disk >" : "< neue leere Diskette >");
                 for (; *v; v++) t[m++] = *v;
                 col = dim;
             } else {
@@ -3138,6 +3193,7 @@ static void flp_draw(const struct osd_fb *f)
     const char *msg =
         flp_msg == 1  ? (en ? "Inserted" : "Eingelegt") :
         flp_msg == 2  ? (en ? "Ejected" : "Ausgeworfen") :
+        flp_msg == 4  ? (en ? "Blank disk made - Enter inserts it" : "Leere Diskette angelegt - Enter legt sie ein") :
         flp_msg == -2 ? (en ? "Disk was written - it stays in" : "Diskette beschrieben - bleibt drin") :
         flp_msg == -20? (en ? "SD card busy - press F12 again" : "SD-Karte belegt - F12 nochmal") :
         flp_msg == -1 ? (en ? "Could not read the image" : "Image konnte nicht gelesen werden") :

@@ -60,6 +60,7 @@ int  bm_osd_sd_err(void);                  /* why not (diagnosis)          */
 int  bm_osd_pause(void);   void bm_osd_pause_set(int on);   /* Amiga pauses in menus */
 int  bm_osd_audio_jack(void); void bm_osd_audio_jack_set(int on); /* jack (1) or HDMI (0) */
 int  bm_osd_hdmi_native(void); void bm_osd_hdmi_native_set(int on); int bm_osd_hdmi_changed(void);   /* monitor's own mode */
+int  bm_osd_stereo(void); void bm_osd_stereo_set(int i); int bm_osd_mouse_pct(void); void bm_osd_mouse_step(int dir);
 int  bm_osd_turbo(void); void bm_osd_turbo_set(int on);   /* floppy turbo */
 int  bm_osd_clock_pct(void); int bm_osd_clock_mhz(void); void bm_osd_clock_set(int pct);   /* Pi clock % */
 int  bm_osd_kbjoy(void);   void bm_osd_kbjoy_set(int l);     /* 0 off, 1 arrows+LCtrl, 2 keypad, 3 WASD */

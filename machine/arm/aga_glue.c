@@ -286,6 +286,16 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
 }
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
+    {   /* Pi4000: mouse speed (F11 > Controller), the remainder carried on */
+        extern volatile int bm_mouse_pct;
+        static int rx, ry;
+        int p = bm_mouse_pct;
+        if (p != 100 && p > 0) {
+            rx += dx * p; ry += dy * p;
+            dx = rx / 100; dy = ry / 100;
+            rx -= dx * 100; ry -= dy * 100;
+        }
+    }
     frf_mouse_x = (uint8_t)(frf_mouse_x + dx);
     frf_mouse_y = (uint8_t)(frf_mouse_y + dy);
     __atomic_store_n(&frf_joydat[0],

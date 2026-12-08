@@ -83,7 +83,9 @@ static int    pause_on = 1;     /* Amiga stands still while a menu is open */
 volatile int bm_pad_fire = 1, bm_pad_fire2 = 2, bm_pad_up, bm_pad_auto, bm_pad_rate = 1,
              bm_pad_port1, bm_kb_auto;
 volatile uint32_t bm_pad_raw;             /* buttons held on the first pad, for learning */
-static int    floppy_turbo = 1;  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
+static int    floppy_turbo = 1;
+static int    stereo_i;                   /* Pi4000: 0 Amiga 100 %, 75, 50, 25, 4 mono (ini stereo=) */
+volatile int  bm_mouse_pct = 100;         /* Pi4000: mouse speed 50..200 % (ini maus=) */  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
 static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
 static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
 static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
@@ -596,6 +598,11 @@ void bm_cfg_boot(void)
                 }
                 if (bm_pad_rate > 2) bm_pad_rate = 1;
             }
+            kv_get(ini_text, "stereo", c, sizeof c);
+            if (c[0] >= '0' && c[0] <= '4') stereo_i = c[0] - '0';
+            kv_get(ini_text, "maus", c, sizeof c);
+            if (c[0]) { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) v = v * 10 + (c[j] - '0');
+                        if (v >= 25 && v <= 300) bm_mouse_pct = v; }
             kv_get(ini_text, "turbo", c, sizeof c);
             if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "takt", c, sizeof c);
@@ -1011,6 +1018,68 @@ void bm_adf_service(void)
     for (int d = 0; d < 4; d++) bm_adf_flush(d, 1);
 }
 
+/* Pi4000, F12 "new blank disk": an empty AmigaDOS (OFS) DD disk called
+   "Leer", as LeerN.adf in the folder shown. Returns its list index after
+   the folder is read again, <0 on an error. */
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+static uint32_t get32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
+static void block_sum(uint8_t *b, int at)        /* the long at 'at' makes the block's sum 0 */
+{
+    uint32_t sum = 0;
+    put32(b + at, 0);
+    for (int i = 0; i < 512; i += 4) sum += get32(b + i);
+    put32(b + at, (uint32_t)-sum);
+}
+int bm_flp_new_blank(void)
+{
+    if (!sd_ok || !flp_buf || flp_hdf) return -1;
+    uint8_t *d = flp_buf;
+    memset(d, 0, 901120u);
+    d[0] = 'D'; d[1] = 'O'; d[2] = 'S'; d[3] = 0;          /* bootblock: OFS, not bootable */
+    put32(d + 8, 880);
+    uint8_t *r = d + 880u * 512u;                          /* root block */
+    put32(r + 0, 2);                                       /* T_HEADER */
+    put32(r + 12, 72);                                     /* hash table size */
+    put32(r + 0x138, 0xFFFFFFFFu);                         /* bitmap valid */
+    put32(r + 0x13C, 881);                                 /* bitmap block */
+    const char *vn = "Leer";
+    r[0x1B0] = 4;
+    for (int i = 0; i < 4; i++) r[0x1B1 + i] = (uint8_t)vn[i];
+    put32(r + 0x1FC, 1);                                   /* ST_ROOT */
+    block_sum(r, 20);
+    uint8_t *b = d + 881u * 512u;                          /* bitmap: blocks 2..1759, 1 = free */
+    for (int k = 0; k < 1758; k++) {
+        int blk = k + 2;
+        if (blk == 880 || blk == 881) continue;
+        b[4 + (k / 32) * 4 + 3 - (k % 32) / 8] |= (uint8_t)(1u << (k % 8));
+    }
+    block_sum(b, 0);
+    /* a free name: Leer1.adf, Leer2.adf ... */
+    char name[24];
+    bm_file_t f;
+    int n = 1;
+    for (; n < 1000; n++) {
+        char *q = name;
+        const char *t = "Leer";
+        while (*t) *q++ = *t++;
+        q = itoa_s(q, n);
+        t = ".adf"; while (*t) *q++ = *t++;
+        *q = 0;
+        char p[200];
+        path2(p, sizeof p, flp_dir, "/");
+        int l = (int)strlen(p);
+        scopy(p + l, name, (int)sizeof p - l);
+        if (bm_fat_find(p, &f)) break;
+    }
+    if (n >= 1000) return -2;
+    if (bm_fat_create(flp_dir, name, 0, &f)) return -3;
+    if (bm_fat_write_at(&f, 0, d, 901120u)) return -4;
+    kprintf("[BM-CFG] neue leere Diskette %s/%s\n", flp_dir, name);
+    if (bm_flp_list() < 0) return -5;
+    for (int i = 0; i < nflp; i++) if (ieq(flp[i].name, name)) return i;
+    return -5;
+}
+
 int bm_flp_insert(int i, int drive)
 {
     if (drive < 0 || drive > 3 || i < 0 || i >= nflp || flp[i].dir) return -1;
@@ -1055,6 +1124,7 @@ static void boot_floppy(int d, const char *v)
 }
 
 void bm_osd_turbo_set(int on);
+void bm_osd_stereo_set(int i);
 void bm_cfg_boot_late(void)
 {
     extern void aga_chipset_ecs(int mode);
@@ -1071,6 +1141,7 @@ void bm_cfg_boot_late(void)
         aga_disk_ndrives = nfloppy;
     }
     bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
+    bm_osd_stereo_set(stereo_i);
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
@@ -1193,6 +1264,24 @@ uint32_t bm_pad_map(uint32_t raw, int first, int *up, int *autof)
     *autof = HELD(au);
     #undef HELD
     return l;
+}
+int  bm_osd_stereo(void) { return stereo_i; }
+void bm_osd_stereo_set(int i)
+{
+    extern void aga_audio_stereo(int i);
+    stereo_i = i < 0 ? 0 : i > 4 ? 4 : i;
+    aga_audio_stereo(stereo_i);
+}
+int  bm_osd_mouse_pct(void) { return bm_mouse_pct; }
+void bm_osd_mouse_step(int dir)
+{
+    static const int st[7] = { 50, 75, 100, 125, 150, 200, 250 };
+    int k = 2;
+    for (int i = 0; i < 7; i++) if (st[i] <= bm_mouse_pct) k = i;
+    k += dir;
+    if (k < 0) k = 0;
+    if (k > 6) k = 6;
+    bm_mouse_pct = st[k];
 }
 int  bm_osd_turbo(void) { return floppy_turbo; }
 void bm_osd_turbo_set(int on)
@@ -1339,7 +1428,9 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
-    {   char b[8];
+    {   char b[16]; b[0] = (char)('0' + stereo_i); b[1] = 0; kv_set(ini_text, &ini_len, 4096, "stereo", b);
+        itoa_s(b, bm_mouse_pct); kv_set(ini_text, &ini_len, 4096, "maus", b); }
+    {   char b[16];
         static const char *const k[5] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate" };
         volatile int *v[5] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate };
         for (int i = 0; i < 5; i++) { itoa_s(b, *v[i]); kv_set(ini_text, &ini_len, 4096, k[i], b); }
