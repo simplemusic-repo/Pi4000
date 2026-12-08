@@ -88,7 +88,7 @@ static void spin_us(uint32_t us)
 
 /* ---- state, for the menu ---------------------------------------------------- */
 
-enum { ST_IDLE, ST_PWR_OFF, ST_PWR_ON, ST_RESET, ST_VERSION, ST_MINI, ST_MINI_WAIT, ST_FW,
+enum { ST_IDLE, ST_PWR_OFF, ST_PWR_ON, ST_RESET, ST_VERSION, ST_PREBAUD, ST_MINI, ST_MINI_WAIT, ST_FW,
        ST_FW_WAIT, ST_RESET2, ST_BAUD, ST_CONFIG, ST_READY, ST_FAIL };
 static int st = ST_IDLE;
 static uint64_t st_t;                 /* when the current state began / its deadline */
@@ -192,8 +192,8 @@ static void pins_to_bt(void)
 
 static int tx(const uint8_t *b, int n)
 {
-    uint64_t end = now_ms() + 20;
     for (int i = 0; i < n; i++) {
+        uint64_t end = now_ms() + 20;               /* per byte: a 255-byte record takes 22 ms at 115200 */
         while (ur(U_FR) & FR_TXFF) if (now_ms() > end) { tx_fail++; return -1; }
         uw(U_DR, b[i]);
     }
@@ -1000,9 +1000,22 @@ static void bt_step(void)
                     fwn = bm_fat_read(&f, fw, (uint32_t)f.size);
                 if (fwn <= 0) { fwn = 0; kprintf("[BT] %s missing - running the radio's own firmware\n", path); }
             }
-            if (fwn) { cmd_send_now(0xfc2e, NULL, 0); go(ST_MINI); }
+            if (fwn) {
+                /* download fast: 921600 for the patch, the radio comes back at 115200 */
+                uint8_t bp[6] = { 0, 0, (uint8_t)BAUD_FAST, (uint8_t)(BAUD_FAST >> 8), (uint8_t)(BAUD_FAST >> 16), (uint8_t)(BAUD_FAST >> 24) };
+                cmd_send_now(0xfc18, bp, 6);
+                go(ST_PREBAUD);
+            }
             else go(ST_CONFIG);
         }
+        break;
+    case ST_PREBAUD:
+        if (!cmd_done && t - st_t < 1000) return;
+        if (cmd_done && !cmd_status) { spin_us(1000); uart_baud(BAUD_FAST); spin_us(5000); kprintf("[BT] patch download at %u baud\n", BAUD_FAST); }
+        else { cmd_wait = 0; kprintf("[BT] patch download at 115200 baud\n"); }
+        cmd_done = 0;
+        cmd_send_now(0xfc2e, NULL, 0);
+        go(ST_MINI);
         break;
     case ST_MINI:
         if (!cmd_done) { if (t - st_t > 1500) fail("download mode"); return; }
@@ -1013,7 +1026,7 @@ static void bt_step(void)
         fwpos = 0; go(ST_FW);
         break;
     case ST_FW:
-        if (cmd_wait) { if (t - st_t > 1500) fail("firmware download"); return; }
+        if (cmd_wait) { if (t - st_t > 1500) { kprintf("[BT] patch: no answer at byte %d of %d (%u sends blocked)\n", fwpos, fwn, tx_fail); fail("firmware download"); } return; }
         if (fwpos + 3 > fwn) { go(ST_FW_WAIT); break; }
         {
             uint16_t op = (uint16_t)(fw[fwpos] | fw[fwpos + 1] << 8);
