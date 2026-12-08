@@ -7,7 +7,8 @@
 #include <mmu.h>
 #include <support.h>
 
-#define FRF_Z3RAM_BYTES (128u * 1024u * 1024u)
+/* Pi4000: up to 256 MB (A4000 with a big Zorro III board); the .uae picks less */
+#define FRF_Z3RAM_BYTES (256u * 1024u * 1024u)
 
 uintptr_t frf_z3ram_phys = 0;
 uint32_t frf_z3ram_guest_base;
@@ -64,8 +65,8 @@ static struct ExpansionBoard frf_z3_board = {
 static void * __attribute__((used, section(".boards.z3"))) frf_z3_board_ref = &frf_z3_board;
 
 /* BM-Amiga: size from the .uae (z3mem_size). The backing memory was carved
-   for 128 MB in mmu_init(); a smaller board just uses the start of it.
-   Zorro III extended size codes: 0 = 16 MB ... 3 = 128 MB. */
+   for 256 MB in mmu_init(); a smaller board just uses the start of it.
+   Zorro III extended size codes: 0 = 16 MB ... 3 = 128 MB, 4 = 256 MB. */
 void frf_z3ram_configure(uint32_t mb)
 {
     int code;
@@ -74,6 +75,7 @@ void frf_z3ram_configure(uint32_t mb)
     case 32:  code = 1; break;
     case 64:  code = 2; break;
     case 128: code = 3; break;
+    case 256: code = 4; break;
     default:  code = -1; break;
     }
     if (code < 0) {
