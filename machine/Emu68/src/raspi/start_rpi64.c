@@ -502,12 +502,22 @@ static uint32_t dt_x, dt_y, dt_r;                /* left edge, centre line, radi
 static uint16_t dt_bg[16 * 52 * 52];             /* the picture under them      */
 static uint32_t dt_w, dt_h;                      /* size of that piece          */
 static uint64_t dt_last;
-static void dots_place(uint32_t cx, uint32_t cy, uint32_t height)
+static uint32_t dt_rx, dt_kx;                    /* radius across, and 1/stretch (16.16) */
+static void dots_place(uint32_t cx, uint32_t cy, uint32_t height, uint64_t par_n, uint64_t par_d)
 {
-    uint32_t r = height / 110u;
-    if (r < 4u) r = 4u;
-    if (r > 25u) r = 25u;
-    uint32_t w = 10u * r + 2u, h = 2u * r + 2u;
+    /* the screen's pixels need not be square (16:9 signal on a 5:4 screen):
+       across the dots are stretched like the start picture, or they come out
+       as eggs (v0.73) */
+    uint32_t r = height / 220u;
+    if (r < 3u) r = 3u;
+    if (r > 13u) r = 13u;
+    if (!par_n || !par_d) par_n = par_d = 1u;
+    uint32_t rx = (uint32_t)((uint64_t)r * par_n / par_d);
+    if (rx < 2u) rx = 2u;
+    if (rx > 26u) rx = 26u;
+    dt_rx = rx;
+    dt_kx = (uint32_t)(((uint64_t)r << 16) / rx);
+    uint32_t w = 10u * rx + 2u, h = 2u * r + 2u;
     if (!framebuffer || cx < w / 2u || cy < h || cx + w / 2u > fb_width || cy + h > fb_height) return;
     uint32_t x0 = cx - w / 2u, y0 = cy - h / 2u;
     for (uint32_t y = 0; y < h; y++) {
@@ -551,8 +561,9 @@ void frf_boot_dots_tick(void)
             uint16_t bg = dt_bg[y * dt_w + x];
             uint32_t a = 0;
             for (int i = 0; i < 3; i++) {
-                int32_t cx2 = 2 * (1 + rr + 4 * rr * i);             /* centres r, 5r, 9r (+1) */
-                int32_t dx2 = 2 * (int32_t)x + 1 - cx2;
+                int32_t rx = (int32_t)dt_rx;
+                int32_t cx2 = 2 * (1 + rx + 4 * rx * i);             /* centres rx, 5rx, 9rx (+1) */
+                int32_t dx2 = (int32_t)(((int64_t)(2 * (int32_t)x + 1 - cx2) * (int32_t)dt_kx) >> 16);
                 int32_t d2 = dx2 * dx2 + dy2 * dy2;                  /* (2*dist)^2 */
                 int32_t in2 = (2 * rr - 2) * (2 * rr - 2), out2 = (2 * rr + 2) * (2 * rr + 2);
                 if (d2 >= out2) continue;
@@ -1305,7 +1316,7 @@ void display_logo()
                                       uint64_t par_n, uint64_t par_d);
             if (bm_splash_user(fb, sz.width, sz.height, pitch, par_n, par_d) == 0) {
                 user_splash = 1;
-                dots_place(sz.width / 2u, sz.height * 7u / 8u, sz.height);   /* under the picture */
+                dots_place(sz.width / 2u, sz.height * 7u / 8u, sz.height, par_n, par_d);   /* under the picture */
             }
         }
         if (!user_splash) {
@@ -1330,7 +1341,7 @@ void display_logo()
         if (pb_y + pb_h + 4u > sz.height) pb_y = sz.height - pb_h - 4u;
         pb_draw();
         dots_place(sz.width / 2u, ly + lh + sz.height / 16u < sz.height - sz.height / 30u ?
-                                  ly + lh + sz.height / 16u : sz.height - sz.height / 30u, sz.height);
+                                  ly + lh + sz.height / 16u : sz.height - sz.height / 30u, sz.height, par_n, par_d);
         }
         tlsf_free(tlsf, emu68logo);
 #if defined(PISTORM_ANY_MODEL)
