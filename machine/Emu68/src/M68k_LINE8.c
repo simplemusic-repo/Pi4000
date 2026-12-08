@@ -316,7 +316,11 @@ uint32_t EMIT_OR_reg(struct TranslatorContext *ctx, uint16_t opcode)
     return 1;
 }
 
-// BROKEN!!!!
+/* Pi4000: the arithmetic was right all along (checked against MAME's sbcd
+   for every BCD pair and X) - what was missing is RA_SetDirtyM68kRegister:
+   the result went into the ARM register that holds Dn and was never
+   written back, so it was lost at the end of the block. Turrican 3 counts
+   in BCD - its Rainbow Arts logo ended early, sounds hung. ABCD does it. */
 uint32_t EMIT_SBCD_reg(struct TranslatorContext *ctx, uint16_t opcode)
 {
     uint8_t update_mask = M68K_GetSRMask(ctx->tc_M68kCodePtr - 1);
@@ -331,7 +335,7 @@ uint32_t EMIT_SBCD_reg(struct TranslatorContext *ctx, uint16_t opcode)
     uint8_t tmp_n = RA_AllocARMRegister(ctx);
     uint8_t cc = RA_ModifyCC(ctx);
 
-kprintf("[ERROR] SBCD is not yet fixed!!!\n");
+    RA_SetDirtyM68kRegister(ctx, (opcode >> 9) & 7);
 
     EMIT(ctx, 
     /* Extract dest into further temp register (used to check overflow and flags) */
@@ -425,6 +429,8 @@ kprintf("[ERROR] SBCD is not yet fixed!!!\n");
     RA_FreeARMRegister(ctx, tmp_c);
     RA_FreeARMRegister(ctx, tmp_d);
     RA_FreeARMRegister(ctx, tmp_n);
+    RA_FreeARMRegister(ctx, src);
+    RA_FreeARMRegister(ctx, dest);
 
     EMIT_AdvancePC(ctx, 2);
 
@@ -442,10 +448,11 @@ uint32_t EMIT_SBCD_mem(struct TranslatorContext *ctx, uint16_t opcode)
     uint8_t src = RA_AllocARMRegister(ctx);
     uint8_t cc = RA_ModifyCC(ctx);
 
-kprintf("[ERROR] SBCD mem is not yet fixed!\n");
-
     uint8_t an_src = RA_MapM68kRegister(ctx, 8 + (opcode & 7));
     uint8_t an_dest = RA_MapM68kRegister(ctx, 8 + ((opcode >> 9) & 7));
+    /* Pi4000: -(Ax) changes both address registers (ABCD -(Ay),-(Ax) marks them) */
+    RA_SetDirtyM68kRegister(ctx, 8 + ((opcode >> 9) & 7));
+    RA_SetDirtyM68kRegister(ctx, 8 + (opcode & 7));
 
     /* predecremented address, special case if SP */
     if ((opcode & 7) == 7)
