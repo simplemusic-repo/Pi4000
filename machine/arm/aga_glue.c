@@ -3763,7 +3763,21 @@ void aga_chipset_main(void)
          * replaya tisuće njih u nekoliko mikrosekundi. Sad kad glue mjeri
          * blit prema pravom clocku, dvoje je neovisno i loop može vratiti
          * ono što duguje. */
-        if (skip_ok) {
+        if (skip_ok) {   /* the log: how far behind at any moment */
+            uint64_t behind_any = now_ticks > next_ticks ? now_ticks - next_ticks : 0;
+            extern volatile uint32_t bm_iv_behind_max_us;
+            uint32_t bu = (uint32_t)(behind_any * 1000000u / freq);
+            if (bu > bm_iv_behind_max_us) bm_iv_behind_max_us = bu;
+        }
+        /* v0.54: decided once per picture, at its end - not on every pass of
+           the loop. Lines with many sprites (Turrican's special weapon: every
+           line) cost more than their real time and the loop is a few ms behind
+           in the middle of the picture, then catches up in the cheap lines
+           that follow: 15 ms of work per 20 ms picture, yet "5.5 ms behind"
+           at some moment of every picture switched skipping on - 12 pictures
+           a second left out for nothing. Only a picture that ENDS late means
+           the Pi is really too slow. */
+        if (skip_ok && frame_pending) {
             uint64_t behind_t = now_ticks > next_ticks ? now_ticks - next_ticks : 0;
             int want = skip_want;
             /* Pi4000: out of frame skip again once the loop keeps up for half
@@ -3787,10 +3801,10 @@ void aga_chipset_main(void)
             if (behind_t > ticks_per_frame / 4) { want = 1; ok_run = 0; }
             else if (behind_t < ticks_per_frame / 8) { if (++ok_run >= 10) want = 0; }
             else ok_run = 0;
-            {   extern volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;
+            {   extern volatile uint32_t bm_iv_skipped_total, bm_iv_behind_end_us;
                 bm_iv_skipped_total = aga_frames_skipped(aga);
                 uint32_t bu = (uint32_t)(behind_t * 1000000u / freq);
-                if (bu > bm_iv_behind_max_us) bm_iv_behind_max_us = bu;
+                if (bu > bm_iv_behind_end_us) bm_iv_behind_end_us = bu;
             }
             if (want != skip_want) {
                 skip_want = want; aga_set_frame_skip(aga, want);

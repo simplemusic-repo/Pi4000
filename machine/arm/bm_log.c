@@ -26,7 +26,7 @@ static volatile uint32_t ev_lost;
 
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
-volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;   /* Pi4000: chipset core, frame skip */
+volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us, bm_iv_behind_end_us;   /* Pi4000: chipset core, frame skip */
 volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_cpu_acc, bm_iv_busy_max_us;   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
@@ -212,8 +212,10 @@ static void second_line(void)
     {   static uint32_t sk_was;
         uint32_t sk = bm_iv_skipped_total, bh = __atomic_exchange_n(&bm_iv_behind_max_us, 0u, __ATOMIC_ACQ_REL);
         p = lstr(p, " (ausgelassen "); p = num(p, sk - sk_was, 1);
+        uint32_t be = __atomic_exchange_n(&bm_iv_behind_end_us, 0u, __ATOMIC_ACQ_REL);
         p = lstr(p, ", Rueckstand bis "); p = num(p, bh / 100u / 10u, 1); *p++ = ',';
-        p = num(p, bh / 100u % 10u, 1); p = lstr(p, " ms)");
+        p = num(p, bh / 100u % 10u, 1); p = lstr(p, " ms, am Bildende bis ");
+        p = num(p, be / 100u / 10u, 1); *p++ = ','; p = num(p, be / 100u % 10u, 1); p = lstr(p, " ms)");
         sk_was = sk; }
     p = lstr(p, ", Bildluecke "); p = num(p, g / 1000u, 1);
     p = lstr(p, " ms, USB-Runde "); p = num(p, u / 1000u, 1);
@@ -231,8 +233,8 @@ static void second_line(void)
         #define MS1(v) do { p = num(p, (v) / 1000u, 1); *p++ = ','; p = num(p, (v) / 100u % 10u, 1); } while (0)
         p = lstr(p, "\r\n          Kern 3 je Bild: Arbeit "); MS1(bu / d);
         p = lstr(p, " ms (schlimmstes "); MS1(bx);
-        p = lstr(p, " ms), davon Chipsatz "); MS1(cy / d);
-        p = lstr(p, " ms, Warten auf CPU "); MS1(lk / d);
+        (void)cy;   /* only measured in probe builds */
+        p = lstr(p, " ms), davon Warten auf CPU "); MS1(lk / d);
         p = lstr(p, " ms\r\n          je Sekunde: Zeilen gezeichnet "); p = num(p, dl[5], 1);
         p = lstr(p, ", mit Sprites "); p = num(p, dl[6], 1);
         p = lstr(p, ", langsame Abschnitte "); p = num(p, dl[2], 1);
