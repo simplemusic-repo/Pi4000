@@ -139,6 +139,20 @@ typedef struct {
 static conn_t conns[MAXCONN];
 
 static int acl_mtu = 300, acl_credits = 4;
+
+/* the last thing that happened, for the menu (German / English) */
+static char msg_de[40], msg_en[40];
+static void say(const char *de, const char *en, int code)
+{
+    char *o[2] = { msg_de, msg_en };
+    const char *s2[2] = { de, en };
+    for (int k = 0; k < 2; k++) {
+        int i = 0;
+        for (const char *p = s2[k]; *p && i < 32; p++) o[k][i++] = *p;
+        if (code >= 0) { o[k][i++] = ' '; o[k][i++] = '('; o[k][i++] = "0123456789ABCDEF"[(code >> 4) & 15]; o[k][i++] = "0123456789ABCDEF"[code & 15]; o[k][i++] = ')'; }
+        o[k][i] = 0;
+    }
+}
 static uint8_t sig_id = 1;
 static uint16_t next_cid = 0x0040;
 
@@ -443,6 +457,7 @@ static void chan_ready(conn_t *c)
     if (c->ctl_cfg == 3 && c->int_cfg == 3 && !c->hello) {
         c->hello = 1;
         kprintf("[BT] %s: HID channels open\n", c->name[0] ? c->name : "controller");
+        say("Controller bereit", "controller ready", -1);
         pad_hello(c);
     }
 }
@@ -474,7 +489,7 @@ static void on_signal(conn_t *c, const uint8_t *s, int n)
             uint16_t dcid = (uint16_t)(d[0] | d[1] << 8), scid = (uint16_t)(d[2] | d[3] << 8);
             uint16_t res = (uint16_t)(d[4] | d[5] << 8);
             if (res == 1) break;                     /* pending */
-            if (res) { kprintf("[BT] L2CAP: refused (%d)\n", res); break; }
+            if (res) { kprintf("[BT] L2CAP: refused (%d)\n", res); say("Kanal abgelehnt", "channel refused", res); break; }
             if (scid == c->ctl_l) { c->ctl_r = dcid; l2_config(c, dcid); }
             else if (scid == c->int_l) { c->int_r = dcid; l2_config(c, dcid); }
             break;
@@ -755,6 +770,10 @@ static void on_event(const uint8_t *e, int n)
             if (op == cmd_wait) { cmd_status = p[0]; cmd_wait = 0; cmd_done = 1; }
             if (p[0]) kprintf("[BT] command %04x: status %02x\n", op, p[0]);
             if (op == 0x0401 && p[0]) scanning = 0;
+            if (op == 0x0405 && p[0]) {
+                say("Verbinden abgelehnt", "connect refused", p[0]);
+                for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].outgoing && conns[i].handle == 0xffff) conns[i].used = 0;
+            }
         }
         break;
     case 0x13: {                                  /* number of completed packets */
@@ -765,6 +784,7 @@ static void on_event(const uint8_t *e, int n)
     case 0x01:                                    /* inquiry complete */
         scanning = 0;
         kprintf("[BT] search done: %d device(s)\n", nfound);
+        say(nfound ? "Suche fertig" : "nichts gefunden", nfound ? "search done" : "nothing found", -1);
         next_name_request();
         break;
     case 0x02: {                                  /* inquiry result */
@@ -812,9 +832,10 @@ static void on_event(const uint8_t *e, int n)
         conn_t *c = conn_by_addr(p + 3);
         char t[20]; addr_text(t, p + 3);
         if (!c) break;
-        if (p[0]) { kprintf("[BT] %s: connection failed (%02x)\n", t, p[0]); c->used = 0; break; }
+        if (p[0]) { kprintf("[BT] %s: connection failed (%02x)\n", t, p[0]); say("Verbindung fehlgeschlagen", "connection failed", p[0]); c->used = 0; break; }
         c->handle = (uint16_t)((p[1] | p[2] << 8) & 0x0fff);
         kprintf("[BT] %s connected\n", t);
+        say(c->outgoing ? "verbunden, koppelt..." : "verbunden", c->outgoing ? "connected, pairing..." : "connected", -1);
         if (c->outgoing) auth_start(c);
         break;
     }
@@ -862,12 +883,13 @@ static void on_event(const uint8_t *e, int n)
         if (!k->name[0]) { k->name[0] = '?'; k->name[1] = 0; }
         keys_dirty = 1;
         kprintf("[BT] paired: \"%s\"\n", k->name);
+        say("gekoppelt", "paired", -1);
         break;
     }
     case 0x06: {                                  /* authentication complete */
         conn_t *c = conn_by_handle((uint16_t)((p[1] | p[2] << 8) & 0x0fff));
         if (!c) break;
-        if (p[0]) { kprintf("[BT] pairing failed (%02x)\n", p[0]); break; }
+        if (p[0]) { kprintf("[BT] pairing failed (%02x)\n", p[0]); say("Koppeln fehlgeschlagen", "pairing failed", p[0]); break; }
         uint8_t r[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 1 };
         cmd(0x0413, r, 3);                        /* encryption on */
         break;
@@ -1109,6 +1131,7 @@ static void bm_bt_menu_service(void)
         cmd(0x0401, p, 5);
         scanning = 1; scan_end = now_ms() + 10240;
         kprintf("[BT] searching\n");
+        say("sucht", "searching", -1);
     }
     if (req_pair >= 0) {
         int i = req_pair; req_pair = -1;
@@ -1126,6 +1149,7 @@ static void bm_bt_menu_service(void)
                 p[12] = 1;                             /* role switch allowed */
                 cmd(0x0405, p, 13);
                 kprintf("[BT] pairing with \"%s\"\n", c->name);
+                say("verbindet...", "connecting...", -1);
             }
         }
     }
@@ -1157,7 +1181,7 @@ void bm_bt_status(char *o, int en)
                 return;
             }
         }
-        s = en ? "ready" : "bereit";
+        s = (en ? msg_en : msg_de)[0] ? (en ? msg_en : msg_de) : (en ? "ready" : "bereit");
         break;
     }
     default: s = en ? "starting" : "startet"; break;
