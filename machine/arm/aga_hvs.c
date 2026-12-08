@@ -1695,32 +1695,106 @@ void aga_video_set_window(int mode, int x, int y, int w, int h)
  * Crta se u frame kao debug znamenke: font piksel je dva hires stupca po
  * jednoj liniji (dva reda woven framea), unutar dijela framea na ekranu.
  * Font je moj vlastiti 5 x 7. */
-static const char osd_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ %:.-<>/()+*";
-static const uint8_t osd_font[][7] = {
-    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},   /* 0 1 */
-    {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F}, {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E},   /* 2 3 */
-    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},   /* 4 5 */
-    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},   /* 6 7 */
-    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},   /* 8 9 */
-    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},   /* A B */
-    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C},   /* C D */
-    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},   /* E F */
-    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},   /* G H */
-    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, {0x07,0x02,0x02,0x02,0x02,0x12,0x0C},   /* I J */
-    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},   /* K L */
-    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, {0x11,0x11,0x19,0x15,0x13,0x11,0x11},   /* M N */
-    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10},   /* O P */
-    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},   /* Q R */
-    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},   /* S T */
-    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, {0x11,0x11,0x11,0x11,0x11,0x0A,0x04},   /* U V */
-    {0x11,0x11,0x11,0x15,0x15,0x15,0x0A}, {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},   /* W X */
-    {0x11,0x11,0x11,0x0A,0x04,0x04,0x04}, {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F},   /* Y Z */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, {0x18,0x19,0x02,0x04,0x08,0x13,0x03},   /* razmak % */
-    {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00}, {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C},   /* : . */
-    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, {0x02,0x04,0x08,0x10,0x08,0x04,0x02},   /* - < */
-    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, {0x00,0x01,0x02,0x04,0x08,0x10,0x00},   /* > / */
-    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, {0x08,0x04,0x02,0x02,0x02,0x04,0x08},   /* ( ) */
-    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, {0x00,0x15,0x0E,0x1F,0x0E,0x15,0x00},   /* + * */
+/* The menu's font: 8 x 8, ASCII 0x20-0x7E, one font pixel = one hires
+   column by one line - the size Topaz has on a Workbench screen. Glyphs:
+   Daniel Hepper's font8x8_basic (public domain, after IBM's public-domain
+   VGA font), rows top down, most significant bit = leftmost pixel. */
+static const uint8_t osd_font[95][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},   /* ' ' */
+    {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00},   /* '!' */
+    {0x6C,0x6C,0x00,0x00,0x00,0x00,0x00,0x00},   /* '"' */
+    {0x6C,0x6C,0xFE,0x6C,0xFE,0x6C,0x6C,0x00},   /* '#' */
+    {0x30,0x7C,0xC0,0x78,0x0C,0xF8,0x30,0x00},   /* '$' */
+    {0x00,0xC6,0xCC,0x18,0x30,0x66,0xC6,0x00},   /* '%' */
+    {0x38,0x6C,0x38,0x76,0xDC,0xCC,0x76,0x00},   /* '&' */
+    {0x60,0x60,0xC0,0x00,0x00,0x00,0x00,0x00},   /* "'" */
+    {0x18,0x30,0x60,0x60,0x60,0x30,0x18,0x00},   /* '(' */
+    {0x60,0x30,0x18,0x18,0x18,0x30,0x60,0x00},   /* ')' */
+    {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00},   /* '*' */
+    {0x00,0x30,0x30,0xFC,0x30,0x30,0x00,0x00},   /* '+' */
+    {0x00,0x00,0x00,0x00,0x00,0x30,0x30,0x60},   /* ',' */
+    {0x00,0x00,0x00,0xFC,0x00,0x00,0x00,0x00},   /* '-' */
+    {0x00,0x00,0x00,0x00,0x00,0x30,0x30,0x00},   /* '.' */
+    {0x06,0x0C,0x18,0x30,0x60,0xC0,0x80,0x00},   /* '/' */
+    {0x7C,0xC6,0xCE,0xDE,0xF6,0xE6,0x7C,0x00},   /* '0' */
+    {0x30,0x70,0x30,0x30,0x30,0x30,0xFC,0x00},   /* '1' */
+    {0x78,0xCC,0x0C,0x38,0x60,0xCC,0xFC,0x00},   /* '2' */
+    {0x78,0xCC,0x0C,0x38,0x0C,0xCC,0x78,0x00},   /* '3' */
+    {0x1C,0x3C,0x6C,0xCC,0xFE,0x0C,0x1E,0x00},   /* '4' */
+    {0xFC,0xC0,0xF8,0x0C,0x0C,0xCC,0x78,0x00},   /* '5' */
+    {0x38,0x60,0xC0,0xF8,0xCC,0xCC,0x78,0x00},   /* '6' */
+    {0xFC,0xCC,0x0C,0x18,0x30,0x30,0x30,0x00},   /* '7' */
+    {0x78,0xCC,0xCC,0x78,0xCC,0xCC,0x78,0x00},   /* '8' */
+    {0x78,0xCC,0xCC,0x7C,0x0C,0x18,0x70,0x00},   /* '9' */
+    {0x00,0x30,0x30,0x00,0x00,0x30,0x30,0x00},   /* ':' */
+    {0x00,0x30,0x30,0x00,0x00,0x30,0x30,0x60},   /* ';' */
+    {0x18,0x30,0x60,0xC0,0x60,0x30,0x18,0x00},   /* '<' */
+    {0x00,0x00,0xFC,0x00,0x00,0xFC,0x00,0x00},   /* '=' */
+    {0x60,0x30,0x18,0x0C,0x18,0x30,0x60,0x00},   /* '>' */
+    {0x78,0xCC,0x0C,0x18,0x30,0x00,0x30,0x00},   /* '?' */
+    {0x7C,0xC6,0xDE,0xDE,0xDE,0xC0,0x78,0x00},   /* '@' */
+    {0x30,0x78,0xCC,0xCC,0xFC,0xCC,0xCC,0x00},   /* 'A' */
+    {0xFC,0x66,0x66,0x7C,0x66,0x66,0xFC,0x00},   /* 'B' */
+    {0x3C,0x66,0xC0,0xC0,0xC0,0x66,0x3C,0x00},   /* 'C' */
+    {0xF8,0x6C,0x66,0x66,0x66,0x6C,0xF8,0x00},   /* 'D' */
+    {0xFE,0x62,0x68,0x78,0x68,0x62,0xFE,0x00},   /* 'E' */
+    {0xFE,0x62,0x68,0x78,0x68,0x60,0xF0,0x00},   /* 'F' */
+    {0x3C,0x66,0xC0,0xC0,0xCE,0x66,0x3E,0x00},   /* 'G' */
+    {0xCC,0xCC,0xCC,0xFC,0xCC,0xCC,0xCC,0x00},   /* 'H' */
+    {0x78,0x30,0x30,0x30,0x30,0x30,0x78,0x00},   /* 'I' */
+    {0x1E,0x0C,0x0C,0x0C,0xCC,0xCC,0x78,0x00},   /* 'J' */
+    {0xE6,0x66,0x6C,0x78,0x6C,0x66,0xE6,0x00},   /* 'K' */
+    {0xF0,0x60,0x60,0x60,0x62,0x66,0xFE,0x00},   /* 'L' */
+    {0xC6,0xEE,0xFE,0xFE,0xD6,0xC6,0xC6,0x00},   /* 'M' */
+    {0xC6,0xE6,0xF6,0xDE,0xCE,0xC6,0xC6,0x00},   /* 'N' */
+    {0x38,0x6C,0xC6,0xC6,0xC6,0x6C,0x38,0x00},   /* 'O' */
+    {0xFC,0x66,0x66,0x7C,0x60,0x60,0xF0,0x00},   /* 'P' */
+    {0x78,0xCC,0xCC,0xCC,0xDC,0x78,0x1C,0x00},   /* 'Q' */
+    {0xFC,0x66,0x66,0x7C,0x6C,0x66,0xE6,0x00},   /* 'R' */
+    {0x78,0xCC,0xE0,0x70,0x1C,0xCC,0x78,0x00},   /* 'S' */
+    {0xFC,0xB4,0x30,0x30,0x30,0x30,0x78,0x00},   /* 'T' */
+    {0xCC,0xCC,0xCC,0xCC,0xCC,0xCC,0xFC,0x00},   /* 'U' */
+    {0xCC,0xCC,0xCC,0xCC,0xCC,0x78,0x30,0x00},   /* 'V' */
+    {0xC6,0xC6,0xC6,0xD6,0xFE,0xEE,0xC6,0x00},   /* 'W' */
+    {0xC6,0xC6,0x6C,0x38,0x38,0x6C,0xC6,0x00},   /* 'X' */
+    {0xCC,0xCC,0xCC,0x78,0x30,0x30,0x78,0x00},   /* 'Y' */
+    {0xFE,0xC6,0x8C,0x18,0x32,0x66,0xFE,0x00},   /* 'Z' */
+    {0x78,0x60,0x60,0x60,0x60,0x60,0x78,0x00},   /* '[' */
+    {0xC0,0x60,0x30,0x18,0x0C,0x06,0x02,0x00},   /* '\\' */
+    {0x78,0x18,0x18,0x18,0x18,0x18,0x78,0x00},   /* ']' */
+    {0x10,0x38,0x6C,0xC6,0x00,0x00,0x00,0x00},   /* '^' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF},   /* '_' */
+    {0x30,0x30,0x18,0x00,0x00,0x00,0x00,0x00},   /* '`' */
+    {0x00,0x00,0x78,0x0C,0x7C,0xCC,0x76,0x00},   /* 'a' */
+    {0xE0,0x60,0x60,0x7C,0x66,0x66,0xDC,0x00},   /* 'b' */
+    {0x00,0x00,0x78,0xCC,0xC0,0xCC,0x78,0x00},   /* 'c' */
+    {0x1C,0x0C,0x0C,0x7C,0xCC,0xCC,0x76,0x00},   /* 'd' */
+    {0x00,0x00,0x78,0xCC,0xFC,0xC0,0x78,0x00},   /* 'e' */
+    {0x38,0x6C,0x60,0xF0,0x60,0x60,0xF0,0x00},   /* 'f' */
+    {0x00,0x00,0x76,0xCC,0xCC,0x7C,0x0C,0xF8},   /* 'g' */
+    {0xE0,0x60,0x6C,0x76,0x66,0x66,0xE6,0x00},   /* 'h' */
+    {0x30,0x00,0x70,0x30,0x30,0x30,0x78,0x00},   /* 'i' */
+    {0x0C,0x00,0x0C,0x0C,0x0C,0xCC,0xCC,0x78},   /* 'j' */
+    {0xE0,0x60,0x66,0x6C,0x78,0x6C,0xE6,0x00},   /* 'k' */
+    {0x70,0x30,0x30,0x30,0x30,0x30,0x78,0x00},   /* 'l' */
+    {0x00,0x00,0xCC,0xFE,0xFE,0xD6,0xC6,0x00},   /* 'm' */
+    {0x00,0x00,0xF8,0xCC,0xCC,0xCC,0xCC,0x00},   /* 'n' */
+    {0x00,0x00,0x78,0xCC,0xCC,0xCC,0x78,0x00},   /* 'o' */
+    {0x00,0x00,0xDC,0x66,0x66,0x7C,0x60,0xF0},   /* 'p' */
+    {0x00,0x00,0x76,0xCC,0xCC,0x7C,0x0C,0x1E},   /* 'q' */
+    {0x00,0x00,0xDC,0x76,0x66,0x60,0xF0,0x00},   /* 'r' */
+    {0x00,0x00,0x7C,0xC0,0x78,0x0C,0xF8,0x00},   /* 's' */
+    {0x10,0x30,0x7C,0x30,0x30,0x34,0x18,0x00},   /* 't' */
+    {0x00,0x00,0xCC,0xCC,0xCC,0xCC,0x76,0x00},   /* 'u' */
+    {0x00,0x00,0xCC,0xCC,0xCC,0x78,0x30,0x00},   /* 'v' */
+    {0x00,0x00,0xC6,0xD6,0xFE,0xFE,0x6C,0x00},   /* 'w' */
+    {0x00,0x00,0xC6,0x6C,0x38,0x6C,0xC6,0x00},   /* 'x' */
+    {0x00,0x00,0xCC,0xCC,0xCC,0x7C,0x0C,0xF8},   /* 'y' */
+    {0x00,0x00,0xFC,0x98,0x30,0x64,0xFC,0x00},   /* 'z' */
+    {0x1C,0x30,0x30,0xE0,0x30,0x30,0x1C,0x00},   /* '{' */
+    {0x18,0x18,0x18,0x00,0x18,0x18,0x18,0x00},   /* '|' */
+    {0xE0,0x30,0x30,0x1C,0x30,0x30,0xE0,0x00},   /* '}' */
+    {0x76,0xDC,0x00,0x00,0x00,0x00,0x00,0x00},   /* '~' */
 };
 
 /* kamo crtež ide: frame (ili oba pagea woven jednog), njegovi redovi,
@@ -1766,23 +1840,25 @@ static void osd_fill(const struct osd_fb *f, int x, int y, int w, int h, uint32_
     }
 }
 
-static int osd_glyph(char c)
-{
-    if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-    for (int i = 0; osd_chars[i]; i++) if (osd_chars[i] == c) return i;
-    return 36;                                     /* razmak */
-}
-
-#define OSD_CW 12      /* character cell: 6 font piksela od 2 stupca */
-#define OSD_CH 9       /* ...i 9 linija, 7 njih glyph */
+#define OSD_CW 8       /* character cell: 8 hires columns */
+#define OSD_CH 10      /* ...and 10 lines, 8 of them glyph */
 
 static void osd_text(const struct osd_fb *f, int x, int y, const char *s, uint32_t col)
 {
     for (; *s; s++, x += OSD_CW) {
-        const uint8_t *g = osd_font[osd_glyph(*s)];
-        for (int r = 0; r < 7; r++)
-            for (int c = 0; c < 5; c++)
-                if (g[r] & (0x10 >> c)) osd_fill(f, x + 2 * c, y + r, 2, 1, col);
+        unsigned c = (unsigned char)*s;
+        if (c < 0x20 || c > 0x7e) c = '?';
+        const uint8_t *g = osd_font[c - 0x20];
+        for (int r = 0; r < 8; r++) {
+            uint8_t b = g[r];
+            for (int k = 0; k < 8 && b; ) {            /* runs of set pixels, one fill each */
+                if (!(b & 0x80)) { b = (uint8_t)(b << 1); k++; continue; }
+                int n = 0;
+                while (k + n < 8 && (b & 0x80)) { b = (uint8_t)(b << 1); n++; }
+                osd_fill(f, x + k, y + r, n, 1, col);
+                k += n;
+            }
+        }
     }
 }
 
@@ -1829,28 +1905,28 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
-    "SCANLINES", "SHAPE", "CRT MASK", "LOOK", "SIZE", "SCALE", "BRIGHTNESS", "GAMMA",
-    "FLICKER FIXER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
-    "LOAD STATE", "VOLUME", "DISPLAY DETAIL", "DISK",
-    "DF0 INSERT", "DF0 EJECT", "DF1 INSERT", "DF1 EJECT",
-    "AMIGA RESET", "SOFT H", "SOFT V", "CLOSE",
-    "AMIGA MODEL", "KICKSTART", "CPU", "CHIPSET", "VIDEO STANDARD", "CHIP RAM", "FAST RAM (Z3)", "LANGUAGE", "PAUSE AMIGA",
-    "SOUND OUTPUT", "KEYBOARD JOYSTICK",
-    "FLOPPY DRIVES", "DH0", "DH1", "DH2", "DH3", "DRIVER", "KEYBOARD INFO", "TIMES (MS)",
-    "SAVE", "DEFAULTS", "RESTART", "POWER OFF",
-    "SYSTEM", "MEMORY", "DISPLAY", "FLOPPY DRIVES", "MENU", "DRIVES",
+    "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
+    "Flicker fixer", "Monitor", "Save for this game", "State slot", "Save state",
+    "Load state", "Volume", "Display detail", "Disk",
+    "DF0 insert", "DF0 eject", "DF1 insert", "DF1 eject",
+    "Amiga reset", "Soft H", "Soft V", "Close",
+    "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
+    "Sound output", "Keyboard joystick",
+    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)",
+    "Save", "Defaults", "Restart", "Power off",
+    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives",
 };
 static const char *const osd_label_de[OI_N] = {
-    "SCANLINES", "FORM", "CRT-MASKE", "LOOK", "GROESSE", "SKALIERUNG", "HELLIGKEIT", "GAMMA",
-    "FLIMMERFILTER", "MONITOR", "SAVE FOR THIS GAME", "STATE SLOT", "SAVE STATE",
-    "LOAD STATE", "LAUTSTAERKE", "DETAIL", "DISKETTE",
-    "DF0 EINLEGEN", "DF0 AUSWERFEN", "DF1 EINLEGEN", "DF1 AUSWERFEN",
-    "AMIGA-RESET", "SOFT H", "SOFT V", "SCHLIESSEN",
-    "AMIGA-MODELL", "KICKSTART", "CPU", "CHIPSATZ", "VIDEONORM", "CHIP-RAM", "FAST-RAM (Z3)", "SPRACHE", "AMIGA ANHALTEN",
-    "TON-AUSGANG", "TASTATUR-JOYSTICK",
-    "DISKETTENLAUFWERKE", "DH0", "DH1", "DH2", "DH3", "TREIBER", "TASTATUR-INFO", "ZEITEN (MS)",
-    "SPEICHERN", "STANDARD", "NEUSTART", "AUSSCHALTEN",
-    "SYSTEM", "SPEICHER", "DISPLAY", "DISKETTENLAUFWERKE", "MENUE", "LAUFWERKE",
+    "Scanlines", "Form", "CRT-Maske", "Look", "Groesse", "Skalierung", "Helligkeit", "Gamma",
+    "Flimmerfilter", "Monitor", "Save for this game", "State-Slot", "Save State",
+    "Load State", "Lautstaerke", "Detail", "Diskette",
+    "DF0 einlegen", "DF0 auswerfen", "DF1 einlegen", "DF1 auswerfen",
+    "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
+    "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
+    "Ton-Ausgang", "Tastatur-Joystick",
+    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)",
+    "Speichern", "Standard", "Neustart", "Ausschalten",
+    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
@@ -1879,6 +1955,7 @@ static int osd_direct;              /* opened straight into an area (F12, Shift+
 static int osd_confirm;             /* action waiting for a second Enter */
 static int osd_act_result;          /* last action: 1 ok, <0 error    */
 #include "bm_cfg.h"
+#include "bm_version.h"
 static int osd_en(void) { return bm_osd_lang_en(); }
 static const char *osd_lbl(int item) { return osd_en() ? osd_label[item] : osd_label_de[item]; }
 static int osd_item(void) { return osd_list[osd_row < osd_list_n ? osd_row : 0]; }
@@ -1886,11 +1963,11 @@ static int osd_item(void) { return osd_list[osd_row < osd_list_n ? osd_row : 0];
 /* Size (RTG Imageov): koliko se framea pokazuje - FULL zadržava igrin
    border, pa ga Fill i dalje pokazuje oko slike; 640x256 ili Auto ispune
    ekran samom igrom */
-static const char *const size_names[5] = { "FULL", "720X272", "640X256", "CUSTOM", "AUTO" };
-static const char *const look_names[3]  = { "SHARP", "SMOOTH", "TV" };
-static const char *const shape_names[6] = { "EVEN", "CRISP", "WHOLE", "WHOLE FILL", "BEAM", "BEAM FILL" };
-static const char *const scale_names[8] = { "4:3", "INTEGER", "FILL", "5:4", "16:9", "16:10", "21:9", "32:9" };
-static const char *const gamma_names[3] = { "EXACT", "CRT", "LIGHTER" };
+static const char *const size_names[5] = { "Full", "720x272", "640x256", "Custom", "Auto" };
+static const char *const look_names[3]  = { "Sharp", "Smooth", "TV" };
+static const char *const shape_names[6] = { "Even", "Crisp", "Whole", "Whole fill", "Beam", "Beam fill" };
+static const char *const scale_names[8] = { "4:3", "Integer", "Fill", "5:4", "16:9", "16:10", "21:9", "32:9" };
+static const char *const gamma_names[3] = { "Exact", "CRT", "Lighter" };
 static const int bright_pct[5] = { 100, 110, 120, 135, 150 };
 
 static int osd_value(int item)
@@ -1928,11 +2005,11 @@ static void osd_value_text(int item, char *buf)
     const char *s = 0;
     switch (item) {
     case OI_SCAN:
-        if (!v) { s = "OFF"; break; }
+        if (!v) { s = osd_en() ? "Off" : "Aus"; break; }
         { char *p = osd_num(buf, v); p[0] = '%'; p[1] = 0; }
         return;
     case OI_MASK:
-        if (!v) { s = "OFF"; break; }
+        if (!v) { s = osd_en() ? "Off" : "Aus"; break; }
         { char *p = osd_num(buf, 25 * v); p[0] = '%'; p[1] = 0; }
         return;
     case OI_SHAPE:   s = shape_names[v >= 0 && v < 6 ? v : 0]; break;
@@ -1942,7 +2019,7 @@ static void osd_value_text(int item, char *buf)
     case OI_SOFT_H: case OI_SOFT_V: {char *p=osd_num(buf,v);p[0]='%';p[1]=0;} return;
     case OI_BRIGHT:  { char *p = osd_num(buf, bright_pct[v >= 0 && v < 5 ? v : 0]); p[0] = '%'; p[1] = 0; } return;
     case OI_GAMMA:   s = gamma_names[v >= 0 && v < 3 ? v : 0]; break;
-    case OI_FLICKER: case OI_HUD: s = v ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
+    case OI_FLICKER: case OI_HUD: s = v ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_SAVE:    s = osd_saved ? "OK" : ""; break;               /* sačuvano kad igra završi */
     case OI_SS_SLOT:
         { char *p=osd_num(buf,v); *p=0; } return;
@@ -1952,47 +2029,47 @@ static void osd_value_text(int item, char *buf)
          int st=frf_snap_slot_status();
          s=frf_snap_readiness(n,osd_ss_slot,st);
          if(!s) {
-            if(st==2)s="SAVING";
-            else if(st==5)s="LOADING";
-            else if(st==3&&item==OI_SS_WRITE)s="SAVED";
-            else if(st==4&&item==OI_SS_READ)s="LOADED";
-            else if(st==-6)s="BUSY";
-            else if(st<0)s="REFUSED";
-            else s=slot>=n?"NO SLOT":item==OI_SS_READ&&!frf_snap_slot_used(slot)?"EMPTY":frf_snap_slot_used(slot)?"USED":"READY";
+            if(st==2)s="Saving";
+            else if(st==5)s="Loading";
+            else if(st==3&&item==OI_SS_WRITE)s="Saved";
+            else if(st==4&&item==OI_SS_READ)s="Loaded";
+            else if(st==-6)s="Busy";
+            else if(st<0)s="Refused";
+            else s=slot>=n?"No slot":item==OI_SS_READ&&!frf_snap_slot_used(slot)?"Empty":frf_snap_slot_used(slot)?"Used":"Ready";
          }}
 #else
-        s="NO ENGINE";
+        s="No engine";
 #endif
         break;
     case OI_HDMI_VOLUME:
-        if (v < 0) { s = "MUTE"; break; }
+        if (v < 0) { s = osd_en() ? "Mute" : "Stumm"; break; }
         {
             static const int pc[5]={100,150,200,300,400};
             char *p=osd_num(buf,pc[v < 5 ? v : 2]); *p++='%'; *p=0;
         }
         return;
-    case OI_DISPLAY_DETAIL: s = v ? "HIRES FX" : "LORES FX"; break;
+    case OI_DISPLAY_DETAIL: s = v ? "Hires FX" : "Lores FX"; break;
     case OI_DF_SLOT: {
         char *p=osd_num(buf,v);*p++=' ';
-        const char *n=aga_disk_slot_available(v-1) ? aga_disk_slot_name(v-1) : (osd_en() ? "EMPTY" : "LEER");
+        const char *n=aga_disk_slot_available(v-1) ? aga_disk_slot_name(v-1) : (osd_en() ? "Empty" : "Leer");
         for(int i=0;n[i] && i<14;i++) *p++=n[i];
         *p=0;
         return;
     }
     case OI_DF0_INSERT: case OI_DF1_INSERT: {
         int e=osd_en();
-        if(osd_adf_result==1) s=e?"NO ADF":"KEIN ADF";
-        else if(osd_adf_result==3) s=e?"CHANGED":"GEAENDERT";
-        else if(osd_adf_result==2) s=e?"INSERTED":"EINGELEGT";
-        else s=aga_disk_slot_available(osd_adf_slot-1) ? (e?"READY":"BEREIT") : (e?"NO ADF":"KEIN ADF");
+        if(osd_adf_result==1) s=e?"No ADF":"Kein ADF";
+        else if(osd_adf_result==3) s=e?"Changed":"Geaendert";
+        else if(osd_adf_result==2) s=e?"Inserted":"Eingelegt";
+        else s=aga_disk_slot_available(osd_adf_slot-1) ? (e?"Ready":"Bereit") : (e?"No ADF":"Kein ADF");
         break;
     }
     case OI_DF0_EJECT: case OI_DF1_EJECT: {
         int e=osd_en();
-        s=osd_adf_result==3?(e?"CHANGED":"GEAENDERT"):v?(e?"INSERTED":"EINGELEGT"):(e?"EMPTY":"LEER");
+        s=osd_adf_result==3?(e?"Changed":"Geaendert"):v?(e?"Inserted":"Eingelegt"):(e?"Empty":"Leer");
         break;
     }
-    case OI_AMIGA_RESET: s=osd_reset_confirm ? (osd_en() ? "CONFIRM" : "ENTER = JA") : ""; break;
+    case OI_AMIGA_RESET: s=osd_reset_confirm ? (osd_en() ? "Confirm" : "Enter = ja") : ""; break;
     case OI_MODEL: {
         const char *n = bm_osd_model_name(bm_osd_model());
         int i = 0;
@@ -2008,40 +2085,40 @@ static void osd_value_text(int item, char *buf)
     case OI_CHIPRAM: v = bm_osd_chip_kb(); s = v == 512 ? "512 KB" : v == 1024 ? "1 MB" : "2 MB"; break;
     case OI_FASTRAM:
         v = bm_osd_z3_mb();
-        if (!v) { s = osd_en() ? "NONE" : "KEINS"; break; }
+        if (!v) { s = osd_en() ? "None" : "Keins"; break; }
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
         return;
-    case OI_LANG: s = osd_en() ? "ENGLISH" : "DEUTSCH"; break;
-    case OI_AUDIO_OUT: s = bm_osd_audio_jack() ? (osd_en() ? "JACK" : "KLINKE") : "HDMI"; break;
+    case OI_LANG: s = osd_en() ? "English" : "Deutsch"; break;
+    case OI_AUDIO_OUT: s = bm_osd_audio_jack() ? (osd_en() ? "Jack" : "Klinke") : "HDMI"; break;
     case OI_KBJOY: {
-        static const char *const de[4] = { "AUS", "PFEILE+STRG", "ZIFFERNBL.+0", "WASD+ALT" };
-        static const char *const en[4] = { "OFF", "ARROWS+CTRL", "KEYPAD+0", "WASD+ALT" };
+        static const char *const de[4] = { "Aus", "Pfeile+Strg", "Ziffernbl.+0", "WASD+Alt" };
+        static const char *const en[4] = { "Off", "Arrows+Ctrl", "Keypad+0", "WASD+Alt" };
         s = (osd_en() ? en : de)[bm_osd_kbjoy() & 3];
         break;
     }
-    case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "ON" : "AN") : (osd_en() ? "OFF" : "AUS"); break;
+    case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_ACT_SAVE:
         if (!bm_osd_sd_ok()) {                    /* with the error, for the diagnosis */
-            const char *e = osd_en() ? "NO SD " : "KEINE SD ";
+            const char *e = osd_en() ? "No SD " : "Keine SD ";
             char *p = buf;
             while (*e) *p++ = *e++;
             osd_num(p, bm_osd_sd_err());
             return;
         }
-        else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "ERROR " : "FEHLER "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
-        else if (osd_act_result == 2) s = osd_en() ? "SAVED" : "GESPEICHERT";
-        else if (osd_confirm == OI_ACT_SAVE) s = osd_en() ? "ENTER = YES" : "ENTER = JA";
-        else s = bm_osd_needs_restart() ? (osd_en() ? "+ RESTART" : "+ NEUSTART") : "";
+        else if (osd_act_result < 0) { char *p = buf; const char *e = osd_en() ? "Error " : "Fehler "; while (*e) *p++ = *e++; osd_num(p, osd_act_result); return; }
+        else if (osd_act_result == 2) s = osd_en() ? "Saved" : "Gespeichert";
+        else if (osd_confirm == OI_ACT_SAVE) s = osd_en() ? "Enter = yes" : "Enter = ja";
+        else s = bm_osd_needs_restart() ? (osd_en() ? "+ restart" : "+ Neustart") : "";
         break;
-    case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
-    case OI_ACT_OFF:     s = osd_confirm == OI_ACT_OFF ? (osd_en() ? "ENTER = YES" : "ENTER = JA") : ""; break;
+    case OI_ACT_RESTART: s = osd_confirm == OI_ACT_RESTART ? (osd_en() ? "Enter = yes" : "Enter = ja") : ""; break;
+    case OI_ACT_OFF:     s = osd_confirm == OI_ACT_OFF ? (osd_en() ? "Enter = yes" : "Enter = ja") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
     case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU:
     case OI_CAT_DRIVES:
         s = ">"; break;
     case OI_NFLOPPY: {
         char *p = osd_num(buf, bm_osd_nfloppy());
-        if (bm_osd_nfloppy() != bm_osd_nfloppy_boot()) { const char *t = osd_en() ? " (RESTART)" : " (NEUSTART)"; while (*t) *p++ = *t++; }
+        if (bm_osd_nfloppy() != bm_osd_nfloppy_boot()) { const char *t = osd_en() ? " (restart)" : " (Neustart)"; while (*t) *p++ = *t++; }
         *p = 0;
         return;
     }
@@ -2081,7 +2158,7 @@ static void osd_value_text(int item, char *buf)
     }
     case OI_HDINFO: {
         extern void bm_hd_status(char *buf, int n, int en);
-        if (bm_osd_hd_changed()) s = osd_en() ? "SAVE = RESTART" : "SPEICHERN = NEUSTART";
+        if (bm_osd_hd_changed()) s = osd_en() ? "Save = restart" : "Speichern = Neustart";
         else { bm_hd_status(buf, 27, osd_en()); return; }
         break;
     }
@@ -2210,20 +2287,26 @@ void aga_osd_shortcut(void)
             frf_osd_open_count,new_state,(int)osd_mode);
 }
 /* ---- BM-Amiga menu navigation (keyboard and pad alike) ------------------ */
+/* the rows of an area (0 = the area list itself) */
+static const uint8_t *osd_cat_list(int cat, int *n)
+{
+    switch (cat) {
+    case OI_CAT_SYSTEM:  *n = (int)sizeof osd_list_system;  return osd_list_system;
+    case OI_CAT_MEM:     *n = (int)sizeof osd_list_mem;     return osd_list_mem;
+    case OI_CAT_DISPLAY: *n = (int)sizeof osd_list_display; return osd_list_display;
+    case OI_CAT_FLOPPY:  *n = (int)sizeof osd_list_floppy;  return osd_list_floppy;
+    case OI_CAT_MENU:    *n = (int)sizeof osd_list_menu;    return osd_list_menu;
+    case OI_CAT_DRIVES:  *n = (int)sizeof osd_list_drives;  return osd_list_drives;
+    default:             *n = (int)sizeof osd_list_top;     return osd_list_top;
+    }
+}
+
 static void osd_show(int level, int cat, int row)
 {
     osd_level = level;
     osd_cat = cat;
-    switch (level ? cat : 0) {
-    case OI_CAT_SYSTEM:  osd_list = osd_list_system;  osd_list_n = (int)sizeof osd_list_system;  break;
-    case OI_CAT_MEM:     osd_list = osd_list_mem;     osd_list_n = (int)sizeof osd_list_mem;     break;
-    case OI_CAT_DISPLAY: osd_list = osd_list_display; osd_list_n = (int)sizeof osd_list_display; break;
-    case OI_CAT_FLOPPY:  osd_list = osd_list_floppy;  osd_list_n = (int)sizeof osd_list_floppy;  break;
-    case OI_CAT_MENU:    osd_list = osd_list_menu;    osd_list_n = (int)sizeof osd_list_menu;    break;
-    case OI_CAT_DRIVES:  osd_list = osd_list_drives;  osd_list_n = (int)sizeof osd_list_drives;
-                         if (!osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; } break;
-    default:             osd_list = osd_list_top;     osd_list_n = (int)sizeof osd_list_top;     break;
-    }
+    osd_list = osd_cat_list(level ? cat : 0, &osd_list_n);
+    if (level && cat == OI_CAT_DRIVES && !osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; }
     osd_row = row >= 0 && row < osd_list_n ? row : 0;
     osd_confirm = 0;
     osd_act_result = 0;
@@ -2450,6 +2533,7 @@ static void osd_move(int d)
     osd_reset_confirm = 0; osd_adf_result = 0; osd_confirm = 0;
     if (osd_act_result >= 1) osd_act_result = 0;
     osd_row = (osd_row + osd_list_n + d) % osd_list_n;
+    if (osd_level == 0 && osd_item() == OI_CAT_DRIVES && !osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; }
 }
 
 static void osd_lr(int d)
@@ -2982,63 +3066,148 @@ static void pick_draw(const struct osd_fb *f)
     osd_text(f, x + 10, by + 6, en ? "ENTER TAKE   ESC BACK" : "ENTER UEBERNEHMEN   ESC ZURUECK", dim);
 }
 
+/* what an action on the left does, and where it stands (BMCA's two lines) */
+static void osd_action_lines(int it, const char **l1, char *l2)
+{
+    int en = osd_en();
+    char v[48];
+    osd_value_text(it, v);
+    const char *d = "";
+    switch (it) {
+    case OI_ACT_SAVE:    *l1 = en ? "Write the settings to the card" : "Einstellungen auf die Karte schreiben";
+                         d = en ? "Enter (restarts when the system changed)" : "Enter (Neustart, wenn sich das System aendert)"; break;
+    case OI_ACT_DEFAULT: *l1 = en ? "Back to the defaults (then Save)" : "Zurueck auf Standard (danach Speichern)";
+                         d = "Enter"; break;
+    case OI_ACT_RESTART: *l1 = en ? "Restart the Pi with the saved settings" : "Pi mit den gespeicherten Einstellungen neu starten";
+                         d = "Enter"; break;
+    case OI_ACT_OFF:     *l1 = en ? "Write the drives back, then switch off" : "Laufwerke sichern, dann ausschalten";
+                         d = "Enter"; break;
+    case OI_CLOSE:       *l1 = en ? "Close the menu" : "Menue schliessen";
+                         d = "Enter / Esc"; break;
+    default:             *l1 = ""; break;
+    }
+    const char *src = v[0] ? v : d;
+    int i = 0;
+    for (; src[i] && i < 47; i++) l2[i] = src[i];
+    l2[i] = 0;
+}
+
+/* F11, BMCA's layout: the areas and the actions on the left, the rows of
+   the area on the right ("label  < value >"), a help line at the bottom.
+   Topaz-sized font, Workbench 1.3 blue and white. */
 static void osd_draw(const struct osd_fb *f)
 {
     if (osd_direct == 1) { flp_draw(f); return; }
     if (osd_pick >= 0) { pick_draw(f); return; }
-    /* BMCA's colours: Workbench 1.3 blue and white, plus Amiga orange */
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
-    int n = osd_list_n;
-    int visible = n;
-    int max_visible = (f->h - 38) / OSD_CH - 6;
-    if (max_visible < 6) max_visible = 6;
-    if (max_visible > 14) max_visible = 14;
-    if (visible > max_visible) visible = max_visible;
-    int first = osd_row >= visible ? osd_row - visible + 1 : 0;
-    int w = 34 * OSD_CW + 16, h = (visible + 3) * OSD_CH + 14;
+    const int cw = OSD_CW, ch = OSD_CH, rh = OSD_CH + 1;
+    const int en = osd_en();
+    const int ntop = (int)sizeof osd_list_top;
+    /* which area: the selected one on the left (level 0) or the open one */
+    int left_sel = 0;
+    if (osd_level == 0) left_sel = osd_row;
+    else for (int k = 0; k < ntop; k++) if (osd_list_top[k] == osd_cat) left_sel = k;
+    int left_item = osd_list_top[left_sel < ntop ? left_sel : 0];
+    int first_act = ntop;
+    for (int k = 0; k < ntop; k++) if (osd_list_top[k] < OI_CAT_SYSTEM) { first_act = k; break; }
+
+    int left_chars = 0;
+    for (int k = 0; k < ntop; k++) { int l = osd_len(osd_lbl(osd_list_top[k])); if (l > left_chars) left_chars = l; }
+    int left_w = (left_chars + 2) * cw;
+
+    int w = left_w + 54 * cw;
+    if (w > f->w - 8) w = f->w - 8;
+    int list_rows = ntop + 3;
+    int h = 2 * ch + ch / 2 + list_rows * rh + 2 * ch;
+    if (h > f->h - 8) h = f->h - 8;
     int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
     if (x < f->x0) x = f->x0;
     if (y < f->y0) y = f->y0;
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);          /* frame */
     osd_fill(f, x, y, w, h, back);
-    const char *t = osd_level ? osd_lbl(osd_cat) : (osd_en() ? "PI4000 SETTINGS" : "PI4000 EINSTELLUNGEN");
+
+    /* title */
+    const char *t = osd_direct == 2 ? (en ? "Amiga model" : "Amiga-Modell")
+                                    : (en ? "Pi4000 settings" : "Pi4000 Einstellungen");
     {   extern int bm_osd_off_state(void);
         int st = bm_osd_off_state();
-        if (st == 1) t = osd_en() ? "POWERING OFF - PLEASE WAIT" : "AUSSCHALTEN - BITTE WARTEN";
-        else if (st == 2) t = osd_en() ? "YOU CAN SWITCH OFF NOW" : "JETZT AUSSCHALTEN";
+        if (st == 1) t = en ? "Powering off - please wait" : "Ausschalten - bitte warten";
+        else if (st == 2) t = en ? "You can switch off now" : "Jetzt ausschalten";
     }
-    osd_text(f, x + 10, y + 4, t, white);
-    osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);  /* orange accent line */
-    if (first > 0) osd_text(f, x + w - 22, y + 4, "<", orange);
-    int row = osd_row;
-    for (int j = 0; j < visible; j++) {
-        int i = first + j, it = osd_list[i];
-        int ly = y + 4 + (j + 2) * OSD_CH;
-        char v[28];
-        int sel = i == row;
-        if (sel) osd_fill(f, x + 4, ly - 1, w - 8, OSD_CH, white);
-        int is_act = osd_level == 0 && it < OI_CAT_SYSTEM;
-        osd_text(f, x + 10, ly, osd_lbl(it), sel ? sel_fg : is_act ? dim : white);
-        osd_value_text(it, v);
-        if (v[0]) {
-            int vx = x + w - 10 - osd_len(v) * OSD_CW;
-            osd_text(f, vx, ly, v, sel ? sel_fg : orange);
+    osd_text(f, x + cw, y + ch / 2 + 1, t, white);
+    {   /* the version, right */
+        const char *vt = "v" BM_VERSION;
+        osd_text(f, x + w - cw - osd_len(vt) * cw, y + ch / 2 + 1, vt, dim);
+    }
+    int y_top = y + 2 * ch;
+    osd_fill(f, x + cw, y_top - 3, w - 2 * cw, 1, orange);
+    int y_bot = y + h - 2 * ch;
+
+    /* left: the areas, a gap, the actions */
+    int x_sep = x + cw + left_w;
+    osd_fill(f, x_sep, y_top, 1, y_bot - y_top - ch / 2, dim);
+    for (int k = 0; k < ntop; k++) {
+        int it = osd_list_top[k];
+        int ly = y_top + ch / 2 + (k + (k >= first_act ? 1 : 0)) * rh;
+        int sel = k == left_sel;
+        if (sel) osd_fill(f, x + cw / 2, ly - 1, left_w, ch, osd_level ? dim : white);
+        osd_text(f, x + cw, ly, osd_lbl(it), sel ? sel_fg : (it < OI_CAT_SYSTEM ? dim : white));
+    }
+
+    /* right: the area's rows, or what the action does */
+    int xr = x_sep + cw;
+    int rcols = (x + w - cw - xr) / cw;
+    int y_list = y_top + ch / 2;
+    if (left_item < OI_CAT_SYSTEM) {
+        const char *l1; char l2[48];
+        osd_action_lines(left_item, &l1, l2);
+        osd_text(f, xr, y_list, l1, white);
+        osd_text(f, xr, y_list + rh, l2, (osd_confirm || osd_act_result) ? orange : dim);
+    } else {
+        int n;
+        const uint8_t *rows = osd_level ? osd_list : osd_cat_list(left_item, &n);
+        if (osd_level) n = osd_list_n;
+        int lab = 0;
+        for (int r = 0; r < n; r++) { int l = osd_len(osd_lbl(rows[r])); if (l > lab) lab = l; }
+        lab += 2;
+        int vis = (y_bot - 4 - y_list) / rh;
+        if (vis < 3) vis = 3;
+        int cur = osd_level ? osd_row : 0;
+        int first = cur >= vis ? cur - vis + 1 : 0;
+        if (first > (n > vis ? n - vis : 0)) first = n > vis ? n - vis : 0;
+        int xa = x + w - 2 * cw;
+        if (first > 0) osd_text(f, xa, y_list, "^", orange);
+        if (first + vis < n) osd_text(f, xa, y_list + (vis - 1) * rh, "v", orange);
+        for (int r = first; r < n && r < first + vis; r++) {
+            int it = rows[r];
+            int ly = y_list + (r - first) * rh;
+            int sel = osd_level && r == osd_row;
+            if (sel) osd_fill(f, xr - cw / 2, ly - 1, x + w - cw / 2 - (xr - cw / 2), ch, white);
+            osd_text(f, xr, ly, osd_lbl(it), sel ? sel_fg : dim);
+            char v[48], vv[56];
+            osd_value_text(it, v);
+            if (v[0]) {
+                int k = 0, maxv = rcols - lab - 4;
+                if (maxv < 4) maxv = 4;
+                vv[k++] = '<'; vv[k++] = ' ';
+                for (int i = 0; v[i] && i < maxv && k < 52; i++) vv[k++] = v[i];
+                vv[k++] = ' '; vv[k++] = '>'; vv[k] = 0;
+                osd_text(f, xr + lab * cw, ly, vv, sel ? sel_fg : white);
+            }
         }
     }
-    int by = y + 4 + (visible + 2) * OSD_CH;
-    if (first + visible < n) osd_text(f, x + w - 22, by - OSD_CH, ">", orange);
-    osd_fill(f, x + 8, by + 2, w - 16, 1, dim);              /* separator */
+
+    /* help */
+    osd_fill(f, x + cw, y_bot - 3, w - 2 * cw, 1, dim);
     const char *hl;
     if (osd_level == 0)
-        hl = osd_en() ? "ENTER OPEN   ESC CLOSE" : "ENTER OEFFNEN   ESC ZU";
-    else if (osd_direct == 1)
-        hl = osd_en() ? "ENTER SELECT   ESC CLOSE" : "ENTER AUSFUEHREN   ESC ZU";
+        hl = en ? "Up/Down choose  Enter/Right open  Esc close" : "Hoch/Runter waehlen  Enter/Rechts oeffnen  Esc zu";
     else if (osd_direct == 2)
-        hl = osd_en() ? "<> MODEL   ENTER RESTART" : "<> MODELL   ENTER NEUSTART";
+        hl = en ? "<> model  Enter restart  Esc close" : "<> Modell  Enter Neustart  Esc zu";
     else
-        hl = osd_en() ? "<> CHANGE   ESC BACK" : "<> AENDERN   ESC ZURUECK";
-    osd_text(f, x + 10, by + 6, hl, dim);
+        hl = en ? "<> value  Up/Down line  Enter  Esc back" : "<> Wert  Hoch/Runter Zeile  Enter  Esc zurueck";
+    osd_text(f, x + cw, y_bot + ch / 2, hl, dim);
 }
 
 /* Allow overlay composition even without debug HUD enabled. */
