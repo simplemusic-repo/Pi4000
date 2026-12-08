@@ -67,6 +67,7 @@ struct bmhd_rtg {                                /* 0x140, 64 bytes */
     uint32_t disp_h, frames, card, on;           /* frames: kernel; card, on (SetSwitch): 68k */
     uint32_t addr, bpr, width, height;           /* 68k: first visible pixel, bytes a row, size */
     uint32_t format, display, seq, calls;        /* 68k: RGBFB_*, SetDisplay, ++ per change, hooks */
+    uint32_t clut_seq, pad1[3];                  /* 68k: ++ when the 256 colours (clut, below) changed */
 };
 
 struct bmhd_shared {
@@ -75,9 +76,10 @@ struct bmhd_shared {
     uint32_t lba, count, result, completed;          /* 0x20: result = sectors done or <0 */
     uint32_t arg, reserved[3];                       /* 0x30 */
     struct bmhd_unit unit_info[BMHD_UNITS];          /* 0x40 .. 0x140 */
-    struct bmhd_rtg rtg;                             /* 0x140 .. 0x180 */
-    uint8_t  pad[0x200 - 0x180];
+    struct bmhd_rtg rtg;                             /* 0x140 .. 0x190 */
+    uint8_t  pad[0x200 - 0x190];
     uint8_t  data[BMHD_BUF];                         /* 0x200 */
+    uint32_t clut[256];                              /* RTG 8 bit: 0x00RRGGBB (68k SetColorArray) */
 };
 
 /* core 0, before the 68k starts: the hardfile lines of the machine's .uae

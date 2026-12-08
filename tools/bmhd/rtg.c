@@ -55,6 +55,7 @@ extern volatile ULONG bmhd_page;
 #define BI_SetClearMask       338
 #define BI_SetReadPlane       342
 #define BI_WaitVerticalSync   346
+#define BI_CLUT               578      /* 256 x R,G,B */
 #define BI_XOffset            566
 #define BI_YOffset            568
 #define BI_CardData           1482     /* [0] = the bmhd page */
@@ -93,7 +94,7 @@ enum { RGBFB_NONE, RGBFB_CLUT, RGBFB_R8G8B8, RGBFB_B8G8R8, RGBFB_R5G6B5PC, RGBFB
        RGBFB_A8R8G8B8, RGBFB_A8B8G8R8, RGBFB_R8G8B8A8, RGBFB_B8G8R8A8, RGBFB_R5G6B5, RGBFB_R5G5B5,
        RGBFB_B5G6R5PC, RGBFB_B5G5R5PC };
 /* what the HVS shows without help: 16 bits little-endian, 32 bits A,R,G,B */
-#define RGBFORMATS ((1u << RGBFB_R5G6B5PC) | (1u << RGBFB_R5G5B5PC) | (1u << RGBFB_A8R8G8B8))
+#define RGBFORMATS ((1u << RGBFB_CLUT) | (1u << RGBFB_R5G6B5PC) | (1u << RGBFB_R5G5B5PC) | (1u << RGBFB_A8R8G8B8))
 
 #define BT_uaegfx 14
 #define BIF_NOMEMORYMODEMIX   (1u << 1)
@@ -266,13 +267,13 @@ LONG rtgc_initcard(APTR bi)
 
     /* the resolutions, each with a 16-bit and a 32-bit mode */
     ULONG vram = m->rtg.vram_size, n = 0, maxw = 0, maxh = 0;
-    UBYTE *mem = AllocMem(NMODES * (LR_SIZE + 2 * MI_SIZE), MEMF_PUBLIC | MEMF_CLEAR);
+    UBYTE *mem = AllocMem(NMODES * (LR_SIZE + 3 * MI_SIZE), MEMF_PUBLIC | MEMF_CLEAR);
     if (!mem) return 0;
     for (ULONG i = 0; i < NMODES; i++) {
         ULONG w = modes[i][0], h = modes[i][1];
         if (w > dw || h > dh || w * h * 4u > vram / 4u * 3u) continue;
-        UBYTE *lr = mem, *m16 = mem + LR_SIZE, *m32 = m16 + MI_SIZE;
-        mem += LR_SIZE + 2 * MI_SIZE;
+        UBYTE *lr = mem, *m8 = mem + LR_SIZE, *m16 = m8 + MI_SIZE, *m32 = m16 + MI_SIZE;
+        mem += LR_SIZE + 3 * MI_SIZE;
         const char *id = "P96-0:";
         for (int k = 0; k < 6; k++) B(lr, LR_P96ID + k) = (UBYTE)id[k];
         L(lr, 10) = (ULONG)(lr + LR_P96ID);                 /* ln_Name, as WinUAE */
@@ -281,8 +282,10 @@ LONG rtgc_initcard(APTR bi)
         W(lr, LR_Width) = (UWORD)w;
         W(lr, LR_Height) = (UWORD)h;
         W(lr, LR_Flags) = P96F_PUBLIC;
+        fill_mode(m8, w, h, 8);
         fill_mode(m16, w, h, 16);
         fill_mode(m32, w, h, 32);
+        L(lr, LR_Modes + 4 * M_CHUNKY) = (ULONG)m8;
         L(lr, LR_Modes + 4 * M_HICOLOR) = (ULONG)m16;
         L(lr, LR_Modes + 4 * M_TRUEALPHA) = (ULONG)m32;
         L(lr, LR_BoardInfo) = (ULONG)bi;
@@ -291,13 +294,15 @@ LONG rtgc_initcard(APTR bi)
         if (h > maxh) maxh = h;
         n++;
     }
+    W(bi, BI_MaxHorResolution + 2 * M_CHUNKY) = (UWORD)maxw;
+    W(bi, BI_MaxVerResolution + 2 * M_CHUNKY) = (UWORD)maxh;
     W(bi, BI_MaxHorResolution + 2 * M_HICOLOR) = (UWORD)maxw;
     W(bi, BI_MaxVerResolution + 2 * M_HICOLOR) = (UWORD)maxh;
     W(bi, BI_MaxHorResolution + 2 * M_TRUEALPHA) = (UWORD)maxw;
     W(bi, BI_MaxVerResolution + 2 * M_TRUEALPHA) = (UWORD)maxh;
     m->rtg.card = BMHD_RTG_CARD;
     dbg("[UAEGFX] InitCard: "); dbg_dec(n); dbg(" Aufloesungen bis "); dbg_dec(maxw);
-    dbg("x"); dbg_dec(maxh); dbg(", 16 und 32 Bit\n");
+    dbg("x"); dbg_dec(maxh); dbg(", 8, 16 und 32 Bit\n");
     return -1;
 }
 
@@ -360,6 +365,19 @@ void rtgc_setpanning(APTR bi, ULONG addr, ULONG width, ULONG x, ULONG y, ULONG f
     if (fmt != m->rtg.format) { dbg("[UAEGFX] Format "); dbg_dec(fmt); dbg("\n"); }
     m->rtg.format = fmt;
     changed(m);
+}
+
+/* d0 = first colour, d1 = how many: from bi->CLUT (R,G,B bytes) to the page */
+void rtgc_setcolorarray(APTR bi, ULONG start, ULONG count)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m) return;
+    start &= 0xffff; count &= 0xffff;
+    for (ULONG i = start; i < start + count && i < 256; i++) {
+        const UBYTE *c = (const UBYTE *)bi + BI_CLUT + 3 * i;
+        m->clut[i] = ((ULONG)c[0] << 16) | ((ULONG)c[1] << 8) | c[2];
+    }
+    m->rtg.clut_seq++;
 }
 
 ULONG rtgc_bytesperrow(APTR bi, ULONG width, ULONG fmt)

@@ -96,8 +96,15 @@ rtgs_resolveclock:
 rtgs_getclock:
         move.l  44(%a1),%d0
         rts
-| SetColorArray, SetDAC (CLUT not yet), SetClock & co, WaitVerticalSync
+| SetColorArray(bi a0, start d0, count d1)
 rtgs_setcolorarray:
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_setcolorarray
+        lea     12(%sp),%sp
+        rts
+| SetDAC, SetClock & co, WaitVerticalSync
 rtgs_setdac:
 rtgs_nop:
         rts

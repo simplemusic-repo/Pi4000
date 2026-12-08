@@ -62,7 +62,9 @@ static uintptr_t dlist_base = DLIST_BASE_VC6;
 #define KERNEL_WORDS        11                  /* one scaling kernel */
 /* two lists, then two kernels: KERNEL_WORD scales across, KERNEL_WORD +
    KERNEL_WORDS down - the TV look blends across only */
-#define DL_SPAN             (LIST_STRIDE * 2 + 2 * KERNEL_WORDS)
+#define RTG_PAL_WORDS       256                 /* RTG 8 bit: the palette, after the kernels */
+#define DL_SPAN             (LIST_STRIDE * 2 + 2 * KERNEL_WORDS + RTG_PAL_WORDS)
+#define RTG_PAL_WORD        (KERNEL_WORD + 2 * KERNEL_WORDS)
 static uint32_t LIST_A      = 0x400UL;
 static uint32_t LIST_B      = 0x4A0UL;
 static uint32_t KERNEL_WORD = 0x540UL;
@@ -3886,6 +3888,7 @@ static int rtg_format(uint32_t f, uint32_t *ctl, uint32_t *bpp)
     case 6:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES); *bpp = 4; return 1; /* A8R8G8B8 */
     case 4:  *ctl = CTL_FORMAT(FMT_RGB565) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G6B5PC */
     case 5:  *ctl = CTL_FORMAT(FMT_RGB555) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G5B5PC */
+    case 1:  *ctl = CTL_FORMAT(13) | CTL_PIXEL_ORDER(3); *bpp = 1; return 1;     /* CLUT: palette, order 3 = 8 bpp */
     default: return 0;
     }
 }
@@ -3926,6 +3929,7 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     dl_wr(o++, 0xc0000000UL | phys);                                /* PTR0 */
     dl_wr(o++, 0xdeadbeefUL);                                       /* PTRCTX0 (HVS) */
     dl_wr(o++, bpr);                                                /* pitch */
+    if ((ctlf & 0x1f) == 13) dl_wr(o++, 0xc0000000UL | (RTG_PAL_WORD << 2));   /* 8 bit: where the palette is */
     dl_wr(o++, 0);                                                  /* LBM base */
     dl_wr(o++, (sx << 8) | PPF_SCALER | PPF_PHASE);                 /* PPF0 */
     dl_wr(o++, (sy << 8) | PPF_SCALER | PPF_PHASE);                 /* PPF1 */
@@ -3934,7 +3938,7 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
     dl_wr(o++, KERNEL_WORD);
     dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
-    dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | ctlf);
+    dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | ctlf);
     if (osd_pl_on) o = osd_plane(o);                                /* the menu, on top */
     dl_wr(o++, LIST_END);
     hvs_rebuilds++;
@@ -3972,6 +3976,15 @@ static int rtg_present(void)
         frf_boot_splash_done();
     }
     if (!dl_borrowed) dl_borrow();
+    if (fmt == 1) {   /* 8 bit: the 256 colours into the dlist RAM when they changed */
+        static uint32_t pal_seq = ~0u, pal_at;
+        volatile struct bmhd_shared *pg = (volatile struct bmhd_shared *)((uintptr_t)r - __builtin_offsetof(struct bmhd_shared, rtg));
+        uint32_t sq = r->clut_seq;
+        if (sq != pal_seq || pal_at != RTG_PAL_WORD) {
+            for (uint32_t i = 0; i < 256; i++) dl_wr(RTG_PAL_WORD + i, 0xff000000u | (pg->clut[i] & 0xffffffu));
+            pal_seq = sq; pal_at = RTG_PAL_WORD;
+        }
+    }
     uint32_t live = reg_rd(REG_DISPLIST1);
     if (live != LIST_A && live != LIST_B) saved_list = live;
     /* the last list asked for not latched yet: keep it a frame longer */

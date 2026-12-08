@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     check(call("FindCard", base - 30, r) == 0, "FindCard 2. Mal FALSE");
     check(call("InitCard", base - 36, r) != 0, "InitCard TRUE");
     check(rd(BI + 170, 4) == 14, "BoardType BT_uaegfx");
-    check(rd(BI + 200, 2) == 0x70, "RGBFormats R5G6B5PC|R5G5B5PC|A8R8G8B8");
+    check(rd(BI + 200, 2) == 0x72, "RGBFormats CLUT|R5G6B5PC|R5G5B5PC|A8R8G8B8");
     check((rd(BI + 186, 4) & ((1u << 26) | (1u << 20) | 2u)) == ((1u << 26) | (1u << 20) | 2u), "Flags");
     check(rd(PAGE + 0x148 + 0x10, 4) == 0x55474658u, "card = UGFX");
 
@@ -159,7 +159,8 @@ int main(int argc, char **argv)
     uint32_t mi720 = 0, cnt = 0;
     for (uint32_t lr = rd(BI + 158, 4); rd(lr, 4); lr = rd(lr, 4)) {
         char nm[23] = {0}; for (int i = 0; i < 22; i++) nm[i] = (char)rd(lr + 20 + i, 1);
-        uint32_t w = rd(lr + 46, 2), h = rd(lr + 48, 2), m16 = rd(lr + 52 + 8, 4), m32 = rd(lr + 52 + 16, 4);
+        uint32_t w = rd(lr + 46, 2), h = rd(lr + 48, 2), m16 = rd(lr + 52 + 8, 4), m32 = rd(lr + 52 + 16, 4), m8 = rd(lr + 52 + 4, 4);
+        if (!m8 || rd(m8 + 22, 1) != 8) { printf("!! 8-Bit-Modus fehlt\n"); fails++; }
         printf("    %-16s id %08x %4ux%-4u  16:%ux%u/%u  32:%ux%u/%u  clk %u\n", nm, rd(lr + 42, 4), w, h,
                rd(m16 + 18, 2), rd(m16 + 20, 2), rd(m16 + 22, 1), rd(m32 + 18, 2), rd(m32 + 20, 2), rd(m32 + 22, 1), rd(m32 + 44, 4));
         if (rd(rd(lr + 10, 4), 4) != 0x5039362d) { printf("!! ln_Name\n"); fails++; }
@@ -191,7 +192,9 @@ int main(int argc, char **argv)
     check(call("GetPixelClock", rd(BI + 322, 4), q) == 123456, "GetPixelClock");
     q[9] = 0xabcd00; check(call("CalculateMemory", rd(BI + 306, 4), q) == 0xabcd00, "CalculateMemory");
     call("WaitVerticalSync", rd(BI + 346, 4), q);
-    call("SetColorArray", rd(BI + 286, 4), q);
+    wr(BI + 578 + 3 * 5, 0x12, 1); wr(BI + 578 + 3 * 5 + 1, 0x34, 1); wr(BI + 578 + 3 * 5 + 2, 0x56, 1);
+    q[0] = 5; q[1] = 1; call("SetColorArray", rd(BI + 286, 4), q);
+    check(rd(PAGE + 0x20200 + 4 * 5, 4) == 0x123456 && rd(PAGE + 0x180, 4) == 1, "SetColorArray -> Farbe 5 auf der Seite, clut_seq 1");
     q[0] = 0; check(call("SetSwitch", rd(BI + 282, 4), q) == 1, "SetSwitch(0) -> alt 1");
     check(call("Close", base - 12, r) == 0, "Close");
 
