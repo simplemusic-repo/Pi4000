@@ -418,7 +418,7 @@ static void sys_from_text(msys_t *s, const char *t)
     int z3 = kv_int(t, "z3mem_size", 0);
     int fast = kv_int(t, "fastmem_size", 0) + kv_int(t, "a3000mem_size", 0) + kv_int(t, "mbresmem_size", 0);
     if (!z3 && fast) z3 = fast;                      /* Z2/Mainboard RAM -> Z3 */
-    s->z3_mb = z3 <= 0 ? 0 : z3 <= 16 ? 16 : z3 <= 32 ? 32 : z3 <= 64 ? 64 : z3 <= 128 ? 128 : 256;
+    s->z3_mb = z3 <= 0 ? 0 : z3 <= 16 ? 16 : z3 <= 32 ? 32 : z3 <= 64 ? 64 : z3 <= 128 ? 128 : z3 <= 256 ? 256 : 512;
 }
 
 static void sys_to_text(const msys_t *s, cfg_t *c)
@@ -1287,11 +1287,11 @@ void bm_osd_chip_step(int dir)
 int  bm_osd_z3_mb(void) { return msys.z3_mb; }
 void bm_osd_z3_step(int dir)
 {
-    static const int v[6] = { 0, 16, 32, 64, 128, 256 };
+    static const int v[7] = { 0, 16, 32, 64, 128, 256, 512 };
     int i = 0;
-    for (int k = 0; k < 6; k++) if (v[k] == msys.z3_mb) i = k;
+    for (int k = 0; k < 7; k++) if (v[k] == msys.z3_mb) i = k;
     i += dir;
-    msys.z3_mb = v[i < 0 ? 0 : i > 5 ? 5 : i];
+    msys.z3_mb = v[i < 0 ? 0 : i > 6 ? 6 : i];
 }
 int  bm_osd_lang_en(void) { return lang_en; }
 void bm_osd_lang_set(int en) { lang_en = !!en; }
