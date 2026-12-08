@@ -169,14 +169,6 @@ static void build_fdt()
     strings_len = 0;
     strings = NULL;
 
-#ifdef FRF_VIRTUAL_AGA
-    {   /* Pi4000: the Amiga gets the RAM the menu says - chip RAM and the
-           Zorro III board - and not the Pi's spare memory too. Without a
-           /memory range devicetree.resource adds no "expansion memory". */
-        of_property_t *mp = dt_find_property(dt_find_node("/memory"), "reg");
-        if (mp) mp->op_length = 0;
-    }
-#endif
     dump_node(dt_find_node("/"));
     put_word(FDT_END);
 

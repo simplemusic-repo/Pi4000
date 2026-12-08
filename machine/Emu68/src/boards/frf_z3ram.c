@@ -7,9 +7,7 @@
 #include <mmu.h>
 #include <support.h>
 
-/* Pi4000: up to 512 MB (A4000 with a big Zorro III board); the .uae picks less.
-   The Amiga gets no other fast RAM (emu68rom.c), so this is all of it. */
-#define FRF_Z3RAM_BYTES (512u * 1024u * 1024u)
+#define FRF_Z3RAM_BYTES (128u * 1024u * 1024u)
 
 uintptr_t frf_z3ram_phys = 0;
 uint32_t frf_z3ram_guest_base;
@@ -66,7 +64,7 @@ static struct ExpansionBoard frf_z3_board = {
 static void * __attribute__((used, section(".boards.z3"))) frf_z3_board_ref = &frf_z3_board;
 
 /* BM-Amiga: size from the .uae (z3mem_size). The backing memory was carved
-   for 512 MB in mmu_init(); a smaller board just uses the start of it.
+   for 128 MB in mmu_init(); a smaller board just uses the start of it.
    Zorro III extended size codes: 0 = 16 MB ... 3 = 128 MB, 4 = 256 MB, 5 = 512 MB. */
 void frf_z3ram_configure(uint32_t mb)
 {

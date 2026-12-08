@@ -1945,7 +1945,7 @@ static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, O
                                         OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
-static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
+static const uint8_t osd_list_mem[] = { OI_CHIPRAM };   /* Fast RAM: always the most (bm_cfg.c) */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER, OI_AUDIO_OUT, OI_HUD };

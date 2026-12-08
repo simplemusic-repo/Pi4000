@@ -647,7 +647,10 @@ void bm_cfg_boot(void)
     bm_boot_chip_bytes = (uint32_t)msys.chip_kb << 10;
     bm_boot_ntsc = msys.ntsc;
     bm_boot_ecs = msys.ecs;
-    bm_boot_z3_mb = (uint32_t)msys.z3_mb;
+    /* Pi4000: the most there is, always - a 128 MB Zorro III board, and
+       Emu68 adds the Pi's spare memory on top. Not a menu setting. */
+    msys.z3_mb = msys_boot.z3_mb = 128;
+    bm_boot_z3_mb = 128;
 
     frf_boot_progress(15);
     int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);
