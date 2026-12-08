@@ -75,6 +75,8 @@ static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
 static int    pause_on = 1;     /* Amiga stands still while a menu is open */
+static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
+static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
 static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
 static int    nfloppy = 4, nfloppy_boot = 4;   /* nr_floppies: drives connected */
 static int    hd_changed;       /* DH0-DH3 edited: takes effect at the next start */
@@ -554,6 +556,12 @@ void bm_cfg_boot(void)
             if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "audio", c, sizeof c);
             if (c[0]) audio_jack = !ieq(c, "hdmi");
+            kv_get(ini_text, "takt", c, sizeof c);
+            if (c[0]) {
+                int v = 0;
+                for (int i = 0; c[i] >= '0' && c[i] <= '9'; i++) v = v * 10 + (c[i] - '0');
+                if (v >= 60 && v <= 100) { pi_clock_pct = v - v % 10; if (pi_clock_pct != 100) pi_clock_req = 1; }
+            }
         }
         /* files on the card replace the built-in texts of the same name */
         bm_fat_list("amiga/config", cfg_cb, NULL);
@@ -797,7 +805,7 @@ int bm_osd_hd_choices(void) { return nhdc + 1; }               /* 0 = off */
 /* "AUS", "WORK.HDF" (with the extension, as files are), "[SPIELE]" */
 void bm_osd_hd_choice_text(int i, char *buf, int n)
 {
-    if (i <= 0 || i > nhdc) { scopy(buf, lang_en ? "OFF" : "AUS", n); return; }
+    if (i <= 0 || i > nhdc) { scopy(buf, lang_en ? "Off" : "Aus", n); return; }
     if (hdc[i - 1].vol) { scopy(buf, "[", n); sappend(buf, hdc[i - 1].name, n); sappend(buf, "]", n); }
     else scopy(buf, hdc[i - 1].name, n);
 }
@@ -1117,6 +1125,39 @@ void bm_osd_lang_set(int en) { lang_en = !!en; }
 int  bm_osd_sd_ok(void) { return sd_ok; }
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
+/* Pi4000: the Pi's ARM clock, 100 90 80 70 60 % of the most the firmware
+   allows (never below its minimum). Set at once by core 2, kept by Save. */
+static volatile uint32_t pi_clock_mhz;
+int  bm_osd_clock_pct(void) { return pi_clock_pct; }
+int  bm_osd_clock_mhz(void) { return (int)pi_clock_mhz; }
+void bm_osd_clock_set(int pct)
+{
+    if (pct < 60) pct = 60;
+    if (pct > 100) pct = 100;
+    pi_clock_pct = pct;
+    __atomic_store_n(&pi_clock_req, 1, __ATOMIC_RELEASE);
+}
+void bm_clock_service(void)              /* core 2: the mailbox is used from here */
+{
+    if (!__atomic_exchange_n(&pi_clock_req, 0, __ATOMIC_ACQ_REL)) {
+        if (!pi_clock_mhz) {
+            extern uint32_t get_clock_rate(uint32_t);
+            pi_clock_mhz = get_clock_rate(3) / 1000000u;
+        }
+        return;
+    }
+    extern uint32_t get_max_clock_rate(uint32_t), get_min_clock_rate(uint32_t),
+                    set_clock_rate(uint32_t, uint32_t), get_clock_rate(uint32_t);
+    uint32_t mx = get_max_clock_rate(3), mn = get_min_clock_rate(3);
+    if (!mx) return;
+    uint32_t want = (uint32_t)((uint64_t)mx * (uint32_t)pi_clock_pct / 100u);
+    want -= want % 1000000u;
+    if (mn && want < mn) want = mn;
+    set_clock_rate(3, want);
+    pi_clock_mhz = get_clock_rate(3) / 1000000u;
+    kprintf("[BM-CFG] Pi-Takt %d %%: %u MHz (hoechstens %u, mindestens %u)\n",
+            pi_clock_pct, pi_clock_mhz, mx / 1000000u, mn / 1000000u);
+}
 void bm_osd_pause_set(int on) { pause_on = !!on; }
 int  bm_osd_audio_jack(void) { return audio_jack; }
 void bm_osd_audio_jack_set(int on)
@@ -1221,6 +1262,8 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
+    {   char t[4] = { (char)('0' + pi_clock_pct / 100), (char)('0' + pi_clock_pct / 10 % 10), (char)('0' + pi_clock_pct % 10), 0 };
+        kv_set(ini_text, &ini_len, 4096, "takt", pi_clock_pct == 100 ? "100" : t + 1); }
     kv_set(ini_text, &ini_len, 4096, "audio", audio_jack ? "jack" : "hdmi");
     {
         static const char *const jp[4] = { "none", "kbd2", "kbd1", "kbd3" };

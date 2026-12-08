@@ -19,6 +19,7 @@
 #include "class/hid/hid_host.h"
 #include "class/msc/msc_host.h"
 #include "common/tusb_fifo.h"
+#include "aga_glue.h"   /* Pi4000: aga_evstream_on / aga_nap */
 
 extern volatile uint8_t frf_usb_boot_ready;
 extern volatile uint8_t frf_usb_mouse_present;
@@ -815,6 +816,10 @@ void frf_tinyusb_host_main(void)
        On an already-connected root hub, retry enumeration occasionally if
        no USB devices ever mounted. Timed retry avoids endlessly queuing
        duplicate attachment events. */
+    /* Pi4000: between two rounds the core sleeps (wfe) instead of spinning;
+       its timer event stream (aga_glue.h, ~6.7 us on a Pi 3) wakes it far
+       sooner than a USB microframe (125 us) needs. cmdline aga.nosleep: spin. */
+    aga_evstream_on();
     for(;;) {
 #ifdef FRF_USB_DIAG_HOLD
         /* Observe before TinyUSB clears write-one-to-clear IRQ causes.
@@ -1031,6 +1036,6 @@ void frf_tinyusb_host_main(void)
             /* A scheduled rescan is not a USB hardware error. */
             frf_post_native_usb_stage(6,0,root_attach_attempts,0);
         }
-        __asm__ volatile("yield");
+        aga_nap();
     }
 }

@@ -9,7 +9,7 @@ void bm_osd_kick_text(char *b, int n){ (void)n; strcpy(b,"Kickstart 3.1 (40.68)"
 void bm_osd_hd_text(int u, char *b, int n){ (void)n; static const char *t[4]={"[Workbench]","[Games]","[RTG]","Aus"}; strcpy(b,t[u&3]); }
 void bm_hd_status(char *b, int n, int en){ (void)n;(void)en; strcpy(b,"bmhd.device ok"); }
 int bm_osd_chip_kb(void){return 2048;} int bm_osd_z3_mb(void){return 128;} int bm_osd_nfloppy(void){return 2;} int bm_osd_nfloppy_boot(void){return 2;}
-int bm_osd_sd_ok(void){return 1;}
+int bm_osd_sd_ok(void){return 1;} int bm_osd_clock_pct(void){return 80;} int bm_osd_clock_mhz(void){return 960;}
 static const char *fl[]={"Workbench","Turrican_2.adf","Lemmings.adf","Monkey_Island_1.adf","Monkey_Island_2.adf","Speedball_2.adf"};
 int bm_flp_count(void){return 6;} const char *bm_flp_name(int e){return fl[e%6];} int bm_flp_is_dir(int e){return e==0;}
 int bm_flp_at_root(void){return 1;} const char *bm_flp_dir(void){return "adf";} const char *bm_flp_drive_name(int d){return d?"":"Turrican_2.adf";}

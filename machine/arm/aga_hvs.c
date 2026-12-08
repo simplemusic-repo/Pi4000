@@ -1901,7 +1901,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1912,7 +1912,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga reset", "Soft H", "Soft V", "Close",
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
-    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)",
+    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives",
 };
@@ -1924,7 +1924,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
-    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)",
+    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke",
 };
@@ -1933,7 +1933,7 @@ static const char *const osd_label_de[OI_N] = {
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
                                         OI_CAT_DRIVES, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
-static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO,
+static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_CHIPSET, OI_VIDEO,
                                            OI_KBJOY, OI_AMIGA_RESET };   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
@@ -2096,6 +2096,14 @@ static void osd_value_text(int item, char *buf)
         s = (osd_en() ? en : de)[bm_osd_kbjoy() & 3];
         break;
     }
+    case OI_PICLOCK: {           /* "80% (960 MHz)" */
+        char *p = osd_num(buf, bm_osd_clock_pct());
+        *p++ = '%';
+        int mhz = bm_osd_clock_mhz();
+        if (mhz) { *p++ = ' '; *p++ = '('; p = osd_num(p, mhz); const char *t = " MHz)"; while (*t) *p++ = *t++; }
+        *p = 0;
+        return;
+    }
     case OI_PAUSE: s = bm_osd_pause() ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_ACT_SAVE:
         if (!bm_osd_sd_ok()) {                    /* with the error, for the diagnosis */
@@ -2240,6 +2248,7 @@ static void osd_change(int item, int dir)
     case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
     case OI_HDINFO: case OI_KBINFO: case OI_KBTIME: return;
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
+    case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
         /* Pi4000: no pause by the menu any more (Shift+F11) */
