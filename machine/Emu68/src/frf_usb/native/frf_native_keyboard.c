@@ -161,6 +161,7 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     for (unsigned i=0; i<6; ++i) {
         uint8_t k = s->keys[i];
         if (kl == 2 && (k == 0x62 || k == 0x5D)) continue;   /* keypad fire */
+        if (k == 0x46) continue;                                /* Print: never an Amiga key */
         if (k>=4 && !contains(keys,k) && k!=0x53 && k!=0x47) {
             if(k==0x45 && (s->modifiers & 0x01u) && (s->modifiers & 0x06u)) continue;
             if(k==0x44 && ((s->modifiers & 0x11u)!=0u) &&
@@ -170,6 +171,12 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     }
     for (unsigned i=0; i<6; ++i) {
         uint8_t k=keys[i];
+        if (k == 0x46 && !contains(s->keys,k)) {              /* Pi4000: Print (Druck) = screenshot */
+            extern void bm_shot_request(void) __attribute__((weak));
+            if (bm_shot_request) bm_shot_request();
+            continue;
+        }
+        if (k == 0x46) continue;
         if (kl == 2 && (k == 0x62 || k == 0x5D)) continue;   /* keypad fire */
         if (k>=4 && !contains(s->keys,k) && k!=0x53 && k!=0x47) {
             if(k==0x45 && osd_chord)continue;

@@ -4082,6 +4082,62 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     hvs_rebuilds++;
 }
 
+/* Pi4000 screenshot (bm_shot.c, core 2): what is on HDMI as RGB, 3 bytes a
+   pixel, allocated here, freed by the caller. RTG: Picasso96's screen as it
+   is; AGA: the shown part of the last frame, each line twice (a woven
+   interlaced frame already has both fields). */
+void aga_osd_toast(const char *a, const char *b) { toast(a, b); }
+int aga_shot_grab(uint8_t **out, int *ow, int *oh)
+{
+    extern void *tlsf;
+    extern void *tlsf_malloc(void *, size_t);
+    if (rtg_shown) {
+        volatile struct bmhd_rtg *r = bm_hd_rtg();
+        if (!r) return -1;
+        uint32_t w = r->width, h = r->height, bpr = r->bpr, fmt = r->format;
+        const uint8_t *src = (const uint8_t *)(uintptr_t)r->addr;
+        if (!w || !h || w > 4096 || h > 4096) return -1;
+        uint8_t *d = tlsf_malloc(tlsf, w * h * 3u);
+        if (!d) return -2;
+        volatile struct bmhd_shared *pg = (volatile struct bmhd_shared *)((uintptr_t)r - __builtin_offsetof(struct bmhd_shared, rtg));
+        for (uint32_t y = 0; y < h; y++) {
+            const uint8_t *p = src + y * bpr;
+            uint8_t *q = d + y * w * 3u;
+            for (uint32_t x = 0; x < w; x++, q += 3) {
+                uint32_t R, G, B;
+                if (fmt == 6) { R = p[4 * x + 1]; G = p[4 * x + 2]; B = p[4 * x + 3]; }
+                else if (fmt == 4 || fmt == 5) {
+                    uint32_t v = p[2 * x] | ((uint32_t)p[2 * x + 1] << 8);
+                    if (fmt == 4) { R = (v >> 11) << 3; G = ((v >> 5) & 63) << 2; B = (v & 31) << 3; }
+                    else          { R = ((v >> 10) & 31) << 3; G = ((v >> 5) & 31) << 3; B = (v & 31) << 3; }
+                } else { uint32_t c = pg->clut[p[x]]; R = (c >> 16) & 255; G = (c >> 8) & 255; B = c & 255; }
+                q[0] = (uint8_t)R; q[1] = (uint8_t)G; q[2] = (uint8_t)B;
+            }
+        }
+        *out = d; *ow = (int)w; *oh = (int)h;
+        return 0;
+    }
+    if (!video_ok) return -1;
+    int w = (int)crop_w, h = (int)crop_h, woven = last_woven;
+    int cx = (int)crop_x, cy = (int)crop_y;
+    if (w <= 0 || h <= 0 || cx + w > AGA_OUT_W || cy + h > AGA_OUT_H) { cx = cy = 0; w = AGA_OUT_W; h = AGA_OUT_H; }
+    int oh2 = 2 * h;
+    uint8_t *d = tlsf_malloc(tlsf, (size_t)w * oh2 * 3u);
+    if (!d) return -2;
+    for (int y = 0; y < oh2; y++) {
+        const uint32_t *row = woven
+            ? (const uint32_t *)(fb_va + (uintptr_t)(2 * cy + y) * AGA_OUT_W * 4)
+            : (const uint32_t *)(fb_va + (uintptr_t)last_page * FB_BYTES + (uintptr_t)(cy + y / 2) * AGA_OUT_W * 4);
+        uint8_t *q = d + (size_t)y * w * 3u;
+        for (int x = 0; x < w; x++, q += 3) {
+            uint32_t v = row[cx + x];                    /* 0xAARRGGBB as the core writes it */
+            q[0] = (uint8_t)(v >> 16); q[1] = (uint8_t)(v >> 8); q[2] = (uint8_t)v;
+        }
+    }
+    *out = d; *ow = w; *oh = oh2;
+    return 0;
+}
+
 /* core 3, aga_video_present: 1 = the RTG screen is on HDMI this frame */
 static int rtg_present(void)
 {

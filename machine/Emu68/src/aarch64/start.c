@@ -544,6 +544,7 @@ void secondary_boot(void)
             { extern void bm_rtc_service(void); bm_rtc_service(); }   /* the clock -> amiga/uhr.txt */
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
             { extern void bm_clock_service(void); bm_clock_service(); } /* F11 -> Pi-Takt */
+            { extern void bm_shot_service(void); bm_shot_service(); }   /* Print -> amiga/screenshots */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
             { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* the menu without Amiga pictures */
