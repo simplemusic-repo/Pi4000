@@ -16,7 +16,7 @@
 #include "bm_version.h"
 
 #define EV_N     4096u               /* power of two */
-#define TXT_CAP  (384u * 1024u)      /* the file holds at most this much */
+#define TXT_CAP  (1024u * 1024u)     /* the file holds at most this much (v0.53: per-second core figures) */
 
 struct ev { uint32_t seq; uint32_t t; uint8_t type, code; uint16_t aux; uint32_t val; };
 static struct ev ring[EV_N];
@@ -27,7 +27,7 @@ static volatile uint32_t ev_lost;
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;   /* Pi4000: chipset core, frame skip */
-volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4], bm_iv_cpu_acc;   /* Pi4000: chipset core work per frame, core counters */
+volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_cpu_acc, bm_iv_busy_max_us;   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
 static inline uint64_t frq(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
@@ -201,7 +201,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    char l[400], *p;
+    char l[640], *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
@@ -222,24 +222,27 @@ static void second_line(void)
     if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
     {   /* Pi4000: what the chipset core (core 3) did per picture, and the core's counters */
         uint32_t bu = __atomic_exchange_n(&bm_iv_busy_us, 0u, __ATOMIC_ACQ_REL);
+        uint32_t bx = __atomic_exchange_n(&bm_iv_busy_max_us, 0u, __ATOMIC_ACQ_REL);
         uint32_t cy = __atomic_exchange_n(&bm_iv_cyc_us, 0u, __ATOMIC_ACQ_REL);
         uint32_t lk = __atomic_exchange_n(&bm_iv_lock_us, 0u, __ATOMIC_ACQ_REL);
-        static uint32_t pf_was[4];
-        uint32_t pf[4], d = fr ? fr : 1;
-        for (int i = 0; i < 4; i++) { pf[i] = bm_iv_perf[i]; }
-        p = lstr(p, "\r\n          Chipsatz je Bild: belegt "); p = num(p, bu / d / 100u / 10u, 1); *p++ = ',';
-        p = num(p, bu / d / 100u % 10u, 1);
-        p = lstr(p, " ms, davon Chipsatz "); p = num(p, cy / d / 100u / 10u, 1); *p++ = ',';
-        p = num(p, cy / d / 100u % 10u, 1);
-        p = lstr(p, " ms, Warten auf CPU "); p = num(p, lk / d / 100u / 10u, 1); *p++ = ',';
-        p = num(p, lk / d / 100u % 10u, 1);
-        p = lstr(p, " ms; Blitter-Woerter "); p = num(p, pf[0] - pf_was[0], 1);
-        p = lstr(p, ", CLXDAT gelesen "); p = num(p, pf[1] - pf_was[1], 1);
-        p = lstr(p, ", langsame Abschnitte "); p = num(p, pf[2] - pf_was[2], 1);
-        p = lstr(p, ", Kollisionszeilen "); p = num(p, pf[3] - pf_was[3], 1);
-        for (int i = 0; i < 4; i++) pf_was[i] = pf[i];
-        {   static uint32_t ca_was; uint32_t ca = bm_iv_cpu_acc;
-            p = lstr(p, ", CPU-Zugriffe auf Chip-RAM/Register "); p = num(p, ca - ca_was, 1); ca_was = ca; }
+        static uint32_t pf_was[8], ca_was;
+        uint32_t pf[8], dl[8], d = fr ? fr : 1, ca = bm_iv_cpu_acc;
+        for (int i = 0; i < 8; i++) { pf[i] = bm_iv_perf[i]; dl[i] = pf[i] - pf_was[i]; pf_was[i] = pf[i]; }
+        #define MS1(v) do { p = num(p, (v) / 1000u, 1); *p++ = ','; p = num(p, (v) / 100u % 10u, 1); } while (0)
+        p = lstr(p, "\r\n          Kern 3 je Bild: Arbeit "); MS1(bu / d);
+        p = lstr(p, " ms (schlimmstes "); MS1(bx);
+        p = lstr(p, " ms), davon Chipsatz "); MS1(cy / d);
+        p = lstr(p, " ms, Warten auf CPU "); MS1(lk / d);
+        p = lstr(p, " ms\r\n          je Sekunde: Zeilen gezeichnet "); p = num(p, dl[5], 1);
+        p = lstr(p, ", mit Sprites "); p = num(p, dl[6], 1);
+        p = lstr(p, ", langsame Abschnitte "); p = num(p, dl[2], 1);
+        p = lstr(p, ", Kollisionszeilen "); p = num(p, dl[3], 1);
+        p = lstr(p, ", CLXDAT gelesen "); p = num(p, dl[1], 1);
+        p = lstr(p, ", Copper-Schreibzugriffe "); p = num(p, dl[4], 1);
+        p = lstr(p, ", Blits "); p = num(p, dl[7], 1);
+        p = lstr(p, " mit "); p = num(p, dl[0], 1);
+        p = lstr(p, " Woertern, CPU-Zugriffe auf Chip-RAM/Register "); p = num(p, ca - ca_was, 1); ca_was = ca;
+        #undef MS1
     }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);

@@ -1430,6 +1430,8 @@ void pf_finish_line(aga_t *a)
        because the renderer below works CLXDAT out. Pi4000: before, collisions
        switched frame skip off altogether. */
     if (a->frame_skip && !(clx && (any_sprite || a->spr_touched || !(a->clxdat & 1)))) return;
+    a->perf[5]++;
+    if (any_sprite || a->spr_touched) a->perf[6]++;
     int nbits = 0, x0 = 0;
     if (have_data) {
         int W = 16 << p->line_fm;

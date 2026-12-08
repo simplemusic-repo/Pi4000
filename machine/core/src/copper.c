@@ -235,6 +235,7 @@ void cop_sync(aga_t *a, int until)
                         aga_dbg_event(a, 7, c->i2, 0);
                     }
                     if (reg == 0x088 || reg == 0x08A) aga_dbg_event(a, 9, (uint16_t)reg, 0);
+                    a->perf[4]++;
                     aga_custom_wput(a, reg, c->i2);
                     c->in_move = 0;
                     c->state = COP_read1;

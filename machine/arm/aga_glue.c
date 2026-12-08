@@ -3359,8 +3359,9 @@ void aga_chipset_main(void)
                 aga_diag_set(AGA_D_LOCK_US_FRAME, (uint32_t)((lock_acc3 * 1000000u) / freq));
                 aga_diag_max(AGA_D_LOCK_US_WORST, (uint32_t)((lock_max3 * 1000000u) / freq));
                 {   /* Pi4000 log: per-second sums (bm_log.c divides by the frames) */
-                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];
+                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_busy_max_us;
                     bm_iv_busy_us += bus_us;
+                    if (bus_us > bm_iv_busy_max_us) bm_iv_busy_max_us = bus_us;
                     bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
                     bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
@@ -3519,8 +3520,9 @@ void aga_chipset_main(void)
                 aga_diag_set(AGA_D_LOCK_US_FRAME, (uint32_t)((lock_acc3 * 1000000u) / freq));
                 aga_diag_max(AGA_D_LOCK_US_WORST, (uint32_t)((lock_max3 * 1000000u) / freq));
                 {   /* Pi4000 log: per-second sums (bm_log.c divides by the frames) */
-                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];
+                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_busy_max_us;
                     bm_iv_busy_us += bus_us;
+                    if (bus_us > bm_iv_busy_max_us) bm_iv_busy_max_us = bus_us;
                     bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
                     bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);

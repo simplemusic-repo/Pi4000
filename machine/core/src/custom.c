@@ -818,7 +818,7 @@ int aga_last_frame_window(const aga_t *a, int *x0, int *x1, int *y0, int *y1)
     return a->last_win_x0 <= a->last_win_x1;
 }
 uint32_t aga_blit_count(const aga_t *a)          { return a->blit_count; }
-void aga_perf_counts(const aga_t *a, uint32_t out[4]) { for (int i = 0; i < 4; i++) out[i] = a->perf[i]; }
+void aga_perf_counts(const aga_t *a, uint32_t out[8]) { for (int i = 0; i < 8; i++) out[i] = a->perf[i]; }
 int aga_native_active(const aga_t *a)
 {
     if (a->aga_ctrl & 0x0002) return 1;               /* windowed: always present the frame */
