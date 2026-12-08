@@ -395,6 +395,7 @@ static uint16_t hook_ext_read(void *u, uint32_t reg)
    da razlikuješ "efekti nisu u outputu" od "efekti jesu u outputu i nešto ih
    maskira", sad kad counters pokazuju da kanal 2 proizvodi jednako zvuka kao
    glazbeni kanali. */
+volatile uint32_t aga_jit_reval_req;   /* Pi4000: once per picture - self-modifying 68k code */
 static volatile int aud_mask_want = 15;
 void aga_audio_mask(unsigned m)
 {
@@ -3374,6 +3375,7 @@ void aga_chipset_main(void)
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
                     { extern volatile uint32_t bm_iv_cpu_acc; bm_iv_cpu_acc = (uint32_t)cpu_activity; }
                     { extern volatile uint32_t bm_iv_aud[31]; aga_audio_logcounts(aga, (uint32_t *)bm_iv_aud); }
+                    aga_jit_reval_req++;   /* Pi4000: JIT checks its blocks again (ExecutionLoop.c) */
                 }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));
@@ -3536,6 +3538,7 @@ void aga_chipset_main(void)
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
                     { extern volatile uint32_t bm_iv_cpu_acc; bm_iv_cpu_acc = (uint32_t)cpu_activity; }
                     { extern volatile uint32_t bm_iv_aud[31]; aga_audio_logcounts(aga, (uint32_t *)bm_iv_aud); }
+                    aga_jit_reval_req++;   /* Pi4000: JIT checks its blocks again (ExecutionLoop.c) */
                 }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));

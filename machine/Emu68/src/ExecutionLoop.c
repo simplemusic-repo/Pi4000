@@ -441,6 +441,29 @@ void MainLoop()
             continue;
         }
 #endif
+#ifdef AGA_PISTORM
+        /* Pi4000: self-modifying code. A real 68040 forgets old code when its
+           4 KB instruction cache evicts it; the JIT never does. Turrican 3's
+           music mixer (TFMX, 7 voices) writes each voice's volume into its own
+           LEA instructions every audio interrupt - translated once, the voices
+           kept the volume they had then and never faded out. Once per
+           picture (the chipset core counts them) every translated block has to
+           show again that its 68k code is unchanged before it runs: the
+           same epoch + CRC check a 68k cache flush triggers. */
+        {
+            extern volatile uint32_t aga_jit_reval_req;
+            static uint32_t reval_seen;
+            uint32_t r = aga_jit_reval_req;
+            if (unlikely(r != reval_seen)) {
+                reval_seen = r;
+                cache_invalidate_all(ICACHE);
+                LRU_InvalidateAll();
+                ++EPOCH;
+                setLastPC(~0u);
+                continue;
+            }
+        }
+#endif
 
 #ifdef FRF_SNAP_DEV_CAPTURE
         unsigned snap_op=frf_snap_take_request();
