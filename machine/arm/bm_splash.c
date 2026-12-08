@@ -83,12 +83,16 @@ static void sp_blit(const uint8_t *rgb, uint32_t sw, uint32_t sh,
     uint32_t stride = pitch / 2u;
 
     /* the picture's width in screen pixels for a given height:
-       dw = dh * sw/sh * par_d/par_n */
+       dw = dh * sw/sh * par_n/par_d - par_n/par_d > 1 when the panel
+       squeezes the signal (narrow pixels: more of them across), the same
+       factor the built-in picture gets (start_rpi64.c, hfp). It was the
+       other way round: on a 5:4 monitor fed 1080p the picture came out too
+       tall (2026-12-08). */
     uint64_t dh = H;
-    uint64_t dw = dh * sw * par_d / ((uint64_t)sh * par_n);
+    uint64_t dw = dh * sw * par_n / ((uint64_t)sh * par_d);
     if (dw > W) {
         dw = W;
-        dh = dw * sh * par_n / ((uint64_t)sw * par_d);
+        dh = dw * sh * par_d / ((uint64_t)sw * par_n);
         if (dh > H) dh = H;
     }
     if (!dw) dw = 1;

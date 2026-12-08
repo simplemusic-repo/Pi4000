@@ -1196,7 +1196,21 @@ void display_logo()
         {
             extern int get_edid_block(uint32_t block, uint8_t *out);
             static uint8_t ed[128];
-            if (get_edid_block(0, ed) == 0 && ed[0] == 0 && ed[1] == 0xff && ed[21] && ed[22]) {
+            /* Pi4000: right after power-on the monitor's EDID may not be
+               readable yet (a restart finds it at once) - and without it the
+               picture came out with the signal's shape, too tall on a 5:4
+               screen fed 1080p. Up to 1 s of tries, 50 ms apart. */
+            int edid_ok = 0;
+            for (int tries = 0; tries < 20 && !edid_ok; tries++) {
+                if (tries) {
+                    uint64_t t0, t, f;
+                    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0));
+                    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+                    do __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); while (t - t0 < f / 20);
+                }
+                edid_ok = get_edid_block(0, ed) == 0 && ed[0] == 0 && ed[1] == 0xff && ed[21] && ed[22];
+            }
+            if (edid_ok) {
                 uint64_t a = (uint64_t)ed[21] * sz.height, b = (uint64_t)ed[22] * sz.width;
                 if (a * 100 < b * 96 || a * 100 > b * 104) { par_n = b; par_d = a; }
             }
