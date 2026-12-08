@@ -1947,7 +1947,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
-       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ,
+       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1959,7 +1959,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
-    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)",
+    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound",
 };
@@ -1972,7 +1972,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
-    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)",
+    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton",
 };
@@ -1993,7 +1993,16 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
 /* Pi4000: everything about sound in an area of its own */
-static const uint8_t osd_list_sound[] = { OI_AUDIO_OUT, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER };
+static const uint8_t osd_list_sound[] = { OI_AUDIO_OUT, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER, OI_AUDCH };
+/* Pi4000: which of Paula's four channels are heard - to find the one that
+   misbehaves (0 all, 1-4 only channel 0-3, 5-8 all but channel 0-3). Not saved. */
+static int osd_audch;
+static void osd_audch_apply(void)
+{
+    extern void aga_audio_mask(unsigned m);
+    int k = osd_audch;
+    aga_audio_mask(k == 0 ? 15u : k <= 4 ? 1u << (k - 1) : 15u & ~(1u << (k - 5)));
+}
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
@@ -2212,6 +2221,15 @@ static void osd_value_text(int item, char *buf)
         *p = 0;
         return;
     }
+    case OI_AUDCH: {
+        int k = osd_audch;
+        if (!k) { s = osd_en() ? "All" : "Alle"; break; }
+        const char *t = k <= 4 ? (osd_en() ? "Only " : "Nur ") : (osd_en() ? "All but " : "Ohne ");
+        char *p = buf;
+        while (*t) *p++ = *t++;
+        *p++ = (char)('0' + (k <= 4 ? k - 1 : k - 5)); *p = 0;
+        return;
+    }
     case OI_AFILTER: {           /* the A500's / the A1200's (= A4000's) low-pass, HDMI */
         static const char *const de[3] = { "Aus", "A500", "A1200/A4000 (LED)" }, *const en[3] = { "Off", "A500", "A1200/A4000 (LED)" };
         s = (osd_en() ? en : de)[bm_osd_afilter() % 3];
@@ -2416,6 +2434,7 @@ static void osd_change(int item, int dir)
     case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
     case OI_HDFNEW: bm_osd_hdfnew_step(dir); return;
     case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
+    case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         volatile int *b = item == OI_PAD_FIRE ? &bm_pad_fire : item == OI_PAD_FIRE2 ? &bm_pad_fire2

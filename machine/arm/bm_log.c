@@ -28,7 +28,7 @@ static volatile uint32_t ev_lost;
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us, bm_iv_behind_end_us;   /* Pi4000: chipset core, frame skip */
-volatile uint32_t bm_iv_aud[27];   /* Pi4000: sound counters (aga_audio_logcounts) */
+volatile uint32_t bm_iv_aud[31];   /* Pi4000: sound counters (aga_audio_logcounts) */
 volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_cpu_acc, bm_iv_busy_max_us;   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
@@ -253,8 +253,8 @@ static void second_line(void)
         extern void frf_vcia_peek(uint32_t out[9]) __attribute__((weak));
         extern volatile uint32_t frf_vcia_uf[4] __attribute__((weak));
         static uint32_t au_was[17], irq_was[7], uf_was[4];
-        uint32_t au[27], ci[9] = { 0 }, uf[4] = { 0 };
-        for (int i = 0; i < 27; i++) au[i] = bm_iv_aud[i];
+        uint32_t au[31], ci[9] = { 0 }, uf[4] = { 0 };
+        for (int i = 0; i < 31; i++) au[i] = bm_iv_aud[i];
         if (frf_vcia_peek) frf_vcia_peek(ci);
         if (frf_vcia_uf) for (int i = 0; i < 4; i++) uf[i] = frf_vcia_uf[i];
         static const char *const tn[4] = { "Starts ", ", Sample-Enden ", ", Lautstaerke-Schreibzugriffe ", ", DMA aus " };
@@ -267,6 +267,8 @@ static void second_line(void)
         for (int i = 0; i < 17; i++) au_was[i] = au[i];
         p = lstr(p, "\r\n          jetzt: Perioden ");
         for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[19 + n], 1); }
+        p = lstr(p, ", Laengen ");
+        for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[27 + n], 1); }
         p = lstr(p, ", Lautstaerken ");
         for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[23 + n], 1); }
         p = lstr(p, ", ADKCON "); p = num(p, au[17], 1);

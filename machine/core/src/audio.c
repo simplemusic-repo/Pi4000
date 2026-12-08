@@ -563,7 +563,7 @@ void aga_audio_stats(const aga_t *a, uint32_t *on, uint32_t *words, uint32_t *nz
 /* Pi4000 log: the sound counters, cumulative. out: starts[4], sample ends[4],
    volume writes[4], DMA off[4], audio requests raised, ADKCON, INTENA, then
    each channel's period[4] and volume[4] as they stand. */
-void aga_audio_logcounts(const aga_t *a, uint32_t out[27])
+void aga_audio_logcounts(const aga_t *a, uint32_t out[31])
 {
     for (int n = 0; n < 4; n++) {
         out[n] = a->aud_on[n];
@@ -572,6 +572,7 @@ void aga_audio_logcounts(const aga_t *a, uint32_t out[27])
         out[12 + n] = a->aud_dmaoff[n];
         out[19 + n] = a->aud[n].per;
         out[23 + n] = (uint32_t)a->aud[n].vol;
+        out[27 + n] = a->aud[n].len;
     }
     out[16] = a->dbg_audirq[0] + a->dbg_audirq[1] + a->dbg_audirq[2] + a->dbg_audirq[3] + a->dbg_audirq[4];
     out[17] = a->adkcon;

@@ -187,7 +187,7 @@ int      aga_audio_voices(aga_t *a, uint32_t *out, int max, aga_voice_t info[4])
 void     aga_audio_triggers(const aga_t *a, uint32_t *out, int *count);  /* 32 x 6 */
 void     aga_audio_volstats(const aga_t *a, uint32_t *wr, uint32_t *nz, uint32_t *dmaoff);
 void     aga_audio_wrapstats(const aga_t *a, uint32_t *wrap, uint32_t *irq);
-void     aga_audio_logcounts(const aga_t *a, uint32_t out[27]);   /* Pi4000 log */
+void     aga_audio_logcounts(const aga_t *a, uint32_t out[31]);   /* Pi4000 log */
 void     aga_audio_wrapinfo(const aga_t *a, uint32_t *out, int *count);  /* 32 x 4 */
 void     aga_audio_vols(const aga_t *a, uint32_t *vol, uint32_t *volmax, uint32_t *audible);
 int      aga_blit_pending(aga_t *a);                /* a blit is waiting to report finished */
