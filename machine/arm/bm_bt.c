@@ -158,7 +158,7 @@ static uint16_t next_cid = 0x0040;
 
 /* ---- UART ----------------------------------------------------------------- */
 
-static int use_flow = 1;              /* RTS/CTS: off on the second try */
+static int use_flow = 0;              /* RTS/CTS: the Pi 3 B has no such wires; tried on the second attempt */
 static uint32_t rx_total, tx_fail;    /* for the log */
 
 static void uart_baud(uint32_t baud)
@@ -246,9 +246,45 @@ static void rx_byte(uint8_t c)
     rxn = 0;
 }
 
+/* The Pi 3 B's radio has no RTS/CTS wires, so nothing stops it while the
+   16-byte receive FIFO is full: at 921600 baud that is 170 us. Core 3's
+   chipset loop empties it every ~20 us into this ring (bm_bt_rx_drain),
+   core 2 too when it comes by; core 2 parses. */
+#define RING 8192u
+static uint8_t ring[RING];
+static volatile uint32_t ring_w, ring_r;
+static volatile int drain_on;
+static volatile char drain_lock;
+static volatile uint32_t rx_overrun;
+
+void bm_bt_rx_drain(void)
+{
+    if (!drain_on) return;
+    if (__atomic_test_and_set(&drain_lock, __ATOMIC_ACQUIRE)) return;
+    uint32_t w = ring_w;
+    for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) {
+        uint32_t d = ur(U_DR);
+        if (d & 0x800u) rx_overrun++;               /* OE: bytes were lost */
+        if (w - ring_r < RING) ring[w++ & (RING - 1)] = (uint8_t)d;
+    }
+    __atomic_store_n(&ring_w, w, __ATOMIC_RELEASE);
+    __atomic_clear(&drain_lock, __ATOMIC_RELEASE);
+}
+
+static void rx_flush(void)
+{
+    bm_bt_rx_drain();
+    for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) (void)ur(U_DR);
+    ring_r = __atomic_load_n(&ring_w, __ATOMIC_ACQUIRE);
+    rxn = 0;
+}
+
 static void rx_poll(void)
 {
-    for (int k = 0; k < 256 && !(ur(U_FR) & FR_RXFE); k++) { rx_byte((uint8_t)ur(U_DR)); rx_total++; }
+    bm_bt_rx_drain();
+    uint32_t w = __atomic_load_n(&ring_w, __ATOMIC_ACQUIRE), r = ring_r;
+    for (int k = 0; k < 2048 && r != w; k++) { rx_byte(ring[r & (RING - 1)]); r++; rx_total++; }
+    ring_r = r;
 }
 
 /* ---- HCI commands: one in flight -------------------------------------------- */
@@ -698,6 +734,11 @@ static void on_acl(const uint8_t *a, int n)
 
 static void found_add(const uint8_t *a, uint8_t psrm, uint32_t cod, uint16_t clk, int8_t rssi, const uint8_t *eir, int eirn)
 {
+    if (((cod >> 8) & 0x1f) != 0x05) {             /* not a peripheral (TVs, phones ...): not shown */
+        char t[20]; addr_text(t, a);
+        kprintf("[BT] skipped %s class %06x\n", t, cod);
+        return;
+    }
     found_t *f = NULL;
     for (int i = 0; i < nfound; i++) if (!memcmp(found[i].addr, a, 6)) f = &found[i];
     if (!f) {
@@ -981,9 +1022,9 @@ static void bt_step(void)
         if (t - st_t < 200) return;
         pins_to_bt();
         uart_baud(115200);
+        drain_on = 1;
         kprintf("[BT] UART0 on GPIO 30-33, 115200 baud\n");
-        for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) (void)ur(U_DR);
-        rxn = 0;
+        rx_flush();
         cmd_send_now(0x0c03, NULL, 0);            /* reset */
         go(ST_RESET);
         break;
@@ -993,8 +1034,8 @@ static void bt_step(void)
             kprintf("[BT] no answer: %u bytes came in, %u sends blocked, UART flags %03x, flow control %s\n",
                     rx_total, tx_fail, ur(U_FR), use_flow ? "on" : "off");
             if (++retries < 4) {
-                if (retries == 2) use_flow = 0;                 /* maybe CTS never comes */
-                if (retries == 3) { use_flow = 1; uint32_t c = aga_fw_clock(2); kprintf("[BT] UART clock from the firmware: %u Hz\n", c); if (c) uart_clk = c; }
+                if (retries == 2) use_flow = 1;                 /* Pi 3+ / Pi 4: with RTS/CTS */
+                if (retries == 3) { use_flow = 0; uint32_t c = aga_fw_clock(2); kprintf("[BT] UART clock from the firmware: %u Hz\n", c); if (c) uart_clk = c; }
                 aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] again (%d)\n", retries);
             }
             else fail("no answer from the radio");
@@ -1064,7 +1105,7 @@ static void bt_step(void)
         if (t - st_t < 300) return;               /* the radio restarts with the patch, at 115200 */
         uart_baud(115200);
         cmd_wait = 0; rxn = 0;
-        for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) (void)ur(U_DR);
+        rx_flush();
         cmd_send_now(0x0c03, NULL, 0);
         go(ST_RESET2);
         break;
@@ -1109,6 +1150,8 @@ static void bt_step(void)
             kprintf("[BT] ready: %s, address %s\n", chip, a);
         }
         if (scanning && t > scan_end + 2000) scanning = 0;
+        {   static uint32_t ov_said;
+            if (rx_overrun != ov_said && t % 1000 < 20) { ov_said = rx_overrun; kprintf("[BT] receive overruns so far: %u\n", ov_said); } }
         if (keys_dirty && !cmd_wait) { keys_dirty = 0; keys_save(); }
         bm_bt_menu_service();
         break;
@@ -1135,6 +1178,12 @@ static void bm_bt_menu_service(void)
     }
     if (req_pair >= 0) {
         int i = req_pair; req_pair = -1;
+        static uint64_t pair_t;
+        int busy = 0;
+        for (int k = 0; k < MAXCONN; k++) if (conns[k].used && conns[k].outgoing && conns[k].handle == 0xffff) busy = 1;
+        if (busy && now_ms() - pair_t < 15000) i = nfound;       /* one at a time: the first is still connecting */
+        else if (busy) for (int k = 0; k < MAXCONN; k++) if (conns[k].used && conns[k].outgoing && conns[k].handle == 0xffff) conns[k].used = 0;
+        pair_t = now_ms();
         if (i < nfound) {
             if (scanning) { cmd0(0x0402); scanning = 0; }     /* inquiry cancel */
             conn_t *c = conn_new(found[i].addr);

@@ -3000,6 +3000,8 @@ void aga_chipset_main(void)
             static uint32_t frf_cia_div;
             if ((++frf_cia_div & 31u) == 0u)
                 frf_vcia_service();
+            /* Pi4000: the Bluetooth UART's 16-byte FIFO, every ~20 us (bm_bt.c) */
+            if ((frf_cia_div & 7u) == 0u) { extern void bm_bt_rx_drain(void); bm_bt_rx_drain(); }
         }
 #endif
         lock();
