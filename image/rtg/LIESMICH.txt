@@ -29,8 +29,8 @@ Einrichten
    Speichern.
 
 Modi: 320x200 bis 1920x1080, je nach Bildschirm am HDMI (nur was
-er zeigen kann), jeweils 16 Bit (HiColor) und 32 Bit (TrueColor).
-256 Farben (8 Bit) kommt noch.
+er zeigen kann), jeweils 8 Bit (256 Farben), 16 Bit (HiColor) und
+32 Bit (TrueColor).
 
 Hinweise
 --------
