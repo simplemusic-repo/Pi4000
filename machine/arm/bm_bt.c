@@ -137,6 +137,7 @@ typedef struct {
     uint8_t  ds4_set;                 /* DS4: report rate and lamp sent */
     uint8_t  sw_full;                 /* Switch: times full mode (0x30) asked for */
     uint64_t sw_t;
+    uint32_t want;                    /* buttons (bit 0-12) and directions (bit 16-19) it holds now */
     char     name[32];
 } conn_t;
 static conn_t conns[MAXCONN];
@@ -281,12 +282,12 @@ static void rx_byte(uint8_t c)
    16-byte receive FIFO is full: at 921600 baud that is 170 us. Core 3's
    chipset loop empties it every ~20 us into this ring (bm_bt_rx_drain),
    core 2 too when it comes by; core 2 parses. */
-#define RING 8192u
+#define RING 32768u
 static uint8_t ring[RING];
 static volatile uint32_t ring_w, ring_r;
 static volatile int drain_on;
 static volatile char drain_lock;
-static volatile uint32_t rx_overrun;
+static volatile uint32_t rx_overrun, rx_ringfull;
 
 void bm_bt_rx_drain(void)
 {
@@ -297,6 +298,7 @@ void bm_bt_rx_drain(void)
         uint32_t d = ur(U_DR);
         if (d & 0x800u) rx_overrun++;               /* OE: bytes were lost */
         if (w - ring_r < RING) ring[w++ & (RING - 1)] = (uint8_t)d;
+        else rx_ringfull++;
     }
     __atomic_store_n(&ring_w, w, __ATOMIC_RELEASE);
     __atomic_clear(&drain_lock, __ATOMIC_RELEASE);
@@ -603,8 +605,48 @@ static void on_signal(conn_t *c, const uint8_t *s, int n)
 
 /* ---- the controllers ---------------------------------------------------------- */
 
-static void pad_publish(uint32_t raw, int left, int right, int up, int down)
+/* Every controller's state is kept apart and the Amiga port gets them all
+   together (two pads connected no longer overwrite each other).
+
+   Core 2 reads what came in over the radio in bursts: when it was busy for
+   a while (the card, the menu), a press and its release can be read in the
+   same round, microseconds apart - the Amiga, which looks once a picture,
+   never saw the press. So a press is held for at least HOLD_MS on the Amiga
+   side, whatever comes after it; the release follows from bm_bt_service. */
+#define D_L (1u << 16)
+#define D_R (1u << 17)
+#define D_U (1u << 18)
+#define D_D (1u << 19)
+#define HOLD_MS 60u
+static conn_t *pad_cur;                           /* the controller being read */
+static uint32_t pad_shown;                        /* what the Amiga sees */
+static uint32_t pad_on_t[20];                     /* when each bit came on */
+static uint32_t bt_rep_n, bt_chg_n;               /* for the log, per second */
+extern void bm_log_ev(int type, int code, int aux, uint32_t val);
+
+static void pad_out(void)
 {
+    uint32_t want = 0;
+    for (int i = 0; i < MAXCONN; i++) if (conns[i].used) want |= conns[i].want;
+    uint32_t t = (uint32_t)now_ms(), sh = pad_shown;
+    uint32_t on = want & ~sh;
+    /* a new direction ends a held opposite one at once */
+    if (on & D_L) sh &= ~(D_R & ~want);
+    if (on & D_R) sh &= ~(D_L & ~want);
+    if (on & D_U) sh &= ~(D_D & ~want);
+    if (on & D_D) sh &= ~(D_U & ~want);
+    for (int b = 0; b < 20; b++) {
+        uint32_t m = 1u << b;
+        if (on & m) { sh |= m; pad_on_t[b] = t; }
+        else if ((sh & m) && !(want & m) && t - pad_on_t[b] >= HOLD_MS) sh &= ~m;
+    }
+    if (sh == pad_shown) return;
+    pad_shown = sh;
+    bt_chg_n++;
+    bm_log_ev(10, 0, (int)(sh >> 16), sh & 0xffffu);
+
+    uint32_t raw = sh & 0x1fffu;
+    int left = !!(sh & D_L), right = !!(sh & D_R), up = !!(sh & D_U), down = !!(sh & D_D);
     int jump = 0, autof = 0;
     uint32_t l = bm_pad_map(raw, 1, &jump, &autof);
     if (jump) up = 1, down = 0;
@@ -614,6 +656,21 @@ static void pad_publish(uint32_t raw, int left, int right, int up, int down)
     aga_virtual_joy_set(p2, joy, (l & 1u) != 0u);
     aga_virtual_pad_auto(p2, autof);
     aga_virtual_pad_buttons(p2, l);
+}
+
+static void pad_publish(uint32_t raw, int left, int right, int up, int down)
+{
+    bt_rep_n++;
+    if (!pad_cur) return;
+    pad_cur->want = (raw & 0x1fffu) | (left ? D_L : 0u) | (right ? D_R : 0u) | (up ? D_U : 0u) | (down ? D_D : 0u);
+    pad_out();
+}
+
+/* the log's per-second line: reports, changes, bytes lost */
+void bm_bt_logcounts(uint32_t out[4])
+{
+    out[0] = bt_rep_n; out[1] = bt_chg_n; out[2] = rx_overrun; out[3] = rx_ringfull;
+    bt_rep_n = 0; bt_chg_n = 0;
 }
 
 static void hat_dirs(int hat, int *l, int *r, int *u, int *d)
@@ -733,10 +790,9 @@ static uint32_t crc32_bt(const uint8_t *p, int n, uint32_t crc)
     return crc;
 }
 
-/* DS4 over Bluetooth: output report 0x11 with a CRC-32. Report every 4 ms
-   (250 a second, as Linux asks for) instead of as fast as it can - with no
-   RTS/CTS to the radio that is the difference between losing bytes and not -
-   and the lamp blue, player 1. */
+/* DS4 over Bluetooth: output report 0x11 with a CRC-32 - the lamp blue,
+   player 1. The report rate is left to the controller: asking a clone for
+   4 ms (v0.68) made it worse. */
 static void ds4_setup(conn_t *c)
 {
     uint8_t b[79];
@@ -744,14 +800,14 @@ static void ds4_setup(conn_t *c)
     b[0] = 0xa2;
     uint8_t *r = b + 1;
     r[0] = 0x11;
-    r[1] = 0xc0 | 4;                              /* HID + CRC, 4 ms */
+    r[1] = 0xc0;                                  /* HID + CRC, its own report rate */
     r[3] = 0x07;                                  /* motors, lamp, blink */
     r[8] = 0x00; r[9] = 0x00; r[10] = 0x40;       /* blue */
     uint32_t crc = ~crc32_bt(b, 1 + 74, 0xffffffffu);
     r[74] = (uint8_t)crc; r[75] = (uint8_t)(crc >> 8); r[76] = (uint8_t)(crc >> 16); r[77] = (uint8_t)(crc >> 24);
     hid_out(c, b, 79);
     c->ds4_set = 1;
-    kprintf("[BT] %s: DS4 - every 4 ms, lamp blue\n", c->name[0] ? c->name : "controller");
+    kprintf("[BT] %s: DS4 - lamp blue\n", c->name[0] ? c->name : "controller");
 }
 
 /* Switch Pro: the simple report 0x3F comes only when something changes, so
@@ -778,6 +834,7 @@ static void on_hid(conn_t *c, const uint8_t *p, int n)
         t[k] = 0;
         kprintf("[BT] %s: report %02x, %d bytes: %s\n", c->name[0] ? c->name : "controller", id, m, t);
     }
+    pad_cur = c;
     switch (id) {
     case 0x01: if (c->pad != PAD_SWITCH) { c->pad = PAD_DS4; pad_ds4(c, r, m); } break;
     case 0x11: c->pad = PAD_DS4; if (m > 2) pad_ds4(c, r + 2, m - 2); if (!c->ds4_set) ds4_setup(c); break;
@@ -966,7 +1023,9 @@ static void on_event(const uint8_t *e, int n)
         if (c) {
             kprintf("[BT] %s: disconnected (%02x)\n", c->name[0] ? c->name : "controller", p[3]);
             c->used = 0;
-            pad_publish(0, 0, 0, 0, 0);
+            c->want = 0;
+            if (pad_cur == c) pad_cur = 0;
+            pad_out();
         }
         break;
     }
@@ -1062,6 +1121,7 @@ void bm_bt_service(void)
 {
     uint64_t a = now_ms();
     bt_step();
+    if (pad_shown) pad_out();                     /* held presses run out */
     uint64_t d = now_ms() - a;
     static uint64_t worst;
     if (d > 50 && d > worst) { worst = d; kprintf("[BT] one step took %u ms (state %d)\n", (unsigned)d, st); }

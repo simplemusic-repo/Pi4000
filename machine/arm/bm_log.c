@@ -128,7 +128,7 @@ static char *lstr(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
 
 static void drain(void)
 {
-    char l[96];
+    char l[160];
     for (;;) {
         struct ev *e = &ring[ev_rd & (EV_N - 1u)];
         if (__atomic_load_n(&e->seq, __ATOMIC_ACQUIRE) != ev_rd + 1u) break;
@@ -193,6 +193,18 @@ static void drain(void)
             if (c.code == 2) p = num(p, c.val, 1);
             break;
         }
+        case 10: {   /* Pi4000: what a Bluetooth controller holds, as the Amiga gets it */
+            static const char *const dn[4] = { " links", " rechts", " hoch", " runter" };
+            p = lstr(p, "BT     Richtung");
+            int any = 0;
+            for (int i = 0; i < 4; i++) if (c.aux & (1 << i)) { p = lstr(p, dn[i]); any = 1; }
+            if (!any) p = lstr(p, " -");
+            p = lstr(p, ", Tasten");
+            any = 0;
+            for (int i = 0; i < 13; i++) if (c.val & (1u << i)) { *p++ = ' '; p = num(p, (uint32_t)i + 1u, 1); any = 1; }
+            if (!any) p = lstr(p, " -");
+            break;
+        }
         default:
             p = lstr(p, "?");
         }
@@ -224,6 +236,18 @@ static void second_line(void)
     p = lstr(p, " ms, Tastenabholung-Pause "); p = num(p, c / 1000u, 1);
     p = lstr(p, " ms, Maus-Meldungen "); p = num(p, mr, 1);
     if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
+    {   /* Pi4000: Bluetooth controllers - reports this second, bytes lost so far */
+        extern void bm_bt_logcounts(uint32_t out[4]);
+        uint32_t b[4];
+        bm_bt_logcounts(b);
+        if (b[0] || b[2] || b[3]) {
+            p = lstr(p, ", BT-Berichte "); p = num(p, b[0], 1);
+            p = lstr(p, " (Wechsel "); p = num(p, b[1], 1);
+            p = lstr(p, "), BT-Ueberlaeufe bisher "); p = num(p, b[2], 1);
+            p = lstr(p, ", Puffer voll bisher "); p = num(p, b[3], 1);
+        }
+    }
+    char *first_end = p;   /* the rest only every 10 s: the file holds an hour, not two minutes */
     {   /* Pi4000: what the chipset core (core 3) did per picture, and the core's counters */
         uint32_t bu = __atomic_exchange_n(&bm_iv_busy_us, 0u, __ATOMIC_ACQ_REL);
         uint32_t bx = __atomic_exchange_n(&bm_iv_busy_max_us, 0u, __ATOMIC_ACQ_REL);
@@ -288,6 +312,9 @@ static void second_line(void)
         p = lstr(p, " B "); p = num(p, ci[6], 1); *p++ = '/'; p = num(p, ci[7], 1);
         p = lstr(p, ", Masken A "); p = num(p, (ci[8] >> 8) & 0xFFu, 1);
         p = lstr(p, " B "); p = num(p, ci[8] >> 16, 1);
+    }
+    {   static uint32_t secs;
+        if (secs++ % 10u) p = first_end;
     }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);
