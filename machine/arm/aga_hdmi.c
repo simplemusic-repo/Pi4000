@@ -992,10 +992,10 @@ static inline int32_t cubic(int32_t a, int32_t b, int32_t c, int32_t d, int32_t 
    jezgri 0: obični store): 100, 150, 200, 300 ili 400 %. 200 je GAIN 2 iz
    1.112 i 1.113; iznad 100 % peakovi se zaokružuju soft kneeom iz aga_mix.h
    umjesto da se clipaju. */
-static volatile int32_t hdmi_gain16 = 2 << 16;
+static volatile int32_t hdmi_gain16 = 1 << 16;   /* Pi4000: Standard 100 % */
 /* FRF OSD volume: same HDMI gain as agaboot SOUND VOLUME, with -1=mute.
  * Native Paula output on a physical Amiga is intentionally unaffected. */
-static volatile int hdmi_volume_step = 2;
+static volatile int hdmi_volume_step = 0;          /* Pi4000: Standard 100 % */
 /* BM-Amiga: sound on the headphone jack instead (aga_pwm.c) - HDMI silent */
 static volatile int hdmi_muted;
 void aga_hdmi_mute(int on) { __atomic_store_n(&hdmi_muted, on ? 1 : 0, __ATOMIC_RELEASE); }

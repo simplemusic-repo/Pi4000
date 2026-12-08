@@ -14,6 +14,7 @@
 #include <tlsf.h>
 #include "bm_fat.h"
 #include "bm_version.h"
+#include "aga_glue.h"
 
 #define EV_N     4096u               /* power of two */
 #define TXT_CAP  (1024u * 1024u)     /* the file holds at most this much (v0.53: per-second core figures) */
@@ -27,6 +28,7 @@ static volatile uint32_t ev_lost;
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us, bm_iv_behind_end_us;   /* Pi4000: chipset core, frame skip */
+volatile uint32_t bm_iv_aud[27];   /* Pi4000: sound counters (aga_audio_logcounts) */
 volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[8], bm_iv_cpu_acc, bm_iv_busy_max_us;   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
@@ -201,7 +203,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    char l[640], *p;
+    static char l[1400]; char *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
@@ -245,6 +247,45 @@ static void second_line(void)
         p = lstr(p, " mit "); p = num(p, dl[0], 1);
         p = lstr(p, " Woertern, CPU-Zugriffe auf Chip-RAM/Register "); p = num(p, ca - ca_was, 1); ca_was = ca;
         #undef MS1
+    }
+    {   /* Pi4000: sound - what the music player asks of Paula, and the clocks it runs on */
+        extern uint32_t aga_diag_ctr[];
+        extern void frf_vcia_peek(uint32_t out[9]) __attribute__((weak));
+        extern volatile uint32_t frf_vcia_uf[4] __attribute__((weak));
+        static uint32_t au_was[17], irq_was[7], uf_was[4];
+        uint32_t au[27], ci[9] = { 0 }, uf[4] = { 0 };
+        for (int i = 0; i < 27; i++) au[i] = bm_iv_aud[i];
+        if (frf_vcia_peek) frf_vcia_peek(ci);
+        if (frf_vcia_uf) for (int i = 0; i < 4; i++) uf[i] = frf_vcia_uf[i];
+        static const char *const tn[4] = { "Starts ", ", Sample-Enden ", ", Lautstaerke-Schreibzugriffe ", ", DMA aus " };
+        p = lstr(p, "\r\n          Ton je Sekunde (Kanal 0/1/2/3): ");
+        for (int k = 0; k < 4; k++) {
+            p = lstr(p, tn[k]);
+            for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[k * 4 + n] - au_was[k * 4 + n], 1); }
+        }
+        p = lstr(p, ", Audio-Anforderungen "); p = num(p, au[16] - au_was[16], 1);
+        for (int i = 0; i < 17; i++) au_was[i] = au[i];
+        p = lstr(p, "\r\n          jetzt: Perioden ");
+        for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[19 + n], 1); }
+        p = lstr(p, ", Lautstaerken ");
+        for (int n = 0; n < 4; n++) { if (n) *p++ = '/'; p = num(p, au[23 + n], 1); }
+        p = lstr(p, ", ADKCON "); p = num(p, au[17], 1);
+        p = lstr(p, ", INTENA "); p = num(p, au[18], 1);
+        p = lstr(p, ", Tonfilter "); p = lstr(p, (ci[8] & 2u) ? "aus" : "an");
+        p = lstr(p, "\r\n          CPU-Unterbrechungen je Sekunde L1-L7 ");
+        for (int i = 0; i < 7; i++) {
+            uint32_t v = aga_diag_ctr[AGA_D_IRQ_L1 + i];
+            if (i) *p++ = '/';
+            p = num(p, v - irq_was[i], 1); irq_was[i] = v;
+        }
+        p = lstr(p, "; CIA-Zeitgeber-Ablaeufe A-TA/A-TB/B-TA/B-TB ");
+        for (int i = 0; i < 4; i++) { if (i) *p++ = '/'; p = num(p, uf[i] - uf_was[i], 1); uf_was[i] = uf[i]; }
+        p = lstr(p, ", Startwerte "); p = num(p, ci[0], 1); *p++ = '/'; p = num(p, ci[1], 1);
+        *p++ = '/'; p = num(p, ci[4], 1); *p++ = '/'; p = num(p, ci[5], 1);
+        p = lstr(p, ", CRA/CRB A "); p = num(p, ci[2], 1); *p++ = '/'; p = num(p, ci[3], 1);
+        p = lstr(p, " B "); p = num(p, ci[6], 1); *p++ = '/'; p = num(p, ci[7], 1);
+        p = lstr(p, ", Masken A "); p = num(p, (ci[8] >> 8) & 0xFFu, 1);
+        p = lstr(p, " B "); p = num(p, ci[8] >> 16, 1);
     }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);

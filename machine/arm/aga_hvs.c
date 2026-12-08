@@ -1988,7 +1988,7 @@ static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, O
                                         OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
-static const uint8_t osd_list_mem[] = { OI_CHIPRAM };   /* Fast RAM: always the most (bm_cfg.c) */
+static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
@@ -2401,7 +2401,7 @@ static void osd_change(int item, int dir)
     case OI_CHIPSET: bm_osd_ecs_set(!bm_osd_ecs()); return;
     case OI_VIDEO:   bm_osd_ntsc_set(!bm_osd_ntsc()); return;
     case OI_CHIPRAM: bm_osd_chip_step(dir); return;
-    case OI_FASTRAM: bm_osd_z3_step(dir); return;
+    case OI_FASTRAM: return;                    /* Pi4000: only shown - always the most */
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
     case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
     case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
@@ -2653,7 +2653,7 @@ static void osd_disp_apply_once(void)
 
 static void osd_action(int item)
 {
-    if (item == OI_ACT_DEFAULT) { bm_osd_defaults(); osd_act_result = 1; return; }
+    if (item == OI_ACT_DEFAULT) { bm_osd_defaults(); aga_hdmi_volume(0); osd_act_result = 1; return; }   /* Lautstaerke: 100 % */
     if (item == OI_ACT_SAVE && !bm_osd_sd_ok()) return;
     if (osd_confirm != item) { osd_confirm = item; return; }   /* second Enter does it */
     osd_confirm = 0;
@@ -2718,7 +2718,7 @@ static void osd_enter(void)
         osd_learn_prev = bm_pad_raw;
         return;
     }
-    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ) return;
+    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ || it == OI_FASTRAM) return;
     if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}

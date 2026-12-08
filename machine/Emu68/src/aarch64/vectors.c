@@ -792,6 +792,7 @@ static void frf_vcia_keyboard_service_locked(void)
     frf_kbd_tx_done = now + (tx ? tx : 1u);
 }
 
+volatile uint32_t frf_vcia_uf[4];   /* Pi4000 log: underflows CIA-A TA, TB, CIA-B TA, TB */
 static void frf_vcia_update_chip_locked(struct frf_vcia *c, int is_a, uint64_t ticks)
 {
     unsigned au = frf_vcia_timer_advance(&c->ta, c->la, &c->cra, ticks);
@@ -809,6 +810,7 @@ static void frf_vcia_update_chip_locked(struct frf_vcia *c, int is_a, uint64_t t
     if ((c->crb & 0x61u) == 0x01u)
         bu += frf_vcia_timer_advance(&c->tb, c->lb, &c->crb, ticks);
     if (bu) c->icr |= 0x02u;
+    frf_vcia_uf[is_a ? 0 : 2] += au; frf_vcia_uf[is_a ? 1 : 3] += bu;
     if (au || bu) frf_vcia_publish_irq_locked(c, is_a);
 }
 
@@ -1141,6 +1143,14 @@ static void frf_vcia_write_one_locked(int is_a, unsigned r, uint8_t v)
         break;
     default: break;
     }
+}
+
+/* Pi4000 log: latches, control registers, interrupt masks, CIA-A port A */
+void frf_vcia_peek(uint32_t out[9])
+{
+    out[0] = frf_ciaa.la; out[1] = frf_ciaa.lb; out[2] = frf_ciaa.cra; out[3] = frf_ciaa.crb;
+    out[4] = frf_ciab.la; out[5] = frf_ciab.lb; out[6] = frf_ciab.cra; out[7] = frf_ciab.crb;
+    out[8] = frf_ciaa.pra | (uint32_t)frf_ciaa.imask << 8 | (uint32_t)frf_ciab.imask << 16;
 }
 
 static int frf_vcia_decode(uint64_t far, int *which, unsigned *reg)
