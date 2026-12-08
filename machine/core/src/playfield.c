@@ -1217,6 +1217,7 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
             }
         }
         if (!clx) return;
+        a->perf[3]++;
         /* collision-only pass: the same test as the general loop below
            (first sub-pixel, in the window), nothing drawn */
         {
@@ -1263,6 +1264,7 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
         return;
     }
 
+    a->perf[2]++;
     for (int hx = hx0; hx < hx1; hx++) {
         int hires = AGA_OUT_LEFT_LORES * 2 + hx;      /* hires hardverska koordinata (temeljena na hpos*4) */
         /* super-hires: dva piksela na svaki izlazni piksel, dekodirana jedan za

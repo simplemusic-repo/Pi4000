@@ -327,6 +327,7 @@ static void blit_start(aga_t *a, int hsize, int vsize)
        stupac u svoju riječ. */
     b->aold = b->bold = 0;
     a->blit_count++;
+    a->perf[0] += (b->con1 & BLTCON1_LINE) ? (uint32_t)vsize : (uint32_t)hsize * (uint32_t)vsize;
     if (b->con1 & BLTCON1_LINE) blit_line(a, vsize);
     else                        blit_normal(a, hsize, vsize);
 

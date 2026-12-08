@@ -27,6 +27,7 @@ static volatile uint32_t ev_lost;
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;   /* Pi4000: chipset core, frame skip */
+volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
 static inline uint64_t frq(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
@@ -200,7 +201,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    char l[192], *p;
+    char l[400], *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
@@ -219,6 +220,25 @@ static void second_line(void)
     p = lstr(p, " ms, Tastenabholung-Pause "); p = num(p, c / 1000u, 1);
     p = lstr(p, " ms, Maus-Meldungen "); p = num(p, mr, 1);
     if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
+    {   /* Pi4000: what the chipset core (core 3) did per picture, and the core's counters */
+        uint32_t bu = __atomic_exchange_n(&bm_iv_busy_us, 0u, __ATOMIC_ACQ_REL);
+        uint32_t cy = __atomic_exchange_n(&bm_iv_cyc_us, 0u, __ATOMIC_ACQ_REL);
+        uint32_t lk = __atomic_exchange_n(&bm_iv_lock_us, 0u, __ATOMIC_ACQ_REL);
+        static uint32_t pf_was[4];
+        uint32_t pf[4], d = fr ? fr : 1;
+        for (int i = 0; i < 4; i++) { pf[i] = bm_iv_perf[i]; }
+        p = lstr(p, "\r\n          Chipsatz je Bild: belegt "); p = num(p, bu / d / 100u / 10u, 1); *p++ = ',';
+        p = num(p, bu / d / 100u % 10u, 1);
+        p = lstr(p, " ms, davon Chipsatz "); p = num(p, cy / d / 100u / 10u, 1); *p++ = ',';
+        p = num(p, cy / d / 100u % 10u, 1);
+        p = lstr(p, " ms, Warten auf CPU "); p = num(p, lk / d / 100u / 10u, 1); *p++ = ',';
+        p = num(p, lk / d / 100u % 10u, 1);
+        p = lstr(p, " ms; Blitter-Woerter "); p = num(p, pf[0] - pf_was[0], 1);
+        p = lstr(p, ", CLXDAT gelesen "); p = num(p, pf[1] - pf_was[1], 1);
+        p = lstr(p, ", langsame Abschnitte "); p = num(p, pf[2] - pf_was[2], 1);
+        p = lstr(p, ", Kollisionszeilen "); p = num(p, pf[3] - pf_was[3], 1);
+        for (int i = 0; i < 4; i++) pf_was[i] = pf[i];
+    }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);
 }

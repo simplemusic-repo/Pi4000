@@ -3358,6 +3358,13 @@ void aga_chipset_main(void)
                 aga_diag_set(AGA_D_AUDIO_US_FRAME, (uint32_t)((audio_acc * 1000000u) / freq));
                 aga_diag_set(AGA_D_LOCK_US_FRAME, (uint32_t)((lock_acc3 * 1000000u) / freq));
                 aga_diag_max(AGA_D_LOCK_US_WORST, (uint32_t)((lock_max3 * 1000000u) / freq));
+                {   /* Pi4000 log: per-second sums (bm_log.c divides by the frames) */
+                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];
+                    bm_iv_busy_us += bus_us;
+                    bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
+                    bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
+                    aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
+                }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));
                 aga_diag_max(AGA_D_CYC_US_WORST, (uint32_t)((cyc_max * 1000000u) / freq));
@@ -3510,6 +3517,13 @@ void aga_chipset_main(void)
                 aga_diag_set(AGA_D_AUDIO_US_FRAME, (uint32_t)((audio_acc * 1000000u) / freq));
                 aga_diag_set(AGA_D_LOCK_US_FRAME, (uint32_t)((lock_acc3 * 1000000u) / freq));
                 aga_diag_max(AGA_D_LOCK_US_WORST, (uint32_t)((lock_max3 * 1000000u) / freq));
+                {   /* Pi4000 log: per-second sums (bm_log.c divides by the frames) */
+                    extern volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];
+                    bm_iv_busy_us += bus_us;
+                    bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
+                    bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
+                    aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
+                }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));
                 aga_diag_max(AGA_D_CYC_US_WORST, (uint32_t)((cyc_max * 1000000u) / freq));
@@ -3762,8 +3776,13 @@ void aga_chipset_main(void)
                it on. If the game really needs it, it comes back within a
                frame or two. */
             static int ok_run;
-            if (behind_t > ticks_per_frame / 8) { want = 1; ok_run = 0; }
-            else if (++ok_run >= 50) want = 0;
+            /* v0.53: on only from 1/4 frame (5 ms) behind - 2.5 ms was within
+               what a frame catches up by itself, and the special weapon in
+               Turrican 1/2 sat at 4.5 ms with a third of all pictures left
+               out. Off again after 10 frames below 1/8. */
+            if (behind_t > ticks_per_frame / 4) { want = 1; ok_run = 0; }
+            else if (behind_t < ticks_per_frame / 8) { if (++ok_run >= 10) want = 0; }
+            else ok_run = 0;
             {   extern volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;
                 bm_iv_skipped_total = aga_frames_skipped(aga);
                 uint32_t bu = (uint32_t)(behind_t * 1000000u / freq);

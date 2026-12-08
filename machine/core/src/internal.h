@@ -380,6 +380,7 @@ struct aga {
     uint32_t frames_skipped;
     int      frame_done_count;
     uint32_t blit_count;           /* blits started since reset (diagnostics) */
+    uint32_t perf[4];              /* Pi4000 log: blit words, CLXDAT reads, slow segments, collision passes */
     uint32_t aud_on[4];            /* audio DMA switched on, per channel (diagnostics) */
     uint32_t aud_words[4];         /* sample words fetched, per channel (diagnostics) */
     uint32_t aud_nz[4];            /* |sample * vol| accumulated: what actually reaches the mix */
