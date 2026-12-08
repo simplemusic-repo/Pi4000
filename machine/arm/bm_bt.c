@@ -134,6 +134,9 @@ typedef struct {
     int      hello;                   /* controller-specific start sent */
     uint32_t reports;
     uint8_t  sw_count;
+    uint8_t  ds4_set;                 /* DS4: report rate and lamp sent */
+    uint8_t  sw_full;                 /* Switch: times full mode (0x30) asked for */
+    uint64_t sw_t;
     char     name[32];
 } conn_t;
 static conn_t conns[MAXCONN];
@@ -159,7 +162,7 @@ static uint16_t next_cid = 0x0040;
 /* ---- UART ----------------------------------------------------------------- */
 
 static int use_flow = 0;              /* RTS/CTS: the Pi 3 B has no such wires; tried on the second attempt */
-static uint32_t rx_total, tx_fail;    /* for the log */
+static uint32_t rx_total, tx_fail, rx_resync;    /* for the log */
 
 static void uart_baud(uint32_t baud)
 {
@@ -222,28 +225,56 @@ static int rxn, rxneed;
 static void on_event(const uint8_t *e, int n);
 static void on_acl(const uint8_t *a, int n);
 
+static conn_t *conn_by_handle(uint16_t h);
+
+/* After a lost byte the stream is out of step: a header that cannot be
+   right (an event code that does not exist, an ACL handle no connection
+   has) costs one byte and parsing goes on from the next. */
+static int hdr_ok(void)
+{
+    if (rx[0] == 0x04) {
+        uint8_t code = rx[1];
+        return (code >= 0x01 && code <= 0x3f) || code == 0xff;
+    }
+    uint16_t h = (uint16_t)((rx[1] | rx[2] << 8) & 0x0fff);
+    int len = rx[3] | rx[4] << 8;
+    return conn_by_handle(h) != NULL && len <= 1021;
+}
+
 static void rx_byte(uint8_t c)
 {
-    if (!rxn) {
-        if (c != 0x04 && c != 0x02) return;           /* out of step: wait for a packet type */
-        rx[0] = c; rxn = 1; rxneed = c == 0x04 ? 3 : 5;
-        return;
-    }
-    if (rxn >= (int)sizeof rx) { rxn = 0; return; }
-    rx[rxn++] = c;
-    if (rxn < rxneed) return;
-    if (rx[0] == 0x04) {
-        if (rxn == 3) { rxneed = 3 + rx[2]; if (rxneed > 3) return; }
-        on_event(rx + 1, rxn - 1);
-    } else {
-        if (rxn == 5) {
-            rxneed = 5 + (rx[3] | rx[4] << 8);
-            if (rxneed > (int)sizeof rx) { rxn = 0; return; }
-            if (rxneed > 5) return;
+    uint8_t redo[8];
+    int nredo = 0;
+    for (;;) {
+        if (!rxn) {
+            if (c == 0x04 || c == 0x02) { rx[0] = c; rxn = 1; rxneed = c == 0x04 ? 3 : 5; }
+        } else if (rxn >= (int)sizeof rx) {
+            rxn = 0;
+        } else {
+            rx[rxn++] = c;
+            if (rxn == rxneed && rxneed <= 5 && (rxneed == 3) == (rx[0] == 0x04)) {
+                if (!hdr_ok()) {                          /* drop the type byte, look again */
+                    rx_resync++;
+                    nredo = rxn - 1;
+                    for (int i = 0; i < nredo; i++) redo[i] = rx[1 + i];
+                    rxn = 0;
+                    goto next;
+                }
+                rxneed = rx[0] == 0x04 ? 3 + rx[2] : 5 + (rx[3] | rx[4] << 8);
+                if (rxneed > (int)sizeof rx) { rxn = 0; goto next; }
+            }
+            if (rxn == rxneed) {
+                if (rx[0] == 0x04) on_event(rx + 1, rxn - 1);
+                else on_acl(rx + 1, rxn - 1);
+                rxn = 0;
+            }
         }
-        on_acl(rx + 1, rxn - 1);
+    next:
+        if (!nredo) return;
+        c = redo[0];
+        for (int i = 1; i < nredo; i++) redo[i - 1] = redo[i];
+        nredo--;
     }
-    rxn = 0;
 }
 
 /* The Pi 3 B's radio has no RTS/CTS wires, so nothing stops it while the
@@ -693,6 +724,48 @@ static void pad_hello(conn_t *c)
     hid_out(c, swl, 13);
 }
 
+static uint32_t crc32_bt(const uint8_t *p, int n, uint32_t crc)
+{
+    for (int i = 0; i < n; i++) {
+        crc ^= p[i];
+        for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return crc;
+}
+
+/* DS4 over Bluetooth: output report 0x11 with a CRC-32. Report every 4 ms
+   (250 a second, as Linux asks for) instead of as fast as it can - with no
+   RTS/CTS to the radio that is the difference between losing bytes and not -
+   and the lamp blue, player 1. */
+static void ds4_setup(conn_t *c)
+{
+    uint8_t b[79];
+    memset(b, 0, sizeof b);
+    b[0] = 0xa2;
+    uint8_t *r = b + 1;
+    r[0] = 0x11;
+    r[1] = 0xc0 | 4;                              /* HID + CRC, 4 ms */
+    r[3] = 0x07;                                  /* motors, lamp, blink */
+    r[8] = 0x00; r[9] = 0x00; r[10] = 0x40;       /* blue */
+    uint32_t crc = ~crc32_bt(b, 1 + 74, 0xffffffffu);
+    r[74] = (uint8_t)crc; r[75] = (uint8_t)(crc >> 8); r[76] = (uint8_t)(crc >> 16); r[77] = (uint8_t)(crc >> 24);
+    hid_out(c, b, 79);
+    c->ds4_set = 1;
+    kprintf("[BT] %s: DS4 - every 4 ms, lamp blue\n", c->name[0] ? c->name : "controller");
+}
+
+/* Switch Pro: the simple report 0x3F comes only when something changes, so
+   one lost report loses a button press for good. Full mode 0x30 sends the
+   whole state 60 times a second: a lost one is replaced 16 ms later. */
+static void sw_full_mode(conn_t *c)
+{
+    uint8_t b[13] = { 0xa2, 0x01, (uint8_t)(c->sw_count++ & 15), 0x00, 0x01, 0x40, 0x40, 0x00, 0x01, 0x40, 0x40, 0x03, 0x30 };
+    hid_out(c, b, 13);
+    c->sw_full++;
+    c->sw_t = now_ms();
+    kprintf("[BT] %s: Switch - full reports (0x30) asked for\n", c->name[0] ? c->name : "controller");
+}
+
 static void on_hid(conn_t *c, const uint8_t *p, int n)
 {
     if (n < 2 || p[0] != 0xa1) return;           /* DATA | INPUT */
@@ -707,9 +780,16 @@ static void on_hid(conn_t *c, const uint8_t *p, int n)
     }
     switch (id) {
     case 0x01: if (c->pad != PAD_SWITCH) { c->pad = PAD_DS4; pad_ds4(c, r, m); } break;
-    case 0x11: c->pad = PAD_DS4; if (m > 2) pad_ds4(c, r + 2, m - 2); break;
-    case 0x3f: c->pad = PAD_SWITCH; pad_switch_simple(r, m); break;
-    case 0x30: case 0x21: c->pad = PAD_SWITCH; pad_switch_full(r, m); break;
+    case 0x11: c->pad = PAD_DS4; if (m > 2) pad_ds4(c, r + 2, m - 2); if (!c->ds4_set) ds4_setup(c); break;
+    case 0x3f:
+        c->pad = PAD_SWITCH; pad_switch_simple(r, m);
+        if (c->sw_full < 3 && now_ms() - c->sw_t > 500) sw_full_mode(c);   /* still simple: ask (again) */
+        break;
+    case 0x21:
+        c->pad = PAD_SWITCH; pad_switch_full(r, m);
+        if (!c->sw_full) sw_full_mode(c);         /* the lamp was taken: now full mode */
+        break;
+    case 0x30: c->pad = PAD_SWITCH; pad_switch_full(r, m); break;
     default: break;
     }
 }
@@ -734,6 +814,7 @@ static void on_acl(const uint8_t *a, int n)
 
 static void found_add(const uint8_t *a, uint8_t psrm, uint32_t cod, uint16_t clk, int8_t rssi, const uint8_t *eir, int eirn)
 {
+    if (!scanning) return;                          /* old news, or bytes out of step */
     if (((cod >> 8) & 0x1f) != 0x05) {             /* not a peripheral (TVs, phones ...): not shown */
         char t[20]; addr_text(t, a);
         kprintf("[BT] skipped %s class %06x\n", t, cod);
@@ -1151,7 +1232,7 @@ static void bt_step(void)
         }
         if (scanning && t > scan_end + 2000) scanning = 0;
         {   static uint32_t ov_said;
-            if (rx_overrun != ov_said && t % 1000 < 20) { ov_said = rx_overrun; kprintf("[BT] receive overruns so far: %u\n", ov_said); } }
+            if (rx_overrun != ov_said && t % 1000 < 20) { ov_said = rx_overrun; kprintf("[BT] receive overruns so far: %u, headers dropped %u\n", ov_said, rx_resync); } }
         if (keys_dirty && !cmd_wait) { keys_dirty = 0; keys_save(); }
         bm_bt_menu_service();
         break;
