@@ -27,7 +27,7 @@ static volatile uint32_t ev_lost;
 /* per-second worst values, set by the cores, taken (and reset) by core 2 */
 volatile uint32_t bm_iv_usb_loop_us, bm_iv_vcia_gap_us, bm_iv_frame_gap_us, bm_iv_frames, bm_iv_mouse_reports;
 volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;   /* Pi4000: chipset core, frame skip */
-volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4];   /* Pi4000: chipset core work per frame, core counters */
+volatile uint32_t bm_iv_busy_us, bm_iv_cyc_us, bm_iv_lock_us, bm_iv_perf[4], bm_iv_cpu_acc;   /* Pi4000: chipset core work per frame, core counters */
 
 static inline uint64_t cnt(void) { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); return t; }
 static inline uint64_t frq(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
@@ -238,6 +238,8 @@ static void second_line(void)
         p = lstr(p, ", langsame Abschnitte "); p = num(p, pf[2] - pf_was[2], 1);
         p = lstr(p, ", Kollisionszeilen "); p = num(p, pf[3] - pf_was[3], 1);
         for (int i = 0; i < 4; i++) pf_was[i] = pf[i];
+        {   static uint32_t ca_was; uint32_t ca = bm_iv_cpu_acc;
+            p = lstr(p, ", CPU-Zugriffe auf Chip-RAM/Register "); p = num(p, ca - ca_was, 1); ca_was = ca; }
     }
     *p++ = '\r'; *p++ = '\n'; *p = 0;
     put(l);

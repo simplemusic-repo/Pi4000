@@ -3364,6 +3364,7 @@ void aga_chipset_main(void)
                     bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
                     bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
+                    { extern volatile uint32_t bm_iv_cpu_acc; bm_iv_cpu_acc = (uint32_t)cpu_activity; }
                 }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));
@@ -3523,6 +3524,7 @@ void aga_chipset_main(void)
                     bm_iv_cyc_us  += (uint32_t)((cyc_acc * 1000000u) / freq);
                     bm_iv_lock_us += (uint32_t)((lock_acc3 * 1000000u) / freq);
                     aga_perf_counts(aga, (uint32_t *)bm_iv_perf);
+                    { extern volatile uint32_t bm_iv_cpu_acc; bm_iv_cpu_acc = (uint32_t)cpu_activity; }
                 }
                 lock_acc3 = 0;
                 aga_diag_set(AGA_D_CYC_US_FRAME, (uint32_t)((cyc_acc * 1000000u) / freq));
