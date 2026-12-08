@@ -273,6 +273,14 @@ if true; then
     done
     mcopy -i "$D" "$REPO_ROOT/image/bm-amiga.ini" "$R/amiga/bm-amiga.ini"
 
+    # Bluetooth: Patch-Firmware fuer den Funkchip des Pi (Cypress/Broadcom,
+    # Lizenz liegt daneben), aus RPi-Distro/bluez-firmware
+    mmd -i "$D" "$R/amiga/bt" 2>/dev/null || true
+    for f in "$REPO_ROOT/image/bt/"*; do
+        mcopy -i "$D" "$f" "$R/amiga/bt/"
+    done
+    info "  Bluetooth: Firmware in amiga/bt"
+
     info "Daten fertig."
 fi
 

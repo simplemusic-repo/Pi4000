@@ -21,6 +21,8 @@
 #endif
 
 static int serial_up = 0;
+/* Pi4000: UART0 goes to the Bluetooth radio (bm_bt.c); messages stay in the log */
+void emu68_serial_off(void) { serial_up = 0; }
 
 #define ARM_PERIIOBASE ((intptr_t)io_base)
 

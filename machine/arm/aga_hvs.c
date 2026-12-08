@@ -470,6 +470,28 @@ int aga_arm_clock(uint32_t set_hz, uint32_t *cur, uint32_t *mx, uint32_t *mn,
     return 0;
 }
 
+/* Pi4000 (bm_bt.c): a line of the firmware's GPIO expander (128 = BT_ON)
+   and a clock's rate (2 = UART), through the same lock as every other
+   mailbox user here. */
+static uint32_t fwp_storage[16] __attribute__((aligned(64)));
+int aga_fw_gpio_set(uint32_t gpio, uint32_t state)
+{
+    uint32_t *b = fwp_storage;
+    b[0] = LE32(8 * 4); b[1] = 0;
+    b[2] = LE32(0x38041); b[3] = LE32(8); b[4] = 0;
+    b[5] = LE32(gpio); b[6] = LE32(state); b[7] = 0;
+    return mbox_call_on(b, sizeof fwp_storage, 1);
+}
+uint32_t aga_fw_clock(uint32_t id)
+{
+    uint32_t *b = fwp_storage;
+    b[0] = LE32(8 * 4); b[1] = 0;
+    b[2] = LE32(0x30002); b[3] = LE32(8); b[4] = 0;
+    b[5] = LE32(id); b[6] = 0; b[7] = 0;
+    if (mbox_call_on(b, sizeof fwp_storage, 1)) return 0;
+    return LE32(b[6]);
+}
+
 /* Firmwareov pogled na SoC: temperatura (milistupnjevi) i GET_THROTTLED
    bitovi - 0 under-voltage sada, 1 frekvencija ograničena sada, 2 throttled
    sada, 3 soft temperature limit sada; bitovi 16-19 isto od boota. Neovisno
@@ -1948,8 +1970,9 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH,
+       OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
-       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_N };
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_N };
 static const char *const osd_label[OI_N] = {
     "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
     "Flicker fixer", "Monitor", "Save for this game", "State slot", "Save state",
@@ -1960,8 +1983,9 @@ static const char *const osd_label[OI_N] = {
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels",
+    "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
     "Save", "Defaults", "Restart", "Power off",
-    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound",
+    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth",
 };
 static const char *const osd_label_de[OI_N] = {
     "Scanlines", "Form", "CRT-Maske", "Look", "Groesse", "Skalierung", "Helligkeit", "Gamma",
@@ -1973,14 +1997,15 @@ static const char *const osd_label_de[OI_N] = {
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele",
+    "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
     "Speichern", "Standard", "Neustart", "Ausschalten",
-    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton",
+    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
+                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_BT, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_MHZ, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
@@ -2006,6 +2031,9 @@ static void osd_audch_apply(void)
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
+/* Pi4000: Bluetooth controllers (bm_bt.c) */
+static const uint8_t osd_list_bt[] = { OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED };
+static int osd_bt_forget;           /* Gekoppelt: second Enter forgets them all */
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
 static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_HDFNEW };
@@ -2276,6 +2304,32 @@ static void osd_value_text(int item, char *buf)
         *p = 0;
         return;
     }
+    case OI_BT_STATE: { extern void bm_bt_status(char *o, int en); bm_bt_status(buf, osd_en()); return; }
+    case OI_BT_SCAN: {
+        extern int bm_bt_ready(void), bm_bt_scanning(void), bm_bt_scan_left(void);
+        if (!bm_bt_ready()) { s = "-"; break; }
+        if (bm_bt_scanning()) {
+            const char *t = osd_en() ? "searching " : "sucht ";
+            char *p = buf;
+            while (*t) *p++ = *t++;
+            p = osd_num(p, bm_bt_scan_left()); *p++ = ' '; *p++ = 's'; *p = 0;
+            return;
+        }
+        s = "Enter"; break;
+    }
+    case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
+        extern int bm_bt_found(void);
+        extern const char *bm_bt_found_name(int i);
+        int i = item - OI_BT_DEV0;
+        s = i < bm_bt_found() ? bm_bt_found_name(i) : "-";
+        break;
+    }
+    case OI_BT_PAIRED: {
+        extern int bm_bt_paired(void);
+        if (osd_bt_forget) { s = osd_en() ? "Enter = forget all" : "Enter = alle vergessen"; break; }
+        osd_num(buf, bm_bt_paired());
+        return;
+    }
     case OI_AUDCH: {
         int k = osd_audch;
         if (!k) { s = osd_en() ? "All" : "Alle"; break; }
@@ -2355,7 +2409,7 @@ static void osd_value_text(int item, char *buf)
     case OI_ACT_OFF:     s = osd_confirm == OI_ACT_OFF ? (osd_en() ? "Enter = yes" : "Enter = ja") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
     case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU: case OI_CAT_PAD:
-    case OI_CAT_DRIVES: case OI_CAT_SOUND:
+    case OI_CAT_DRIVES: case OI_CAT_SOUND: case OI_CAT_BT:
         s = ">"; break;
     case OI_NFLOPPY: {
         char *p = osd_num(buf, bm_osd_nfloppy());
@@ -2490,6 +2544,21 @@ static void osd_change(int item, int dir)
     case OI_HDFNEW: bm_osd_hdfnew_step(dir); return;
     case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
     case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;
+    case OI_BT_STATE: return;
+    case OI_BT_SCAN: { extern void bm_bt_scan(void); bm_bt_scan(); return; }
+    case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
+        extern int bm_bt_found(void);
+        extern void bm_bt_pair(int i);
+        int i = item - OI_BT_DEV0;
+        if (i < bm_bt_found()) bm_bt_pair(i);
+        return;
+    }
+    case OI_BT_PAIRED: {
+        extern void bm_bt_forget(void);
+        if (osd_bt_forget) { bm_bt_forget(); osd_bt_forget = 0; }
+        else osd_bt_forget = 1;
+        return;
+    }
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         volatile int *b = item == OI_PAD_FIRE ? &bm_pad_fire : item == OI_PAD_FIRE2 ? &bm_pad_fire2
@@ -2559,6 +2628,7 @@ static const uint8_t *osd_cat_list(int cat, int *n)
     case OI_CAT_DRIVES:  *n = (int)sizeof osd_list_drives;  return osd_list_drives;
     case OI_CAT_PAD:     *n = (int)sizeof osd_list_pad;     return osd_list_pad;
     case OI_CAT_SOUND:   *n = (int)sizeof osd_list_sound;   return osd_list_sound;
+    case OI_CAT_BT:      *n = (int)sizeof osd_list_bt;      return osd_list_bt;
     default:             *n = (int)sizeof osd_list_top;     return osd_list_top;
     }
 }

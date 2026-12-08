@@ -609,6 +609,8 @@ void bm_cfg_boot(void)
                         if (v >= 25 && v <= 300) bm_mouse_pct = v; }
             kv_get(ini_text, "turbo", c, sizeof c);
             if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
+            kv_get(ini_text, "bluetooth", c, sizeof c);   /* Pi4000: off = radio and UART0 left alone */
+            if (c[0]) { extern volatile int bm_bt_enable; bm_bt_enable = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false")); }
             kv_get(ini_text, "takt", c, sizeof c);
             if (c[0]) {
                 int v = 0;

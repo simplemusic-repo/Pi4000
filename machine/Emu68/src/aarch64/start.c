@@ -550,6 +550,7 @@ void secondary_boot(void)
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
             { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* the menu without Amiga pictures */
             { extern void bm_hd_stage_service(void); bm_hd_stage_service(); }       /* start stages -> log.txt */
+            { extern void bm_bt_service(void); bm_bt_service(); }   /* Bluetooth controllers (bm_bt.c) */
             aga_nap();
         }
     }

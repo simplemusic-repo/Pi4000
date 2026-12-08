@@ -588,6 +588,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_mkfs.c
             ${AGA_PISTORM}/arm/bm_rtc.c
             ${AGA_PISTORM}/arm/bm_shot.c
+            ${AGA_PISTORM}/arm/bm_bt.c
         )
         set_source_files_properties(
             ${AGA_PISTORM}/arm/bm_sd.c
@@ -598,6 +599,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_mkfs.c
             ${AGA_PISTORM}/arm/bm_rtc.c
             ${AGA_PISTORM}/arm/bm_shot.c
+            ${AGA_PISTORM}/arm/bm_bt.c
             PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         # stb_image inside: third-party code, its warnings are not ours
         set_source_files_properties(${AGA_PISTORM}/arm/bm_splash.c
