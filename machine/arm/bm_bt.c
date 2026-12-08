@@ -137,6 +137,7 @@ typedef struct {
     uint8_t  ds4_set;                 /* DS4: report rate and lamp sent */
     uint8_t  sw_full;                 /* Switch: times full mode (0x30) asked for */
     uint64_t sw_t;
+    uint16_t crc_ok, crc_bad;         /* DS4 0x11: reports whose CRC-32 matched / did not */
     uint32_t want;                    /* buttons (bit 0-12) and directions (bit 16-19) it holds now */
     char     name[32];
 } conn_t;
@@ -835,6 +836,26 @@ static void on_hid(conn_t *c, const uint8_t *p, int n)
         kprintf("[BT] %s: report %02x, %d bytes: %s\n", c->name[0] ? c->name : "controller", id, m, t);
     }
     pad_cur = c;
+    /* DS4 0x11 carries a CRC-32 over A1 + the report. A report that bytes
+       went missing from (receive overrun) had all buttons pressed at once in
+       the v0.69 log: drop it, the next comes a few ms later. Some clones may
+       get the CRC wrong: then it is not checked for that controller. */
+    if (id == 0x11 && n >= 79) {
+        uint32_t want = (uint32_t)p[75] | (uint32_t)p[76] << 8 | (uint32_t)p[77] << 16 | (uint32_t)p[78] << 24;
+        uint32_t got = ~crc32_bt(p, 75, 0xffffffffu);
+        if (got == want) { if (!c->crc_ok++) kprintf("[BT] %s: reports checked by CRC\n", c->name[0] ? c->name : "controller"); }
+        else {
+            c->crc_bad++;
+            if (c->crc_ok) {
+                static uint32_t said;
+                if (++said <= 20 || said % 100 == 0)
+                    kprintf("[BT] %s: damaged report dropped (%u so far)\n", c->name[0] ? c->name : "controller", (unsigned)said);
+                return;
+            }
+            if (c->crc_bad == 20 && !c->crc_ok) kprintf("[BT] %s: its reports carry no valid CRC - not checked\n", c->name[0] ? c->name : "controller");
+        }
+    }
+    else if (id == 0x11 && c->crc_ok) return;    /* cut short: damaged too */
     switch (id) {
     case 0x01: if (c->pad != PAD_SWITCH) { c->pad = PAD_DS4; pad_ds4(c, r, m); } break;
     case 0x11: c->pad = PAD_DS4; if (m > 2) pad_ds4(c, r + 2, m - 2); if (!c->ds4_set) ds4_setup(c); break;
