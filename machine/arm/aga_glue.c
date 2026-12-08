@@ -3754,10 +3754,21 @@ void aga_chipset_main(void)
                every frame ends at least that late and the bar was never met:
                once the Pi had been too slow (Pi-Takt down), Turrican 2 kept
                drawing only every fourth picture even back at 100 %. */
+            /* v0.49 wanted 1/16 of a frame (1.25 ms) to switch back off -
+               but at 90 % in Turrican 2 every frame already ends 1.5-2 ms
+               late without any skipping (it was smooth there), so after the
+               big vertical laser had forced it on, it stayed on. Now: off
+               after a second in which no frame reached the 1/8 that switches
+               it on. If the game really needs it, it comes back within a
+               frame or two. */
             static int ok_run;
             if (behind_t > ticks_per_frame / 8) { want = 1; ok_run = 0; }
-            else if (behind_t < ticks_per_frame / 16) { if (++ok_run >= 25) want = 0; }
-            else ok_run = 0;
+            else if (++ok_run >= 50) want = 0;
+            {   extern volatile uint32_t bm_iv_skipped_total, bm_iv_behind_max_us;
+                bm_iv_skipped_total = aga_frames_skipped(aga);
+                uint32_t bu = (uint32_t)(behind_t * 1000000u / freq);
+                if (bu > bm_iv_behind_max_us) bm_iv_behind_max_us = bu;
+            }
             if (want != skip_want) {
                 skip_want = want; aga_set_frame_skip(aga, want);
                 static uint32_t skip_logs;
