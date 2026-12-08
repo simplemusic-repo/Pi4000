@@ -233,6 +233,13 @@ void bm_hd_boot(const char *t)
     }
 }
 
+/* RTG: uaegfx.card's wishes (bm_hd.h), for aga_hvs.c; 0 without a page */
+volatile struct bmhd_rtg *bm_hd_rtg(void)
+{
+    volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
+    return s ? &s->rtg : 0;
+}
+
 const char *bm_hd_unit_file(int u)
 {
     if (u < 0 || u >= nunits) return "";
@@ -260,6 +267,15 @@ uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
     for (int i = 0; i < nunits; i++)
         memcpy((void *)&s->unit_info[i], &units[i].info, sizeof units[i].info);
     s->state = BMHD_IDLE;
+    {   /* RTG: the card memory Emu68 set aside (vc4-mem), for uaegfx.card */
+        extern uintptr_t vid_base;
+        extern uint32_t vid_memory;
+        if (vid_base && vid_memory && vid_base + ((uintptr_t)vid_memory << 20) <= 0x40000000u) {
+            s->rtg.vram = (uint32_t)vid_base;
+            s->rtg.vram_size = vid_memory << 20;
+            s->rtg.magic = BMHD_RTG_MAGIC;
+        }
+    }
     __asm__ volatile("dmb ish" ::: "memory");
     s->magic = BMHD_MAGIC;
     __atomic_store_n(&page, s, __ATOMIC_RELEASE);

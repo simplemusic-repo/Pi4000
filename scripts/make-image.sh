@@ -256,13 +256,13 @@ if true; then
         info "  ROM: $(basename "$rom")"
     done
 
-    # RTG: VideoCore.card (Emu68-tools 1.1, MPL-2.0) und Anleitung als
+    # RTG: Anleitung und Einrichte-Skript fuer die eingebaute uaegfx-Karte als
     # Ordner-Laufwerk RTG: (amiga/hdd/RTG)
     mmd -i "$D" "$R/amiga/hdd/RTG" 2>/dev/null || true
     for f in "$REPO_ROOT/image/rtg/"*; do
         mcopy -i "$D" "$f" "$R/amiga/hdd/RTG/"
     done
-    info "  RTG: VideoCore.card + LIESMICH.txt in amiga/hdd/RTG"
+    info "  RTG: LIESMICH.txt + RTG-Einrichten in amiga/hdd/RTG"
 
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.

@@ -58,13 +58,25 @@ struct bmhd_unit {                       /* 64 bytes */
     char     volname[16];                /* folders: the volume's name          */
 };
 
+/* Pi4000 RTG: the built-in uaegfx.card (tools/bmhd/rtg.c) tells the kernel
+   what Picasso96 wants on the screen; the kernel puts it there (aga_hvs.c). */
+#define BMHD_RTG_MAGIC 0x52544731u     /* "RTG1": the kernel can show RTG */
+#define BMHD_RTG_CARD  0x55474658u     /* "UGFX": uaegfx.card is installed */
+struct bmhd_rtg {                                /* 0x140, 64 bytes */
+    uint32_t magic, vram, vram_size, disp_w;     /* kernel: card memory (68k = phys), display */
+    uint32_t disp_h, frames, card, on;           /* frames: kernel; card, on (SetSwitch): 68k */
+    uint32_t addr, bpr, width, height;           /* 68k: first visible pixel, bytes a row, size */
+    uint32_t format, display, seq, calls;        /* 68k: RGBFB_*, SetDisplay, ++ per change, hooks */
+};
+
 struct bmhd_shared {
     uint32_t magic, version, units, bufbytes;        /* 0x00 */
     uint32_t state, seq, cmd, unit;                  /* 0x10 */
     uint32_t lba, count, result, completed;          /* 0x20: result = sectors done or <0 */
     uint32_t arg, reserved[3];                       /* 0x30 */
     struct bmhd_unit unit_info[BMHD_UNITS];          /* 0x40 .. 0x140 */
-    uint8_t  pad[0x200 - 0x140];
+    struct bmhd_rtg rtg;                             /* 0x140 .. 0x180 */
+    uint8_t  pad[0x200 - 0x180];
     uint8_t  data[BMHD_BUF];                         /* 0x200 */
 };
 
@@ -76,6 +88,9 @@ void bm_hd_boot(const char *uae_text);
 uint32_t bm_hd_map(uint32_t map_base, uint32_t off);
 /* core 2, all the time: serve a pending request */
 void bm_hd_service(void);
+
+/* RTG: uaegfx.card's wishes, 0 without a page */
+volatile struct bmhd_rtg *bm_hd_rtg(void);
 
 /* for the menu: the image of unit u ("" = none) */
 const char *bm_hd_unit_file(int u);

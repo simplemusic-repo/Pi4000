@@ -3660,6 +3660,120 @@ void aga_video_request_rtg_return(void)
 #endif
 }
 
+/* ---- Pi4000 RTG: the built-in uaegfx.card (tools/bmhd/rtg.c) -----------
+   Picasso96 draws into the card memory; the card driver writes what is to be
+   seen onto the bmhd page (struct bmhd_rtg). Here, once a display frame on
+   core 3, that memory becomes the only plane on HDMI - aspect kept, centred,
+   the menu plane over it. Same two lists and the same tear-free rule as the
+   Amiga picture (show_frame_nl): never write the list the HVS still scans. */
+#include "bm_hd.h"
+#define FMT_RGB565   4
+#define FMT_RGB555   2
+#define ORDER_XRGB   2
+static int rtg_shown;                /* the last list built was the RTG screen */
+static uint32_t rtg_said;            /* what the log last heard, to say it once */
+
+static int rtg_format(uint32_t f, uint32_t *ctl, uint32_t *bpp)
+{
+    switch (f) {
+    case 6:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES); *bpp = 4; return 1; /* A8R8G8B8 */
+    case 4:  *ctl = CTL_FORMAT(FMT_RGB565) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G6B5PC */
+    case 5:  *ctl = CTL_FORMAT(FMT_RGB555) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G5B5PC */
+    default: return 0;
+    }
+}
+
+static void rtg_log(const char *what, uint32_t a, uint32_t b, uint32_t c)
+{
+    char t[120], *q = t;
+    while (*what && q < t + 80) *q++ = *what++;
+    uint32_t v[3] = { a, b, c };
+    for (int k = 0; k < 3; k++) {
+        *q++ = ' ';
+        char d[11]; int n = 0; uint32_t x = v[k];
+        do { d[n++] = (char)('0' + x % 10u); x /= 10u; } while (x && n < 10);
+        while (n) *q++ = d[--n];
+    }
+    *q = 0;
+    aga_diag_log(t);
+}
+
+static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uint32_t bpr, uint32_t ctlf)
+{
+    /* as big as fits, square pixels */
+    uint32_t dw = disp_w, dh = (uint32_t)((uint64_t)h * disp_w / w);
+    if (dh > disp_h) { dh = disp_h; dw = (uint32_t)((uint64_t)w * disp_h / h); }
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    uint32_t dx = (disp_w - dw) / 2u, dy = (disp_h - dh) / 2u;
+    uint32_t sx = (uint32_t)((0x10000ull * w) / dw), sy = (uint32_t)((0x10000ull * h) / dh);
+    uint32_t o = block + 1;
+    dl_wr(o++, VC4_POS0(dx, dy));
+    dl_wr(o++, VC4_POS1(dw, dh));
+    dl_wr(o++, (w & 0xfff) | ((h & 0xfff) << 16) | (1UL << 30));   /* POS2: alpha FIXED - P96 leaves A at 0 */
+    dl_wr(o++, 0xdeadbeefUL);                                       /* POS3 ctx (HVS) */
+    dl_wr(o++, 0xc0000000UL | phys);                                /* PTR0 */
+    dl_wr(o++, 0xdeadbeefUL);                                       /* PTRCTX0 (HVS) */
+    dl_wr(o++, bpr);                                                /* pitch */
+    dl_wr(o++, 0);                                                  /* LBM base */
+    dl_wr(o++, (sx << 8) | PPF_SCALER | PPF_PHASE);                 /* PPF0 */
+    dl_wr(o++, (sy << 8) | PPF_SCALER | PPF_PHASE);                 /* PPF1 */
+    dl_wr(o++, 0);                                                  /* scratch (HVS) */
+    dl_wr(o++, KERNEL_WORD);
+    dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
+    dl_wr(o++, KERNEL_WORD);
+    dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
+    dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | ctlf);
+    if (osd_pl_on) o = osd_plane(o);                                /* the menu, on top */
+    dl_wr(o++, LIST_END);
+    hvs_rebuilds++;
+}
+
+/* core 3, aga_video_present: 1 = the RTG screen is on HDMI this frame */
+static int rtg_present(void)
+{
+    if (hvs_gen != 4 || !disp_w || !disp_h) return 0;
+    volatile struct bmhd_rtg *r = bm_hd_rtg();
+    if (!r || r->magic != BMHD_RTG_MAGIC) return 0;
+    if (r->disp_w != disp_w || r->disp_h != disp_h) { r->disp_w = disp_w; r->disp_h = disp_h; }
+    uint32_t on = r->on, w = r->width, h = r->height, bpr = r->bpr, addr = r->addr, fmt = r->format;
+    uint32_t ctlf = 0, bpp = 0;
+    int fmt_ok = rtg_format(fmt, &ctlf, &bpp);
+    int ok = on && fmt_ok && w >= 16 && h >= 16 && w <= 4095 && h <= 4095 && bpr >= w * bpp &&
+             addr >= r->vram && (uint64_t)addr + (uint64_t)(h - 1) * bpr + (uint64_t)w * bpp <= (uint64_t)r->vram + r->vram_size;
+    uint32_t say = ok ? (w << 16) ^ (h << 4) ^ fmt ^ 0x80000000u : (on ? 2u + (fmt_ok ? 0u : 4u) : 1u);
+    if (say != rtg_said) {
+        rtg_said = say;
+        if (ok) rtg_log("[RTG] uaegfx: Bild auf HDMI, Breite Hoehe Format", w, h, fmt);
+        else if (!on) { if (rtg_shown) rtg_log("[RTG] uaegfx: aus, Amiga-Bild zurueck", 0, 0, 0); }
+        else if (!fmt_ok) rtg_log("[RTG] uaegfx: Format nicht unterstuetzt (Format, Breite, Hoehe)", fmt, w, h);
+        else rtg_log("[RTG] uaegfx: Werte unbrauchbar (Breite, Hoehe, Bytes je Zeile)", w, h, bpr);
+    }
+    if (!ok) { rtg_shown = 0; return 0; }
+    if (osd_open && !osd_plane_ok()) { rtg_shown = 0; return 0; }   /* the menu lives in the Amiga picture */
+    while (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
+    {
+        extern void frf_boot_splash_done(void);
+        frf_boot_splash_done();
+    }
+    if (!dl_borrowed) dl_borrow();
+    uint32_t live = reg_rd(REG_DISPLIST1);
+    if (live != LIST_A && live != LIST_B) saved_list = live;
+    /* the last list asked for not latched yet: keep it a frame longer */
+    if (!(cur_list && live == cur_list && reg_rd(REG_DISPLACT1) != cur_list)) {
+        osd_plane_update();
+        uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
+        rtg_build(block, addr, w, h, bpr, ctlf);
+        reg_wr(REG_DISPLIST1, block);
+        cur_list = block;
+        cur_black = 0;
+    }
+    __atomic_store_n(&show_lock, 0u, __ATOMIC_RELEASE);
+    rtg_shown = 1;
+    r->frames++;
+    return 1;
+}
+
 void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, uint64_t copper, int display_lines, int had_data, int x0, int x1, int y0, int y1)
 {
     {   /* splash progress bar until the first Amiga picture */
@@ -3694,7 +3808,10 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
         aga_video_set_frame(0,0,0); /* native non-interlaced PAL */
         hs.prev=-1;
         aga_diag_log("[RTG] guest reset: forced native PAL, old P96 ownership revoked");
+        {   volatile struct bmhd_rtg *r = bm_hd_rtg();   /* Pi4000: uaegfx.card starts over too */
+            if (r) r->on = 0; }
     }
+    if (rtg_present()) return;   /* Pi4000: a Picasso96 screen is up */
 #if defined(FRF_VIRTUAL_AGA) && defined(FRF_RTG_HANDOFF)
     /* P96 VideoCore.card writes DISPLIST1 independently on the 68k.
        On a standalone Amiga our AGA core runs persistently; without this

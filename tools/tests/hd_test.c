@@ -12,6 +12,8 @@
 #include "../../machine/arm/bm_hd.h"
 extern FILE *sd_img;
 void *tlsf;
+uintptr_t vid_base;      /* bm_hd_map: no RTG card memory in the test */
+uint32_t vid_memory;
 
 static volatile struct bmhd_shared *pg;
 static unsigned long nreq;

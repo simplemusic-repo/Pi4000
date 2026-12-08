@@ -1,0 +1,112 @@
+; Pi4000: Picasso96 auf die eingebaute Grafikkarte (uaegfx) einstellen
+; Doppelklick auf das Symbol genuegt (laeuft ueber IconX).
+;  1. alte VideoCore-Reste entfernen (VideoCore.card, Monitor VideoCore)
+;  2. in DEVS:Monitors das Monitor-Symbol uaegfx mit BOARDTYPE=uaegfx
+;     (andere Karten vom Installer kommen nach SYS:Storage/Monitors)
+FailAt 21
+Echo "Pi4000: Picasso96 fuer die eingebaute Grafikkarte einrichten"
+Echo ""
+IF NOT EXISTS LIBS:Picasso96
+  Echo "Picasso96 ist noch nicht installiert."
+  Echo "Bitte zuerst Picasso96 installieren (siehe LIESMICH.txt)."
+  Skip Ende
+ENDIF
+IF NOT EXISTS SYS:Storage/Monitors
+  MakeDir SYS:Storage/Monitors
+ENDIF
+IF EXISTS DEVS:Monitors/VideoCore
+  Delete DEVS:Monitors/VideoCore DEVS:Monitors/VideoCore.info QUIET
+  Echo "1. Monitor VideoCore entfernt"
+ENDIF
+IF EXISTS LIBS:Picasso96/VideoCore.card
+  Delete LIBS:Picasso96/VideoCore.card QUIET
+  Echo "1. VideoCore.card entfernt"
+ENDIF
+IF EXISTS DEVS:Monitors/uaegfx
+  Echo "2. DEVS:Monitors/uaegfx ist da                  ok"
+ELSE
+  IF EXISTS SYS:Storage/Monitors/uaegfx
+    Copy SYS:Storage/Monitors/uaegfx DEVS:Monitors/ QUIET
+    Echo "2. uaegfx aus SYS:Storage/Monitors zurueck      ok"
+  ELSE
+    Set vorlage ""
+    Set ort "DEVS:Monitors"
+    IF EXISTS SYS:Storage/Monitors/PicassoIV
+      Set vorlage "PicassoIV"
+      Set ort "SYS:Storage/Monitors"
+    ENDIF
+    IF EXISTS SYS:Storage/Monitors/PicassoII
+      Set vorlage "PicassoII"
+      Set ort "SYS:Storage/Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/PicassoII
+      Set vorlage "PicassoII"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/PicassoIV
+      Set vorlage "PicassoIV"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/PicassoIV_Z3
+      Set vorlage "PicassoIV_Z3"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/CyberVision64
+      Set vorlage "CyberVision64"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/CVision3D
+      Set vorlage "CVision3D"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/PiccoloSD64
+      Set vorlage "PiccoloSD64"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/Piccolo
+      Set vorlage "Piccolo"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/Spectrum
+      Set vorlage "Spectrum"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/Domino
+      Set vorlage "Domino"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/Retina
+      Set vorlage "Retina"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/RetinaZ3
+      Set vorlage "RetinaZ3"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF EXISTS DEVS:Monitors/Merlin
+      Set vorlage "Merlin"
+      Set ort "DEVS:Monitors"
+    ENDIF
+    IF "$vorlage" EQ ""
+      Echo "Keine Picasso96-Karte in DEVS:Monitors gefunden."
+      Echo "Picasso96 nochmal installieren und dabei uaegfx (UAE)"
+      Echo "waehlen, dann dieses Skript erneut starten."
+      Skip Ende
+    ENDIF
+    Copy "$ort/$vorlage" DEVS:Monitors/uaegfx QUIET
+    Echo "2. DEVS:Monitors/uaegfx (aus $vorlage)          ok"
+  ENDIF
+ENDIF
+IF EXISTS Monitor-uaegfx.icon
+  Copy Monitor-uaegfx.icon DEVS:Monitors/uaegfx.info QUIET
+ELSE
+  Copy RTG:Monitor-uaegfx.icon DEVS:Monitors/uaegfx.info QUIET
+ENDIF
+Echo "3. BOARDTYPE=uaegfx                             ok"
+Echo ""
+Echo "Fertig! Jetzt den Amiga neu starten. Danach in Prefs/ScreenMode"
+Echo "einen Modus 'Pi4000:...' (z.B. 1280x720, 16 oder 32 Bit) waehlen."
+Lab Ende
+Echo ""
+Echo "Dieses Fenster schliesst sich in 20 Sekunden."
+Wait 20
