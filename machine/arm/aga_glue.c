@@ -3748,9 +3748,21 @@ void aga_chipset_main(void)
         if (skip_ok) {
             uint64_t behind_t = now_ticks > next_ticks ? now_ticks - next_ticks : 0;
             int want = skip_want;
-            if (behind_t > ticks_per_frame / 8) want = 1;
-            else if (behind_t < ticks_per_frame / 50) want = 0;
-            if (want != skip_want) { skip_want = want; aga_set_frame_skip(aga, want); }
+            /* Pi4000: out of frame skip again once the loop keeps up for half
+               a second. It used to need less than 1/50 of a frame (0.4 ms)
+               behind - but presenting a frame alone costs about 0.9 ms, so
+               every frame ends at least that late and the bar was never met:
+               once the Pi had been too slow (Pi-Takt down), Turrican 2 kept
+               drawing only every fourth picture even back at 100 %. */
+            static int ok_run;
+            if (behind_t > ticks_per_frame / 8) { want = 1; ok_run = 0; }
+            else if (behind_t < ticks_per_frame / 16) { if (++ok_run >= 25) want = 0; }
+            else ok_run = 0;
+            if (want != skip_want) {
+                skip_want = want; aga_set_frame_skip(aga, want);
+                static uint32_t skip_logs;
+                if (skip_logs < 40) { skip_logs++; kprintf("[AGA] Bilder auslassen: %s\n", want ? "an (Pi zu langsam)" : "aus"); }
+            }
             aga_diag_set(AGA_D_FRAMES_SKIPPED, aga_frames_skipped(aga));
         }
         if (now_ticks > next_ticks + resync_ticks) {
