@@ -170,6 +170,7 @@ int      aga_last_frame_window(const aga_t *a, int *x0, int *x1, int *y0, int *y
 uint32_t aga_blit_count(const aga_t *a);            /* blits started since reset */
 void     aga_audio_stats(const aga_t *a, uint32_t *on, uint32_t *words, uint32_t *nz);  /* 4 each */
 void     aga_audio_set_mask(aga_t *a, int mask);    /* bit n: mix channel n */
+int      aga_audio_busy(const aga_t *a);           /* Pi4000: a channel playing, or audio interrupts on */
 void aga_audio_set_voices(aga_t *a, int on, const int32_t gl[4], const int32_t gr[4]);
 typedef struct aga_voice {
     uint32_t lc;                   /* AUDxLC */

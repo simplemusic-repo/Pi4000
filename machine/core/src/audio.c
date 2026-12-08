@@ -466,6 +466,15 @@ int aga_audio_pull(aga_t *a, int16_t *lr, int frames, int rate)
    je sample riječi dohvatio. Glue to objavljuje u bloku brojača jednom po
    frameu - nitko to ne gleda dok nešto ne počne zujati. */
 void aga_audio_set_mask(aga_t *a, int mask) { a->aud_mask = mask & 15; }
+/* Pi4000: does the machine's sound depend on Paula's timing right now? A
+   channel that is running, or the program listening to audio interrupts
+   (INTEN and any of AUD0-AUD3 enabled) - the glue keeps the chipset on
+   strict pacing then instead of its power-saving batches. */
+int aga_audio_busy(const aga_t *a)
+{
+    for (int n = 0; n < 4; n++) if (a->aud[n].state) return 1;
+    return (a->intena & 0x4000) && (a->intena & 0x0780);
+}
 
 void aga_audio_set_voices(aga_t *a, int on, const int32_t gl[4], const int32_t gr[4])
 {

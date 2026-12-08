@@ -2921,7 +2921,16 @@ void aga_chipset_main(void)
             if (act_now != idle_act || !idle_since) {
                 idle_act = act_now; idle_since = cntvct(); idle_batch = 0;
             } else if (aga_sleep && (int64_t)(cntvct() - idle_since) > (int64_t)(freq / 500)
+                       && !aga_audio_busy(aga)
                        && ++idle_batch < 32u) {
+                /* Pi4000: never while Paula plays or audio interrupts are on.
+                   A game waiting in a loop for its next vblank (Turrican 3's
+                   intro) left the chipset alone for 2 ms and got 74 us of
+                   emulated time in one burst: audio interrupts of a short
+                   loop fell together, and a player that counts them (TFMX
+                   "wait for the sample", Huelsbeck) waited too long - notes
+                   rang on. In the game itself the CPU touches the chipset
+                   constantly, so it never batched: sound right there. */
                 chunk_at = cntvct();
                 target = 0;                     /* next step at once */
             } else {
