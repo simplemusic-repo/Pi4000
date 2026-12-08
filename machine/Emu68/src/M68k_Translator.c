@@ -933,7 +933,7 @@ struct M68KTranslationUnit *M68K_GetTranslationUnit(uint16_t *m68kcodeptr)
     {
         static int told;
         uint32_t a = (uint32_t)(uintptr_t)m68kcodeptr;
-        if (a >= 0x400 && a < 0x2000 && told < 3) {
+        if (0 && a >= 0x400 && a < 0x2000 && told < 3) {   /* AROS runs boot code there - off */
             told++;
             struct M68KState *c = __m68k_state;
             kprintf("[PI4000] Code bei %08x - Sprung ins Leere?\n", a);

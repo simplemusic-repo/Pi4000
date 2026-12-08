@@ -2578,6 +2578,33 @@ int SYSPageFaultWriteHandler(uint32_t vector, uint64_t *ctx, uint64_t elr, uint6
 
     size = getOPsize(opcode);
 
+    /* Pi4000: a write to the top of the address space is a program gone
+       astray (AROS after its RTG screen opens, v0.71-v0.73). Say three times
+       where the 68k was: PC and registers (Emu68 keeps them in x13-x29). */
+    if (far >= 0xff000000u) {
+        static int told;
+        if (told < 3) {
+            told++;
+            kprintf("[PI4000] Schreiben nach %08x (%d Byte) bei PC %08x\n", (uint32_t)far, size, (uint32_t)SYSGetValueFromReg(REG_PC, ctx));
+            kprintf("[PI4000]  D %08x %08x %08x %08x %08x %08x %08x %08x\n",
+                    (uint32_t)SYSGetValueFromReg(REG_D0, ctx), (uint32_t)SYSGetValueFromReg(REG_D1, ctx), (uint32_t)SYSGetValueFromReg(REG_D2, ctx), (uint32_t)SYSGetValueFromReg(REG_D3, ctx),
+                    (uint32_t)SYSGetValueFromReg(REG_D4, ctx), (uint32_t)SYSGetValueFromReg(REG_D5, ctx), (uint32_t)SYSGetValueFromReg(REG_D6, ctx), (uint32_t)SYSGetValueFromReg(REG_D7, ctx));
+            kprintf("[PI4000]  A %08x %08x %08x %08x %08x %08x %08x %08x\n",
+                    (uint32_t)SYSGetValueFromReg(REG_A0, ctx), (uint32_t)SYSGetValueFromReg(REG_A1, ctx), (uint32_t)SYSGetValueFromReg(REG_A2, ctx), (uint32_t)SYSGetValueFromReg(REG_A3, ctx),
+                    (uint32_t)SYSGetValueFromReg(REG_A4, ctx), (uint32_t)SYSGetValueFromReg(REG_A5, ctx), (uint32_t)SYSGetValueFromReg(REG_A6, ctx), (uint32_t)SYSGetValueFromReg(REG_A7, ctx));
+            uint32_t pc = (uint32_t)SYSGetValueFromReg(REG_PC, ctx);
+            if (pc >= 0x400 && (pc < 0x1ffff0 || (pc >= 0xf80000 && pc < 0xfffff0) ||
+                                (pc >= 0x48000000 && pc < 0x4ffffff0))) {
+                kprintf("[PI4000]  Code");
+                for (int i = 0; i < 8; i++) {
+                    uint16_t v = *(volatile uint16_t *)(uintptr_t)(pc + 2u * (uint32_t)i);
+                    kprintf(" %04x", (unsigned)(uint16_t)((v >> 8) | (v << 8)));
+                }
+                kprintf("\n");
+            }
+        }
+    }
+
     D(kprintf("[JIT:SYS] Fage fault: opcode %08x, %s %p size %d\n", opcode, "write to", far, size));
 
     /**** MISC ****/
