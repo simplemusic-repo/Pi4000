@@ -2043,7 +2043,23 @@ static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJE
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
 /* Pi4000: Bluetooth controllers (bm_bt.c) */
-static const uint8_t osd_list_bt[] = { OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED };
+/* the controllers found appear only once the search is over, as rows named
+   after them (bm_bt.c) - the list changes with that */
+static uint8_t osd_list_bt[8];
+static const uint8_t *osd_bt_rows(int *n)
+{
+    extern int bm_bt_found(void), bm_bt_scanning(void);
+    int k = 0;
+    osd_list_bt[k++] = OI_BT_STATE;
+    osd_list_bt[k++] = OI_BT_SCAN;
+    if (!bm_bt_scanning()) {
+        int f = bm_bt_found();
+        for (int i = 0; i < f && i < 4; i++) osd_list_bt[k++] = (uint8_t)(OI_BT_DEV0 + i);
+    }
+    osd_list_bt[k++] = OI_BT_PAIRED;
+    *n = k;
+    return osd_list_bt;
+}
 static int osd_bt_forget;           /* Gekoppelt: second Enter forgets them all */
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
@@ -2060,8 +2076,16 @@ static int osd_act_result;          /* last action: 1 ok, <0 error    */
 #include "bm_cfg.h"
 #include "bm_version.h"
 static int osd_en(void) { return bm_osd_lang_en(); }
-static const char *osd_lbl(int item) { return osd_en() ? osd_label[item] : osd_label_de[item]; }
-static int osd_item(void) { return osd_list[osd_row < osd_list_n ? osd_row : 0]; }
+static void osd_bt_refresh(void);
+static const char *osd_lbl(int item)
+{
+    if (item >= OI_BT_DEV0 && item <= OI_BT_DEV3) {       /* Pi4000: the controller's own name */
+        extern const char *bm_bt_found_name(int i);
+        return bm_bt_found_name(item - OI_BT_DEV0);
+    }
+    return osd_en() ? osd_label[item] : osd_label_de[item];
+}
+static int osd_item(void) { osd_bt_refresh(); return osd_list[osd_row < osd_list_n ? osd_row : 0]; }
 
 /* Size (RTG Imageov): koliko se framea pokazuje - FULL zadržava igrin
    border, pa ga Fill i dalje pokazuje oko slike; 640x256 ili Auto ispune
@@ -2319,11 +2343,17 @@ static void osd_value_text(int item, char *buf)
     case OI_BT_SCAN: {
         extern int bm_bt_ready(void), bm_bt_scanning(void), bm_bt_scan_left(void);
         if (!bm_bt_ready()) { s = "-"; break; }
-        if (bm_bt_scanning()) {
-            const char *t = osd_en() ? "searching " : "sucht ";
+        if (bm_bt_scanning()) {                        /* sucht, sucht., sucht.., sucht... */
+            uint64_t c, f;
+            __asm__ volatile("mrs %0, cntvct_el0" : "=r"(c));
+            __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+            int dots = f ? (int)((c / (f * 4 / 10)) % 4) : 3;
+            const char *t = osd_en() ? "searching" : "sucht";
             char *p = buf;
             while (*t) *p++ = *t++;
-            p = osd_num(p, bm_bt_scan_left()); *p++ = ' '; *p++ = 's'; *p = 0;
+            for (int i = 0; i < 3; i++) *p++ = i < dots ? '.' : ' ';
+            *p = 0;
+            (void)bm_bt_scan_left;
             return;
         }
         s = "Enter"; break;
@@ -2331,8 +2361,8 @@ static void osd_value_text(int item, char *buf)
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
         extern const char *bm_bt_found_name(int i);
-        int i = item - OI_BT_DEV0;
-        s = i < bm_bt_found() ? bm_bt_found_name(i) : "-";
+        (void)bm_bt_found_name;
+        s = item - OI_BT_DEV0 < bm_bt_found() ? (osd_en() ? "Enter = pair" : "Enter = koppeln") : "";
         break;
     }
     case OI_BT_PAIRED: {
@@ -2556,7 +2586,7 @@ static void osd_change(int item, int dir)
     case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
     case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;
     case OI_BT_STATE: return;
-    case OI_BT_SCAN: { extern void bm_bt_scan(void); bm_bt_scan(); return; }
+    case OI_BT_SCAN: { extern void bm_bt_scan(void); extern int bm_bt_scanning(void); if (!bm_bt_scanning()) bm_bt_scan(); return; }
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
         extern void bm_bt_pair(int i);
@@ -2639,9 +2669,17 @@ static const uint8_t *osd_cat_list(int cat, int *n)
     case OI_CAT_DRIVES:  *n = (int)sizeof osd_list_drives;  return osd_list_drives;
     case OI_CAT_PAD:     *n = (int)sizeof osd_list_pad;     return osd_list_pad;
     case OI_CAT_SOUND:   *n = (int)sizeof osd_list_sound;   return osd_list_sound;
-    case OI_CAT_BT:      *n = (int)sizeof osd_list_bt;      return osd_list_bt;
+    case OI_CAT_BT:      return osd_bt_rows(n);
     default:             *n = (int)sizeof osd_list_top;     return osd_list_top;
     }
+}
+
+static void osd_bt_refresh(void)
+{
+    if (!osd_level || osd_cat != OI_CAT_BT) return;
+    int was = osd_list_n;
+    osd_list = osd_bt_rows(&osd_list_n);
+    if (osd_list_n != was && osd_row >= osd_list_n) osd_row = osd_list_n - 1;
 }
 
 static void osd_show(int level, int cat, int row)
@@ -2895,6 +2933,7 @@ static void osd_move(int d)
     }
     osd_reset_confirm = 0; osd_adf_result = 0; osd_confirm = 0;
     if (osd_act_result >= 1) osd_act_result = 0;
+    osd_bt_refresh();
     osd_row = (osd_row + osd_list_n + d) % osd_list_n;
     if (osd_level == 0 && osd_item() == OI_CAT_DRIVES && !osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; }
 }
@@ -3593,7 +3632,7 @@ static void osd_draw(const struct osd_fb *f)
     } else {
         int n;
         const uint8_t *rows = osd_level ? osd_list : osd_cat_list(left_item, &n);
-        if (osd_level) n = osd_list_n;
+        if (osd_level) { osd_bt_refresh(); rows = osd_list; n = osd_list_n; }
         int lab = 0;
         for (int r = 0; r < n; r++) { int l = osd_len(osd_lbl(rows[r])); if (l > lab) lab = l; }
         lab += 2;

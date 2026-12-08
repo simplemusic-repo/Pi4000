@@ -1242,8 +1242,15 @@ int  bm_bt_ready(void) { return st == ST_READY; }
 int  bm_bt_scanning(void) { return scanning; }
 int  bm_bt_scan_left(void) { uint64_t t = now_ms(); return scanning && scan_end > t ? (int)((scan_end - t + 999) / 1000) : 0; }
 int  bm_bt_found(void) { return nfound; }
-const char *bm_bt_found_name(int i) { return i >= 0 && i < nfound ? (found[i].name[0] ? found[i].name : "...") : ""; }
+const char *bm_bt_found_name(int i)
+{
+    static char a[4][20];
+    if (i < 0 || i >= nfound) return "";
+    if (found[i].name[0]) return found[i].name;
+    if (i < 4) { addr_text(a[i], found[i].addr); return a[i]; }   /* the name is still being asked */
+    return "?";
+}
 int  bm_bt_paired(void) { return nkeys; }
-void bm_bt_scan(void) { req_scan = 1; }
+void bm_bt_scan(void) { if (st != ST_READY) return; req_scan = 1; scanning = 1; scan_end = now_ms() + 10240; }
 void bm_bt_pair(int i) { req_pair = i; }
 void bm_bt_forget(void) { req_forget = 1; }
