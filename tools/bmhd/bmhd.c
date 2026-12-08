@@ -897,8 +897,11 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
 LONG dev_open(struct BMHDDev *d, struct IOStdReq *io, ULONG unit, ULONG flags)
 {
     (void)flags;
-    if (!d->mb || unit >= d->mb->units || unit >= BMHD_UNITS || !d->mb->unit_info[unit].present ||
-        (d->mb->unit_info[unit].flags & BMHD_UF_FOLDER)) {
+    /* folder units open too: AROS's strap opens the boot node's device and
+       asks TD_CHANGESTATE before it boots from it - a failed open meant
+       "no disk" and AROS never started from a folder drive. Block commands
+       on a folder unit are refused in dev_beginio. */
+    if (!d->mb || unit >= d->mb->units || unit >= BMHD_UNITS || !d->mb->unit_info[unit].present) {
         io->io_Error = IOERR_OPENFAIL;
         return IOERR_OPENFAIL;
     }
@@ -935,7 +938,13 @@ void dev_beginio(struct BMHDDev *d, struct IOStdReq *io)
     volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
     LONG err = 0;
     io->io_Error = 0;
-    switch (io->io_Command) {
+    UWORD cmd = io->io_Command;
+    if ((ui->flags & BMHD_UF_FOLDER) &&
+        (cmd == CMD_READ || cmd == CMD_WRITE || cmd == TD_FORMAT || cmd == TD_READ64 || cmd == TD_WRITE64 ||
+         cmd == TD_FORMAT64 || cmd == NSCMD_TD_READ64 || cmd == NSCMD_TD_WRITE64 || cmd == NSCMD_TD_FORMAT64 ||
+         cmd == TD_GETGEOMETRY))
+        cmd = 0xffff;                                 /* a folder has no blocks */
+    switch (cmd) {
     case CMD_READ: case CMD_WRITE: case TD_FORMAT:
     case TD_READ64: case TD_WRITE64: case TD_FORMAT64:
     case NSCMD_TD_READ64: case NSCMD_TD_WRITE64: case NSCMD_TD_FORMAT64: {
