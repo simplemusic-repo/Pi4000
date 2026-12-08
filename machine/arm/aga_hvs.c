@@ -1901,7 +1901,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1912,7 +1912,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga reset", "Soft H", "Soft V", "Close",
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
-    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo",
+    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives",
 };
@@ -1924,7 +1924,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
-    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo",
+    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke",
 };
@@ -1938,7 +1938,7 @@ static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_CHIPS
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
-                                            OI_SOFT_H, OI_SOFT_V, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
@@ -2096,6 +2096,15 @@ static void osd_value_text(int item, char *buf)
         s = (osd_en() ? en : de)[bm_osd_kbjoy() & 3];
         break;
     }
+    case OI_HDMIMODE: {
+        const char *t = bm_osd_hdmi_native() ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
+                                             : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
+        char *p = buf;
+        while (*t) *p++ = *t++;
+        if (bm_osd_hdmi_changed()) { t = osd_en() ? " (restart)" : " (Neustart)"; while (*t) *p++ = *t++; }
+        *p = 0;
+        return;
+    }
     case OI_FLTURBO: s = bm_osd_turbo() ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_PICLOCK: {           /* "80% (960 MHz)" */
         char *p = osd_num(buf, bm_osd_clock_pct());
@@ -2251,6 +2260,7 @@ static void osd_change(int item, int dir)
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
     case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
+    case OI_HDMIMODE: bm_osd_hdmi_native_set(!bm_osd_hdmi_native()); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
         /* Pi4000: no pause by the menu any more (Shift+F11) */
@@ -2402,7 +2412,7 @@ static void flp_enter(void)
     if (flp_drive == FT_RESET) {                 /* RESET: one Enter, like BMCA */
         osd_set_open(0);
         frf_vcia_guest_soft_reset_request();
-        toast("RESET", 0);
+        toast("Reset", 0);
         return;
     }
     int e = flp_entry(flp_row);
@@ -2410,7 +2420,7 @@ static void flp_enter(void)
         if (aga_disk_drive_dirty(flp_drive)) { flp_msg = -2; return; }
         bm_flp_eject(flp_drive);
         osd_set_open(0);
-        toast(df[flp_drive], osd_en() ? "EJECTED" : "AUSGEWORFEN");
+        toast(df[flp_drive], osd_en() ? "ejected" : "ausgeworfen");
         return;
     }
     if (e == FLP_UP) { bm_flp_up(); flp_row = 0; flp_msg = 0; return; }
@@ -2608,8 +2618,8 @@ int aga_osd_key(int code, int up)
         if (!up) {
             osd_paused = !osd_paused;
             frf_osd_set_cpu_pause(osd_paused || osd_open);
-            if (osd_en()) toast(osd_paused ? "PAUSE - SHIFT+F11 GOES ON" : "RUNNING", "");
-            else toast(osd_paused ? "PAUSE - SHIFT+F11 GEHT WEITER" : "LAEUFT WEITER", "");
+            if (osd_en()) toast(osd_paused ? "Pause - Shift+F11 goes on" : "Running", "");
+            else toast(osd_paused ? "Pause - Shift+F11 geht weiter" : "Laeuft weiter", "");
         }
         return 1;
     }
@@ -3249,11 +3259,11 @@ static int osd_enabled(void)
 static void osd_paint(const struct osd_fb *f)
 {
     if (osd_open) { osd_draw(f); return; }
-    if (toast_on()) {                    /* BMCA-style toast, bottom left */
+    if (toast_on()) {                    /* BMCA's toast: bottom centre, white frame */
         int l = osd_len(toast_text);
         int w = l * OSD_CW + 16, h = OSD_CH + 8;
-        int x = f->x0 + 12, y = f->y0 + f->h - h - 12;
-        osd_fill(f, x - 2, y - 2, w + 4, h + 4, 0xffff8800u);
+        int x = f->x0 + (f->w - w) / 2, y = f->y0 + f->h - h - 3 * OSD_CH;
+        osd_fill(f, x - 2, y - 2, w + 4, h + 4, 0xffffffffu);
         osd_fill(f, x, y, w, h, 0xff0055aau);
         osd_text(f, x + 8, y + 4, toast_text, 0xffffffffu);
     }

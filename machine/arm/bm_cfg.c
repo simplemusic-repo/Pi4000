@@ -490,6 +490,7 @@ static int load_rom(int k)
    runs, so the line is rewritten there. Only CEA modes the image uses:
    1080p 31 <-> 16, 720p 19 <-> 4. Returns 1 when config.txt was changed.
    Leaves partition 2 mounted again. */
+static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 1 = the monitor's own mode (hdmi_group=0) */
 static int sync_hdmi(int ntsc)
 {
     int changed = 0;
@@ -500,6 +501,23 @@ static int sync_hdmi(int ntsc)
         if (t && bm_fat_read(&f, t, f.size) == (int)f.size) {
             t[len] = 0;
             int grp = kv_int(t, "hdmi_group", 0), mode = kv_int(t, "hdmi_mode", 0), want = mode;
+            /* Pi4000: "Monitor in its own resolution" (hdmi_group=0, the
+               firmware takes the EDID's mode) or 1080p 50/60 Hz (group 1) */
+            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = grp == 0;
+            int want_grp = hdmi_native ? 0 : 1;
+            if (want_grp != grp && (grp == 0 || grp == 1)) {
+                kv_set(t, &len, cap, "hdmi_group", want_grp ? "1" : "0");
+                if (want_grp == 1 && mode != 31 && mode != 16 && mode != 19 && mode != 4) {
+                    kv_set(t, &len, cap, "hdmi_mode", ntsc ? "16" : "31");
+                    mode = want = ntsc ? 16 : 31;
+                }
+                if (bm_fat_rewrite(&f, t, len) == 0) {
+                    changed = 1;
+                    kprintf("[BM-CFG] config.txt: hdmi_group %d -> %d (%s)\n", grp, want_grp,
+                            want_grp ? "1080p" : "Monitor-Aufloesung");
+                }
+                grp = want_grp;
+            }
             if (grp == 1) {
                 if (ntsc)  want = mode == 31 ? 16 : mode == 19 ? 4 : mode;
                 else       want = mode == 16 ? 31 : mode == 4 ? 19 : mode;
@@ -1064,9 +1082,12 @@ const char *bm_osd_model_name(int i)
 }
 int  bm_osd_model(void) { return sel_cfg; }
 int  bm_osd_model_changed(void) { return sel_cfg != cur_cfg; }
+int  bm_osd_hdmi_native(void) { return hdmi_native > 0; }
+int  bm_osd_hdmi_changed(void) { return hdmi_native != hdmi_native_boot; }
+void bm_osd_hdmi_native_set(int on) { if (hdmi_native >= 0) hdmi_native = !!on; }
 int  bm_osd_needs_restart(void)
 {
-    return sel_cfg != cur_cfg || hd_changed || nfloppy != nfloppy_boot ||
+    return sel_cfg != cur_cfg || hd_changed || nfloppy != nfloppy_boot || hdmi_native != hdmi_native_boot ||
            msys.kick != msys_boot.kick || msys.ecs != msys_boot.ecs ||
            msys.ntsc != msys_boot.ntsc || msys.chip_kb != msys_boot.chip_kb || msys.z3_mb != msys_boot.z3_mb;
 }
