@@ -1904,7 +1904,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
-       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED,
+       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1916,7 +1916,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
-    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed",
+    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller",
 };
@@ -1929,7 +1929,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
-    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo",
+    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller",
 };
@@ -1948,13 +1948,13 @@ static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one ma
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
-                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_STEREO, OI_AUDIO_OUT, OI_HUD };
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER, OI_AUDIO_OUT, OI_HUD };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
-static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
+static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_HDFNEW };
 static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row */
 #define OSD_LIST(a) a, (int)sizeof(a)
 static const uint8_t *osd_list = osd_list_top;
@@ -2136,6 +2136,30 @@ static void osd_value_text(int item, char *buf)
         break;
     }
     case OI_MOUSE_SPEED: { char *p = osd_num(buf, bm_osd_mouse_pct()); *p++ = '%'; *p = 0; return; }
+    case OI_HDFNEW: {            /* "100 MB", "Anlegen 40%", "Neu1.hdf angelegt" */
+        uint32_t done; const char *nm;
+        int st = bm_osd_hdfnew_state(&done, &nm), mb = bm_osd_hdfnew_mb();
+        char *p = buf;
+        const char *t;
+        if (st == 1) {
+            t = osd_en() ? "making " : "wird angelegt ";
+            while (*t) *p++ = *t++;
+            p = osd_num(p, (int)(done * 100u / (uint32_t)mb)); *p++ = '%'; *p = 0;
+            return;
+        }
+        if (st == 2) { while (*nm && p < buf + 20) *p++ = *nm++; t = osd_en() ? " made" : " angelegt"; while (*t) *p++ = *t++; *p = 0; return; }
+        if (st < 0) { t = osd_en() ? "error " : "Fehler "; while (*t) *p++ = *t++; osd_num(p, -st); return; }
+        p = osd_num(p, mb >= 1000 ? mb / 1000 : mb);
+        t = mb >= 1000 ? " GB  Enter" : " MB  Enter";
+        while (*t) *p++ = *t++;
+        *p = 0;
+        return;
+    }
+    case OI_AFILTER: {           /* the A500's / the A1200's (= A4000's) low-pass, HDMI */
+        static const char *const de[3] = { "Aus", "A500", "A1200/A4000 (LED)" }, *const en[3] = { "Off", "A500", "A1200/A4000 (LED)" };
+        s = (osd_en() ? en : de)[bm_osd_afilter() % 3];
+        break;
+    }
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         if (osd_learn == item) { s = osd_en() ? "press a button..." : "Taste druecken..."; break; }
@@ -2333,6 +2357,8 @@ static void osd_change(int item, int dir)
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; bm_pad_port1 = !bm_pad_port1; return; }
     case OI_STEREO: bm_osd_stereo_set((bm_osd_stereo() + 5 + dir) % 5); return;
     case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
+    case OI_HDFNEW: bm_osd_hdfnew_step(dir); return;
+    case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
     case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: {
         extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto;
         volatile int *b = item == OI_PAD_FIRE ? &bm_pad_fire : item == OI_PAD_FIRE2 ? &bm_pad_fire2
@@ -2410,6 +2436,8 @@ static void osd_show(int level, int cat, int row)
     osd_level = level;
     osd_cat = cat;
     osd_list = osd_cat_list(level ? cat : 0, &osd_list_n);
+    {   extern volatile int osd_hd_rescan_req;
+        if (osd_hd_rescan_req) { osd_hd_rescan_req = 0; osd_hd_scanned = 0; } }
     if (level && cat == OI_CAT_DRIVES && !osd_hd_scanned) { bm_osd_hd_scan(); osd_hd_scanned = 1; }
     osd_row = row >= 0 && row < osd_list_n ? row : 0;
     osd_confirm = 0;
@@ -2633,6 +2661,7 @@ static void osd_enter(void)
         return;
     }
     if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP) return;
+    if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
     else osd_change(it, +1);

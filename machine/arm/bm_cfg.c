@@ -84,7 +84,9 @@ volatile int bm_pad_fire = 1, bm_pad_fire2 = 2, bm_pad_up, bm_pad_auto, bm_pad_r
              bm_pad_port1, bm_kb_auto;
 volatile uint32_t bm_pad_raw;             /* buttons held on the first pad, for learning */
 static int    floppy_turbo = 1;
-static int    stereo_i;                   /* Pi4000: 0 Amiga 100 %, 75, 50, 25, 4 mono (ini stereo=) */
+volatile int  osd_hd_rescan_req;          /* a new .hdf: the DHn lists read amiga/hdf again */
+static int    stereo_i;
+static int    afilter;                    /* Pi4000: 0 off, 1 A500, 2 A1200/A4000 LED filter (ini filter=) */                   /* Pi4000: 0 Amiga 100 %, 75, 50, 25, 4 mono (ini stereo=) */
 volatile int  bm_mouse_pct = 100;         /* Pi4000: mouse speed 50..200 % (ini maus=) */  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
 static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
 static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
@@ -598,6 +600,8 @@ void bm_cfg_boot(void)
                 }
                 if (bm_pad_rate > 2) bm_pad_rate = 1;
             }
+            kv_get(ini_text, "filter", c, sizeof c);
+            afilter = ieq(c, "a500") ? 1 : ieq(c, "a1200") || ieq(c, "led") ? 2 : 0;
             kv_get(ini_text, "stereo", c, sizeof c);
             if (c[0] >= '0' && c[0] <= '4') stereo_i = c[0] - '0';
             kv_get(ini_text, "maus", c, sizeof c);
@@ -1080,6 +1084,55 @@ int bm_flp_new_blank(void)
     return -5;
 }
 
+/* Pi4000, F11 > Laufwerke > Neue Festplatte: an empty .hdf in amiga/hdf
+   (NeuN.hdf), zeros, 8 MB a round on core 2 so nothing stands still for
+   long. Then DHn picks it and AmigaOS formats it. */
+static const int hdfn_sizes[6] = { 50, 100, 250, 500, 1000, 2000 };
+static int hdfn_i = 1;
+static volatile int hdfn_state;           /* 0 idle, 1 writing, 2 done, <0 error */
+static volatile uint32_t hdfn_done_mb;
+static bm_file_t hdfn_f;
+static char hdfn_name[24];
+int  bm_osd_hdfnew_mb(void) { return hdfn_sizes[hdfn_i]; }
+void bm_osd_hdfnew_step(int dir) { if (hdfn_state != 1) { hdfn_i = (hdfn_i + 6 + dir) % 6; hdfn_state = 0; } }
+int  bm_osd_hdfnew_state(uint32_t *done_mb, const char **name) { *done_mb = hdfn_done_mb; *name = hdfn_name; return hdfn_state; }
+void bm_osd_hdfnew_start(void)            /* core 3 (menu): the file; core 2 fills it */
+{
+    if (hdfn_state == 1 || !sd_ok) return;
+    bm_file_t d, f;
+    if (bm_fat_find("amiga/hdf", &d) && bm_fat_create("amiga", "hdf", 1, &d)) { hdfn_state = -1; return; }
+    for (int n = 1; n < 1000; n++) {
+        char *q = hdfn_name;
+        const char *t = "Neu";
+        while (*t) *q++ = *t++;
+        q = itoa_s(q, n);
+        t = ".hdf"; while (*t) *q++ = *t++;
+        *q = 0;
+        char p[64];
+        path2(p, sizeof p, "amiga/hdf/", hdfn_name);
+        if (!bm_fat_find(p, &f)) continue;
+        if (bm_fat_create("amiga/hdf", hdfn_name, 0, &hdfn_f)) { hdfn_state = -2; return; }
+        hdfn_done_mb = 0;
+        __atomic_store_n(&hdfn_state, 1, __ATOMIC_RELEASE);
+        kprintf("[BM-CFG] neue Festplatte %s, %d MB\n", hdfn_name, hdfn_sizes[hdfn_i]);
+        return;
+    }
+    hdfn_state = -3;
+}
+void bm_hdfnew_service(void)              /* core 2 */
+{
+    if (__atomic_load_n(&hdfn_state, __ATOMIC_ACQUIRE) != 1) return;
+    uint32_t want = (uint32_t)hdfn_sizes[hdfn_i];
+    uint32_t next = hdfn_done_mb + 8u > want ? want : hdfn_done_mb + 8u;
+    if (bm_fat_truncate(&hdfn_f, (uint64_t)next << 20)) {
+        kprintf("[BM-CFG] neue Festplatte: Karte voll oder Fehler bei %u MB\n", hdfn_done_mb);
+        hdfn_state = -4;
+        return;
+    }
+    hdfn_done_mb = next;
+    if (next >= want) { hdfn_state = 2; osd_hd_rescan_req = 1; kprintf("[BM-CFG] neue Festplatte fertig\n"); }
+}
+
 int bm_flp_insert(int i, int drive)
 {
     if (drive < 0 || drive > 3 || i < 0 || i >= nflp || flp[i].dir) return -1;
@@ -1125,6 +1178,7 @@ static void boot_floppy(int d, const char *v)
 
 void bm_osd_turbo_set(int on);
 void bm_osd_stereo_set(int i);
+void bm_osd_afilter_set(int m);
 void bm_cfg_boot_late(void)
 {
     extern void aga_chipset_ecs(int mode);
@@ -1142,6 +1196,7 @@ void bm_cfg_boot_late(void)
     }
     bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
     bm_osd_stereo_set(stereo_i);
+    bm_osd_afilter_set(afilter);
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
@@ -1264,6 +1319,13 @@ uint32_t bm_pad_map(uint32_t raw, int first, int *up, int *autof)
     *autof = HELD(au);
     #undef HELD
     return l;
+}
+int  bm_osd_afilter(void) { return afilter; }
+void bm_osd_afilter_set(int m)
+{
+    extern void aga_hdmi_filter(int mode);
+    afilter = m < 0 || m > 2 ? 0 : m;
+    aga_hdmi_filter(afilter);                 /* HF_OFF 0, HF_A500 1, HF_A1200 2 */
 }
 int  bm_osd_stereo(void) { return stereo_i; }
 void bm_osd_stereo_set(int i)
@@ -1429,7 +1491,8 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
     {   char b[16]; b[0] = (char)('0' + stereo_i); b[1] = 0; kv_set(ini_text, &ini_len, 4096, "stereo", b);
-        itoa_s(b, bm_mouse_pct); kv_set(ini_text, &ini_len, 4096, "maus", b); }
+        itoa_s(b, bm_mouse_pct); kv_set(ini_text, &ini_len, 4096, "maus", b);
+        kv_set(ini_text, &ini_len, 4096, "filter", afilter == 1 ? "a500" : afilter == 2 ? "a1200" : "off"); }
     {   char b[16];
         static const char *const k[5] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate" };
         volatile int *v[5] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate };
