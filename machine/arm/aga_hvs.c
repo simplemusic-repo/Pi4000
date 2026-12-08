@@ -435,6 +435,41 @@ out:
 
 static int mbox_call(void) { return mbox_call_on(req, MBOX_BUF_BYTES, 1); }
 
+/* Pi4000: everything about the ARM clock in one property call, through the
+   same lock as every other mailbox user here. bm_clock_service (core 2) used
+   Emu68's own FBReq calls, which neither take this lock nor check whose
+   answer they get: next to the menu's temperature reading (core 3) or the
+   boot code (core 0) they read someone else's numbers ("Hoechsttakt 1080" -
+   the screen height). set_hz 0: read only. */
+static uint32_t clk_storage[48] __attribute__((aligned(64)));
+int aga_arm_clock(uint32_t set_hz, uint32_t *cur, uint32_t *mx, uint32_t *mn,
+                  uint32_t *meas, int *temp_c, uint32_t *thr)
+{
+    uint32_t *b = clk_storage;
+    int c = 1;
+    b[c++] = 0;
+    if (set_hz) {
+        b[c++] = LE32(0x38002); b[c++] = LE32(12); b[c++] = 0;     /* SET_CLOCK_RATE */
+        b[c++] = LE32(3); b[c++] = LE32(set_hz); b[c++] = 0;       /* ARM, rate, turbo as usual */
+    }
+    b[c++] = LE32(0x30004); b[c++] = LE32(8); b[c++] = 0; int pmx = c; b[c++] = LE32(3); b[c++] = 0;
+    b[c++] = LE32(0x30007); b[c++] = LE32(8); b[c++] = 0; int pmn = c; b[c++] = LE32(3); b[c++] = 0;
+    b[c++] = LE32(0x30002); b[c++] = LE32(8); b[c++] = 0; int pcu = c; b[c++] = LE32(3); b[c++] = 0;
+    b[c++] = LE32(0x30047); b[c++] = LE32(8); b[c++] = 0; int pme = c; b[c++] = LE32(3); b[c++] = 0;
+    b[c++] = LE32(0x30006); b[c++] = LE32(8); b[c++] = 0; int pte = c; b[c++] = 0; b[c++] = 0;
+    b[c++] = LE32(0x30046); b[c++] = LE32(4); b[c++] = 0; int pth = c; b[c++] = 0;
+    b[c++] = 0;
+    b[0] = LE32(c << 2);
+    if (mbox_call_on(b, sizeof clk_storage, 1)) return -1;
+    if (mx)     *mx     = LE32(b[pmx + 1]);
+    if (mn)     *mn     = LE32(b[pmn + 1]);
+    if (cur)    *cur    = LE32(b[pcu + 1]);
+    if (meas)   *meas   = LE32(b[pme + 1]);
+    if (temp_c) *temp_c = (int)((LE32(b[pte + 1]) + 500) / 1000);
+    if (thr)    *thr    = LE32(b[pth]);
+    return 0;
+}
+
 /* Firmwareov pogled na SoC: temperatura (milistupnjevi) i GET_THROTTLED
    bitovi - 0 under-voltage sada, 1 frekvencija ograničena sada, 2 throttled
    sada, 3 soft temperature limit sada; bitovi 16-19 isto od boota. Neovisno

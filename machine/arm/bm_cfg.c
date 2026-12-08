@@ -1392,34 +1392,54 @@ void bm_osd_clock_set(int pct)
     pi_clock_pct = pct;
     __atomic_store_n(&pi_clock_req, 1, __ATOMIC_RELEASE);
 }
-void bm_clock_service(void)              /* core 2: the mailbox is used from here */
+void bm_clock_service(void)              /* core 2 */
 {
-    if (!__atomic_exchange_n(&pi_clock_req, 0, __ATOMIC_ACQ_REL)) {
-        if (!pi_clock_mhz) {
-            extern uint32_t get_clock_rate(uint32_t);
-            pi_clock_mhz = get_clock_rate(3) / 1000000u;
-        }
-        return;
+    /* Pi4000: set the clock and watch it - every 2 s the firmware is asked
+       what the ARM really runs at, how warm it is and whether it holds the
+       clock back (GET_THROTTLED). A Pi 3 that reaches about 80 C is slowed
+       down by its firmware whatever was set: Turrican 2 smooth after a cold
+       start, stuttering minutes later "even at 100 %". Changes go to the log. */
+    extern int aga_arm_clock(uint32_t set_hz, uint32_t *cur, uint32_t *mx, uint32_t *mn,
+                             uint32_t *meas, int *temp_c, uint32_t *thr);
+    static uint64_t next;
+    static uint32_t mx_known, last_thr = ~0u, last_meas;
+    static int last_temp_band = -1;
+    uint64_t now, f;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(now));
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    if (now < 10 * f) return;                          /* boot: core 0 still uses the mailbox */
+    int pend = __atomic_load_n(&pi_clock_req, __ATOMIC_ACQUIRE);
+    if (!pend && now < next) return;
+    next = now + 2 * f;
+    uint32_t cur = 0, mx = 0, mn = 0, meas = 0, thr = 0;
+    int temp = -1;
+    uint32_t want = 0;
+    if (pend && mx_known) {
+        want = (uint32_t)((uint64_t)mx_known * (uint32_t)pi_clock_pct / 100u);
+        want -= want % 1000000u;
+        if (want < 600000000u) want = 600000000u;
     }
-    extern uint32_t get_max_clock_rate(uint32_t), get_min_clock_rate(uint32_t),
-                    set_clock_rate(uint32_t, uint32_t), get_clock_rate(uint32_t);
-    uint32_t mx = get_max_clock_rate(3), mn = get_min_clock_rate(3);
-    /* v0.45-v0.47 read 0 here (stale cache, support_rpi.c): every setting,
-       100 % too, then became the firmware's least - 600 MHz, and the Amiga
-       ran at 46 pictures a second instead of 50: music too slow, notes too
-       long (Turrican 2/3). Never trust an implausible answer. */
-    if (mx < 600000000u || mx > 2000000000u) {
-        kprintf("[BM-CFG] Pi-Takt: Hoechsttakt unlesbar (%u), bleibt\n", mx);
-        return;
+    if (aga_arm_clock(want, &cur, &mx, &mn, &meas, &temp, &thr)) return;
+    if (mx >= 600000000u && mx <= 2000000000u) mx_known = mx;
+    else return;                                       /* not a real answer */
+    if (pend && want) {
+        __atomic_store_n(&pi_clock_req, 0, __ATOMIC_RELEASE);
+        kprintf("[BM-CFG] Pi-Takt %d %%: %u MHz eingestellt (hoechstens %u)\n",
+                pi_clock_pct, cur / 1000000u, mx / 1000000u);
     }
-    if (mn < 100000000u || mn > mx) mn = 0;
-    uint32_t want = (uint32_t)((uint64_t)mx * (uint32_t)pi_clock_pct / 100u);
-    want -= want % 1000000u;
-    if (mn && want < mn) want = mn;
-    set_clock_rate(3, want);
-    pi_clock_mhz = get_clock_rate(3) / 1000000u;
-    kprintf("[BM-CFG] Pi-Takt %d %%: %u MHz (hoechstens %u, mindestens %u)\n",
-            pi_clock_pct, pi_clock_mhz, mx / 1000000u, mn / 1000000u);
+    pi_clock_mhz = cur / 1000000u;
+    int band = temp < 0 ? -1 : temp / 5;
+    uint32_t m = (meas + 500000u) / 1000000u;
+    int jump = (m > last_meas ? m - last_meas : last_meas - m) >= 50;
+    if ((thr & 0xFu) != (last_thr & 0xFu) || jump || (band != last_temp_band && temp >= 70)) {
+        kprintf("[BM-CFG] Pi: %u MHz gemessen (eingestellt %u), %d C%s%s%s%s\n",
+                m, pi_clock_mhz, temp,
+                (thr & 1) ? ", Unterspannung" : "",
+                (thr & 2) ? ", Takt begrenzt" : "",
+                (thr & 4) ? ", gedrosselt" : "",
+                (thr & 8) ? ", Temperaturgrenze" : "");
+    }
+    last_thr = thr; last_meas = m; last_temp_band = band;
 }
 void bm_osd_pause_set(int on) { pause_on = !!on; }
 int  bm_osd_audio_jack(void) { return audio_jack; }
