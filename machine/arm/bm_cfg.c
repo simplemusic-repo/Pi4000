@@ -75,6 +75,7 @@ static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
 static int    lang_en;
 static int    pause_on = 1;     /* Amiga stands still while a menu is open */
+static int    floppy_turbo = 1;  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
 static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
 static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
 static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
@@ -556,6 +557,8 @@ void bm_cfg_boot(void)
             if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "audio", c, sizeof c);
             if (c[0]) audio_jack = !ieq(c, "hdmi");
+            kv_get(ini_text, "turbo", c, sizeof c);
+            if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
             kv_get(ini_text, "takt", c, sizeof c);
             if (c[0]) {
                 int v = 0;
@@ -1012,6 +1015,7 @@ static void boot_floppy(int d, const char *v)
         kprintf("[BM-CFG] floppy%d: %s not found in amiga/adf\n", d, b);
 }
 
+void bm_osd_turbo_set(int on);
 void bm_cfg_boot_late(void)
 {
     extern void aga_chipset_ecs(int mode);
@@ -1027,6 +1031,7 @@ void bm_cfg_boot_late(void)
         nfloppy = nfloppy_boot = n < 1 ? 1 : n > 4 ? 4 : n;
         aga_disk_ndrives = nfloppy;
     }
+    bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
@@ -1125,6 +1130,13 @@ void bm_osd_lang_set(int en) { lang_en = !!en; }
 int  bm_osd_sd_ok(void) { return sd_ok; }
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
+int  bm_osd_turbo(void) { return floppy_turbo; }
+void bm_osd_turbo_set(int on)
+{
+    extern int aga_disk_turbo;
+    floppy_turbo = !!on;
+    aga_disk_turbo = floppy_turbo ? 64 : 1;
+}
 /* Pi4000: the Pi's ARM clock, 100 90 80 70 60 % of the most the firmware
    allows (never below its minimum). Set at once by core 2, kept by Save. */
 static volatile uint32_t pi_clock_mhz;
@@ -1262,6 +1274,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
+    kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
     {   char t[4] = { (char)('0' + pi_clock_pct / 100), (char)('0' + pi_clock_pct / 10 % 10), (char)('0' + pi_clock_pct % 10), 0 };
         kv_set(ini_text, &ini_len, 4096, "takt", pi_clock_pct == 100 ? "100" : t + 1); }
     kv_set(ini_text, &ini_len, 4096, "audio", audio_jack ? "jack" : "hdmi");

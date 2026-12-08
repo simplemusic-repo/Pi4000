@@ -37,6 +37,12 @@
 
 /* BM-Amiga: how many drives are connected (nr_floppies of the .uae) */
 int aga_disk_ndrives = 4;
+/* Pi4000: floppy turbo. While disk DMA runs, the selected drive turns this
+   many times faster - a track that takes 200 ms comes in in about 3 ms, and
+   the sync search before it shrinks the same way. Without DMA (a loader
+   reading DSKBYTR itself, index timing between transfers) the disk turns at
+   its real speed, so such loaders see nothing unusual. 1 = off. */
+int aga_disk_turbo = 64;
 
 static disk_drive_t *cur_drive(aga_t *a)
 {
@@ -518,6 +524,8 @@ void dsk_line_tick(aga_t *a)
         int words=dr->sectors==11 ? DSK_WORDS_PER_LINE :
                                        2*DSK_WORDS_PER_LINE;
         if(i==reader) {
+            if(aga_disk_turbo>1 && d->dma_active && aga_dma_enabled(a,DMAF_DSKEN))
+                words*=aga_disk_turbo;
             for(int n=0;n<words;n++)head_word(a,dr);
         } else {
             /* Unselected drives still rotate and fire index pulses, but

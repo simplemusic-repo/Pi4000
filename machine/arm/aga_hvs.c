@@ -1901,7 +1901,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -1912,7 +1912,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga reset", "Soft H", "Soft V", "Close",
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM (Z3)", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
-    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock",
+    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo",
     "Save", "Defaults", "Restart", "Power off",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives",
 };
@@ -1924,7 +1924,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM (Z3)", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
-    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt",
+    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo",
     "Speichern", "Standard", "Neustart", "Ausschalten",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke",
 };
@@ -1944,7 +1944,7 @@ static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJE
 static const uint8_t osd_list_menu[] = { OI_LANG };
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
 /* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
-static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
+static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO };
 static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row */
 #define OSD_LIST(a) a, (int)sizeof(a)
 static const uint8_t *osd_list = osd_list_top;
@@ -2096,6 +2096,7 @@ static void osd_value_text(int item, char *buf)
         s = (osd_en() ? en : de)[bm_osd_kbjoy() & 3];
         break;
     }
+    case OI_FLTURBO: s = bm_osd_turbo() ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_PICLOCK: {           /* "80% (960 MHz)" */
         char *p = osd_num(buf, bm_osd_clock_pct());
         *p++ = '%';
@@ -2249,6 +2250,7 @@ static void osd_change(int item, int dir)
     case OI_HDINFO: case OI_KBINFO: case OI_KBTIME: return;
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
+    case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
     case OI_PAUSE:
         bm_osd_pause_set(!bm_osd_pause());
         /* Pi4000: no pause by the menu any more (Shift+F11) */
