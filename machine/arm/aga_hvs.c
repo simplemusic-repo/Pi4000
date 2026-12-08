@@ -673,8 +673,16 @@ int aga_video_init_at(uint8_t *fbmem_va, uintptr_t fbmem_phys)
         extern int get_edid_block(uint32_t block, uint8_t *out);
         static uint8_t ed[128];
         phys_w = phys_h = 0;
+        uint32_t pw = 0, ph = 0;
         if (get_edid_block(0, ed) == 0 && ed[0] == 0x00 && ed[1] == 0xff && ed[21] && ed[22]) {
-            uint32_t pw = ed[21], ph = ed[22];
+            pw = ed[21]; ph = ed[22];
+        } else {
+            /* Pi4000: monitor still silent after power-on - what the splash
+               found or remembered (amiga/monitor.txt, bm_splash.c) */
+            extern int bm_screen_cm(uint32_t *w, uint32_t *h);
+            if (bm_screen_cm(&pw, &ph)) pw = ph = 0;
+        }
+        if (pw && ph) {
             /* only when the panel's shape really differs from the signal's
                (more than 4 %) - TVs often report rounded sizes */
             uint64_t a = (uint64_t)pw * disp_h * 100, b = (uint64_t)ph * disp_w * 100;
@@ -1906,7 +1914,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
-       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_N };
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_N };
 static const char *const osd_label[OI_N] = {
     "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
     "Flicker fixer", "Monitor", "Save for this game", "State slot", "Save state",
@@ -1918,7 +1926,7 @@ static const char *const osd_label[OI_N] = {
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)",
     "Save", "Defaults", "Restart", "Power off",
-    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller",
+    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound",
 };
 static const char *const osd_label_de[OI_N] = {
     "Scanlines", "Form", "CRT-Maske", "Look", "Groesse", "Skalierung", "Helligkeit", "Gamma",
@@ -1931,13 +1939,13 @@ static const char *const osd_label_de[OI_N] = {
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)",
     "Speichern", "Standard", "Neustart", "Ausschalten",
-    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller",
+    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
+                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_MHZ, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
@@ -1948,7 +1956,9 @@ static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one ma
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM };   /* Fast RAM: always the most (bm_cfg.c) */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
-                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER, OI_AUDIO_OUT, OI_HUD };
+                                            OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
+/* Pi4000: everything about sound in an area of its own */
+static const uint8_t osd_list_sound[] = { OI_AUDIO_OUT, OI_HDMI_VOLUME, OI_STEREO, OI_AFILTER };
 static const uint8_t osd_list_floppy[] = { OI_DF_SLOT, OI_DF0_INSERT, OI_DF0_EJECT, OI_DF1_INSERT,
                                            OI_DF1_EJECT, OI_AMIGA_RESET };
 static const uint8_t osd_list_menu[] = { OI_LANG };
@@ -2237,7 +2247,7 @@ static void osd_value_text(int item, char *buf)
     case OI_ACT_OFF:     s = osd_confirm == OI_ACT_OFF ? (osd_en() ? "Enter = yes" : "Enter = ja") : ""; break;
     case OI_ACT_DEFAULT: s = osd_act_result == 1 ? "OK" : ""; break;
     case OI_CAT_SYSTEM: case OI_CAT_MEM: case OI_CAT_DISPLAY: case OI_CAT_FLOPPY: case OI_CAT_MENU: case OI_CAT_PAD:
-    case OI_CAT_DRIVES:
+    case OI_CAT_DRIVES: case OI_CAT_SOUND:
         s = ">"; break;
     case OI_NFLOPPY: {
         char *p = osd_num(buf, bm_osd_nfloppy());
@@ -2439,6 +2449,7 @@ static const uint8_t *osd_cat_list(int cat, int *n)
     case OI_CAT_MENU:    *n = (int)sizeof osd_list_menu;    return osd_list_menu;
     case OI_CAT_DRIVES:  *n = (int)sizeof osd_list_drives;  return osd_list_drives;
     case OI_CAT_PAD:     *n = (int)sizeof osd_list_pad;     return osd_list_pad;
+    case OI_CAT_SOUND:   *n = (int)sizeof osd_list_sound;   return osd_list_sound;
     default:             *n = (int)sizeof osd_list_top;     return osd_list_top;
     }
 }

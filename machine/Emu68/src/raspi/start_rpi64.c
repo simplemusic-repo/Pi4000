@@ -1199,9 +1199,9 @@ void display_logo()
             /* Pi4000: right after power-on the monitor's EDID may not be
                readable yet (a restart finds it at once) - and without it the
                picture came out with the signal's shape, too tall on a 5:4
-               screen fed 1080p. Up to 1 s of tries, 50 ms apart. */
+               screen fed 1080p. Up to 2 s of tries, 50 ms apart. */
             int edid_ok = 0;
-            for (int tries = 0; tries < 20 && !edid_ok; tries++) {
+            for (int tries = 0; tries < 40 && !edid_ok; tries++) {
                 if (tries) {
                     uint64_t t0, t, f;
                     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0));
@@ -1210,8 +1210,17 @@ void display_logo()
                 }
                 edid_ok = get_edid_block(0, ed) == 0 && ed[0] == 0 && ed[1] == 0xff && ed[21] && ed[22];
             }
+            uint32_t cw = edid_ok ? ed[21] : 0, ch = edid_ok ? ed[22] : 0;
+#ifdef FRF_VIRTUAL_AGA
+            {   /* Pi4000: still silent - the size it told last time (amiga/monitor.txt) */
+                extern int bm_screen_cm_boot(int edid_ok, uint32_t ew, uint32_t eh);
+                extern int bm_screen_cm(uint32_t *w, uint32_t *h);
+                bm_screen_cm_boot(edid_ok, cw, ch);
+                if (!edid_ok && bm_screen_cm(&cw, &ch) == 0) edid_ok = 1;
+            }
+#endif
             if (edid_ok) {
-                uint64_t a = (uint64_t)ed[21] * sz.height, b = (uint64_t)ed[22] * sz.width;
+                uint64_t a = (uint64_t)cw * sz.height, b = (uint64_t)ch * sz.width;
                 if (a * 100 < b * 96 || a * 100 > b * 104) { par_n = b; par_d = a; }
             }
         }

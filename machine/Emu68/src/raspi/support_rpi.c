@@ -282,6 +282,8 @@ uint32_t get_clock_rate(uint32_t clock_id)
     arm_flush_cache((intptr_t)FBReq, 32);
     mbox_send(8, mmu_virt2phys((intptr_t)FBReq));
     mbox_recv(8);
+    arm_dcache_invalidate((intptr_t)FBReq, 32);   /* Pi4000: else a core with a
+                                                    stale cache line reads the 0 it wrote */
 
     return LE32(FBReq[6]);
 }
@@ -348,6 +350,8 @@ uint32_t get_max_clock_rate(uint32_t clock_id)
     arm_flush_cache((intptr_t)FBReq, 32);
     mbox_send(8, mmu_virt2phys((intptr_t)FBReq));
     mbox_recv(8);
+    arm_dcache_invalidate((intptr_t)FBReq, 32);   /* Pi4000: else a core with a
+                                                    stale cache line reads the 0 it wrote */
 
     return LE32(FBReq[6]);
 }
@@ -366,6 +370,8 @@ uint32_t get_min_clock_rate(uint32_t clock_id)
     arm_flush_cache((intptr_t)FBReq, 32);
     mbox_send(8, mmu_virt2phys((intptr_t)FBReq));
     mbox_recv(8);
+    arm_dcache_invalidate((intptr_t)FBReq, 32);   /* Pi4000: else a core with a
+                                                    stale cache line reads the 0 it wrote */
 
     return LE32(FBReq[6]);
 }
@@ -385,6 +391,8 @@ uint32_t set_clock_rate(uint32_t clock_id, uint32_t speed)
     arm_flush_cache((intptr_t)FBReq, 36);
     mbox_send(8, mmu_virt2phys((intptr_t)FBReq));
     mbox_recv(8);
+    arm_dcache_invalidate((intptr_t)FBReq, 36);   /* Pi4000: else a core with a
+                                                    stale cache line reads the 0 it wrote */
 
     return LE32(FBReq[6]);
 }

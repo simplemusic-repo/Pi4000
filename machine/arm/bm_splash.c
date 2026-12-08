@@ -277,4 +277,61 @@ int bm_splash_user(uint16_t *fb, uint32_t W, uint32_t H, uint32_t pitch,
     sp_free(buf);
     return rc;
 }
+
+/* ---- the screen's physical size, remembered --------------------------------
+   Right after power-on the monitor may not answer its EDID yet (the Dell
+   P190S wakes up for seconds), and a restart finds it at once. Without it
+   the picture comes out in the signal's shape: too tall on a 5:4 screen fed
+   1080p. So the last size the monitor did tell (cm, EDID bytes 21/22) is
+   kept in amiga/monitor.txt ("38x30") and used when it stays silent. The
+   file is written only when the size changes. */
+static uint32_t scr_cm_w, scr_cm_h;
+
+int bm_screen_cm(uint32_t *w, uint32_t *h)
+{
+    if (!scr_cm_w || !scr_cm_h) return -1;
+    *w = scr_cm_w; *h = scr_cm_h;
+    return 0;
+}
+
+int bm_screen_cm_boot(int edid_ok, uint32_t ew, uint32_t eh)
+{
+    extern int bm_osd_sd_ok(void);
+    uint32_t fw = 0, fh = 0;
+    bm_file_t f;
+    int have_file = 0;
+    char t[24];
+    if (bm_osd_sd_ok() && bm_fat_find("amiga/monitor.txt", &f) == 0) {
+        have_file = 1;
+        int n = bm_fat_read(&f, t, sizeof t - 1);
+        if (n > 0) {
+            t[n] = 0;
+            const char *p = t;
+            while (*p >= '0' && *p <= '9') fw = fw * 10 + (uint32_t)(*p++ - '0');
+            if (*p == 'x' || *p == 'X') { p++; while (*p >= '0' && *p <= '9') fh = fh * 10 + (uint32_t)(*p++ - '0'); }
+            if (fw > 255 || fh > 255) fw = fh = 0;
+        }
+    }
+    if (edid_ok && ew && eh) {
+        scr_cm_w = ew; scr_cm_h = eh;
+        if (bm_osd_sd_ok() && (fw != ew || fh != eh)) {
+            char *q = t;
+            char d[4]; int k;
+            uint32_t v = ew; k = 0; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v); while (k) *q++ = d[--k];
+            *q++ = 'x';
+            v = eh; k = 0; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v); while (k) *q++ = d[--k];
+            *q++ = '\n';
+            if (have_file || bm_fat_create("amiga", "monitor.txt", 0, &f) == 0)
+                if (bm_fat_rewrite(&f, t, (uint32_t)(q - t)) == 0)
+                    kprintf("[SPLASH] Bildschirm %ux%u cm gemerkt (amiga/monitor.txt)\n", ew, eh);
+        }
+        return 0;
+    }
+    if (fw && fh) {
+        scr_cm_w = fw; scr_cm_h = fh;
+        kprintf("[SPLASH] kein EDID - Bildschirm %ux%u cm aus amiga/monitor.txt\n", fw, fh);
+        return 0;
+    }
+    return -1;
+}
 #endif

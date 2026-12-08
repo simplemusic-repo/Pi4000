@@ -1136,6 +1136,28 @@ void bm_hdfnew_service(void)              /* core 2 */
     if (next >= want) { hdfn_state = 2; osd_hd_rescan_req = 1; kprintf("[BM-CFG] neue Festplatte fertig\n"); }
 }
 
+/* Pi4000: what is in the drives survives a restart - the .uae's floppyN
+   follows every insert and eject at once, not only on Speichern (a disk
+   taken out came back after a restart). */
+static void flp_remember(int drive)
+{
+    if (!sd_ok || cur_cfg < 0 || drive < 0 || drive > 3) return;
+    cfg_t *c = &cfgs[cur_cfg];
+    char k[8] = "floppy0", v[160];
+    k[6] = (char)('0' + drive);
+    const char *want = bm_flp_drive_name(drive)[0] ? drv_path[drive] : "";
+    kv_get(c->text, k, v, sizeof v);
+    if (ieq(v, want)) return;
+    kv_set(c->text, &c->len, CFG_CAP, k, want);
+    char p[96];
+    bm_file_t f;
+    path2(p, sizeof p, "amiga/config/", c->file);
+    if (bm_fat_find(p, &f) || bm_fat_rewrite(&f, c->text, c->len))
+        kprintf("[BM-CFG] %s: %s nicht gespeichert\n", c->file, k);
+    else
+        kprintf("[BM-CFG] %s: %s = %s\n", c->file, k, want[0] ? want : "(leer)");
+}
+
 int bm_flp_insert(int i, int drive)
 {
     if (drive < 0 || drive > 3 || i < 0 || i >= nflp || flp[i].dir) return -1;
@@ -1144,7 +1166,9 @@ int bm_flp_insert(int i, int drive)
     sappend(p, "/", sizeof p);
     sappend(p, flp[i].name, sizeof p);
     bm_adf_flush(drive, 0);                     /* what was written to the old one first */
-    return load_adf(p, drive, 1);
+    int rc = load_adf(p, drive, 1);
+    flp_remember(drive);
+    return rc;
 }
 
 void bm_flp_eject(int drive)
@@ -1154,6 +1178,7 @@ void bm_flp_eject(int drive)
     bm_adf_flush(drive, 0);
     aga_disk_command(0xE0u | (unsigned)drive);
     drv_path[drive][0] = 0;
+    flp_remember(drive);
 }
 
 const char *bm_flp_drive_name(int drive)
@@ -1379,7 +1404,15 @@ void bm_clock_service(void)              /* core 2: the mailbox is used from her
     extern uint32_t get_max_clock_rate(uint32_t), get_min_clock_rate(uint32_t),
                     set_clock_rate(uint32_t, uint32_t), get_clock_rate(uint32_t);
     uint32_t mx = get_max_clock_rate(3), mn = get_min_clock_rate(3);
-    if (!mx) return;
+    /* v0.45-v0.47 read 0 here (stale cache, support_rpi.c): every setting,
+       100 % too, then became the firmware's least - 600 MHz, and the Amiga
+       ran at 46 pictures a second instead of 50: music too slow, notes too
+       long (Turrican 2/3). Never trust an implausible answer. */
+    if (mx < 600000000u || mx > 2000000000u) {
+        kprintf("[BM-CFG] Pi-Takt: Hoechsttakt unlesbar (%u), bleibt\n", mx);
+        return;
+    }
+    if (mn < 100000000u || mn > mx) mn = 0;
     uint32_t want = (uint32_t)((uint64_t)mx * (uint32_t)pi_clock_pct / 100u);
     want -= want % 1000000u;
     if (mn && want < mn) want = mn;
