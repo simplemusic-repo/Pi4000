@@ -48,6 +48,7 @@
 
 extern int aga_fw_gpio_set(uint32_t gpio, uint32_t state);
 extern uint32_t aga_fw_clock(uint32_t id);
+extern int aga_fw_gpio_out(uint32_t gpio, uint32_t state);
 extern void emu68_serial_off(void);
 extern void aga_virtual_joy_set(int port, uint16_t joydat, int fire);
 extern void aga_virtual_pad_buttons(int port, uint32_t buttons);
@@ -143,6 +144,9 @@ static uint16_t next_cid = 0x0040;
 
 /* ---- UART ----------------------------------------------------------------- */
 
+static int use_flow = 1;              /* RTS/CTS: off on the second try */
+static uint32_t rx_total, tx_fail;    /* for the log */
+
 static void uart_baud(uint32_t baud)
 {
     uint32_t clk = uart_clk ? uart_clk : 48000000u;
@@ -154,7 +158,7 @@ static void uart_baud(uint32_t baud)
     uw(U_IBRD, div64 >> 6);
     uw(U_FBRD, div64 & 63u);
     uw(U_LCRH, (3u << 5) | (1u << 4));              /* 8N1, FIFOs */
-    uw(U_CR, (1u << 0) | (1u << 8) | (1u << 9) | (1u << 14) | (1u << 15));   /* on, TX, RX, RTS/CTS flow control */
+    uw(U_CR, (1u << 0) | (1u << 8) | (1u << 9) | (1u << 11) | (use_flow ? (1u << 14) | (1u << 15) : 0u));   /* on, TX, RX, RTS; RTS/CTS flow control */
 }
 
 static void pins_to_bt(void)
@@ -190,7 +194,7 @@ static int tx(const uint8_t *b, int n)
 {
     uint64_t end = now_ms() + 20;
     for (int i = 0; i < n; i++) {
-        while (ur(U_FR) & FR_TXFF) if (now_ms() > end) return -1;
+        while (ur(U_FR) & FR_TXFF) if (now_ms() > end) { tx_fail++; return -1; }
         uw(U_DR, b[i]);
     }
     return 0;
@@ -230,7 +234,7 @@ static void rx_byte(uint8_t c)
 
 static void rx_poll(void)
 {
-    for (int k = 0; k < 256 && !(ur(U_FR) & FR_RXFE); k++) rx_byte((uint8_t)ur(U_DR));
+    for (int k = 0; k < 256 && !(ur(U_FR) & FR_RXFE); k++) { rx_byte((uint8_t)ur(U_DR)); rx_total++; }
 }
 
 /* ---- HCI commands: one in flight -------------------------------------------- */
@@ -939,14 +943,16 @@ static void bt_step(void)
         kprintf("[BT] starting: UART clock %u Hz, messages leave the serial port\n", uart_clk);
         emu68_serial_off();
         spin_us(2000);
-        aga_fw_gpio_set(BT_ON_GPIO, 0);
+        {
+            int rc = aga_fw_gpio_out(BT_ON_GPIO, 0);
+            kprintf("[BT] BT_ON as output: %s\n", rc ? "firmware said no" : "ok");
+        }
         go(ST_PWR_OFF);
         break;
     }
     case ST_PWR_OFF:
         if (t - st_t < 50) return;
-        kprintf("[BT] radio on\n");
-        aga_fw_gpio_set(BT_ON_GPIO, 1);
+        { int rc = aga_fw_gpio_set(BT_ON_GPIO, 1); kprintf("[BT] radio on%s\n", rc ? " - the firmware said no" : ""); }
         go(ST_PWR_ON);
         break;
     case ST_PWR_ON:
@@ -962,7 +968,13 @@ static void bt_step(void)
     case ST_RESET:
         if (cmd_done) { cmd_done = 0; cmd_send_now(0x1001, NULL, 0); go(ST_VERSION); }
         else if (t - st_t > 1500) {
-            if (++retries < 3) { aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] no answer, again\n"); }
+            kprintf("[BT] no answer: %u bytes came in, %u sends blocked, UART flags %03x, flow control %s\n",
+                    rx_total, tx_fail, ur(U_FR), use_flow ? "on" : "off");
+            if (++retries < 4) {
+                if (retries == 2) use_flow = 0;                 /* maybe CTS never comes */
+                if (retries == 3) { use_flow = 1; uint32_t c = aga_fw_clock(2); kprintf("[BT] UART clock from the firmware: %u Hz\n", c); if (c) uart_clk = c; }
+                aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] again (%d)\n", retries);
+            }
             else fail("no answer from the radio");
         }
         break;

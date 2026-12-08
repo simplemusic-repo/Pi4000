@@ -482,6 +482,17 @@ int aga_fw_gpio_set(uint32_t gpio, uint32_t state)
     b[5] = LE32(gpio); b[6] = LE32(state); b[7] = 0;
     return mbox_call_on(b, sizeof fwp_storage, 1);
 }
+/* SET_GPIO_CONFIG: an expander line as an output (Linux does this before
+   using BT_ON; a line still configured as input ignores SET_GPIO_STATE) */
+int aga_fw_gpio_out(uint32_t gpio, uint32_t state)
+{
+    uint32_t *b = fwp_storage;
+    b[0] = LE32(12 * 4); b[1] = 0;
+    b[2] = LE32(0x38043); b[3] = LE32(24); b[4] = 0;
+    b[5] = LE32(gpio); b[6] = LE32(1); b[7] = 0; b[8] = 0; b[9] = 0; b[10] = LE32(state);
+    b[11] = 0;
+    return mbox_call_on(b, sizeof fwp_storage, 1);
+}
 uint32_t aga_fw_clock(uint32_t id)
 {
     uint32_t *b = fwp_storage;
