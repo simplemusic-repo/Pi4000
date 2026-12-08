@@ -139,13 +139,28 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
        frf_vcia_guest_soft_reset_request)
         frf_vcia_guest_soft_reset_request();
     s->guest_soft_reset_held=soft_reset;
+    /* Pi4000: the keyboard joystick's fire key (left Ctrl, left Alt) is
+       fire, not a key: alone it never reaches the Amiga - games paused on
+       it. Only with another key (Ctrl+C in a Shell) does the Amiga get it,
+       just before that key. Keypad 0/5 (keypad layout) stay out entirely. */
+    extern volatile int bm_kbjoy_layout;
+    static uint8_t fire_mod_sent;
+    const int kl = bm_kbjoy_layout;
+    const uint8_t fire_mod = kl == 1 ? 0x01u : kl == 3 ? 0x04u : 0u;
     for (unsigned i=0; i<8; ++i) {
         uint8_t bit = (uint8_t)(1u << i);
-        if ((s->modifiers ^ modifiers) & bit)
-            output(s, emit, ctx, mod_map[i], !(modifiers & bit));
+        if ((s->modifiers ^ modifiers) & bit) {
+            int up = !(modifiers & bit);
+            if (bit & fire_mod) {
+                if (!up || !(fire_mod_sent & bit)) continue;   /* fire: kept back */
+            }
+            if (up) fire_mod_sent &= (uint8_t)~bit;
+            output(s, emit, ctx, mod_map[i], up);
+        }
     }
     for (unsigned i=0; i<6; ++i) {
         uint8_t k = s->keys[i];
+        if (kl == 2 && (k == 0x62 || k == 0x5D)) continue;   /* keypad fire */
         if (k>=4 && !contains(keys,k) && k!=0x53 && k!=0x47) {
             if(k==0x45 && (s->modifiers & 0x01u) && (s->modifiers & 0x06u)) continue;
             if(k==0x44 && ((s->modifiers & 0x11u)!=0u) &&
@@ -155,10 +170,21 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     }
     for (unsigned i=0; i<6; ++i) {
         uint8_t k=keys[i];
+        if (kl == 2 && (k == 0x62 || k == 0x5D)) continue;   /* keypad fire */
         if (k>=4 && !contains(s->keys,k) && k!=0x53 && k!=0x47) {
             if(k==0x45 && osd_chord)continue;
             if(k==0x44 && ((modifiers & 0x11u)!=0u) &&
                  ((modifiers & 0x06u)!=0u))continue;
+            /* a key with the fire modifier held that is not a direction:
+               now the Amiga gets the modifier, first */
+            if (fire_mod && (modifiers & fire_mod) && !(fire_mod_sent & fire_mod)) {
+                int dir = kl == 1 ? (k >= 0x4F && k <= 0x52)
+                                  : (k == 0x1A || k == 0x16 || k == 0x04 || k == 0x07);
+                if (!dir) {
+                    output(s, emit, ctx, mod_map[fire_mod == 0x01u ? 0 : 2], 0);
+                    fire_mod_sent |= fire_mod;
+                }
+            }
             output(s,emit,ctx,usage_to_amiga(k),0);
         }
     }

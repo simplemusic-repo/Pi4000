@@ -3496,7 +3496,12 @@ void aga_chipset_main(void)
                 frame_t0 = fn; wait_acc = 0; audio_acc = 0;
             }
             stat_t0 = cntvct();
-            aga_audio_set_mask(aga, aud_mask_want);   /* preživi svaki reset */
+            {   /* Pi4000: the Amiga paused (menu, Shift+F11) - Paula's DMA would
+                   loop the last bit of the tune; silent instead. The channels
+                   keep running underneath (masked: not mixed, as above). */
+                extern int frf_osd_cpu_pause_take(void);
+                aga_audio_set_mask(aga, frf_osd_cpu_pause_take() ? 0 : aud_mask_want);   /* preživi svaki reset */
+            }
 #ifdef AGA_PROBES
             {   /* per-channel audio, jednom po frameu: koje kanale igra
                    stvarno vrti, i koliko podataka svaki vuče */
