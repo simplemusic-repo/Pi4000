@@ -551,6 +551,7 @@ void secondary_boot(void)
             { extern void aga_osd_early_service(void); aga_osd_early_service(); }   /* the menu without Amiga pictures */
             { extern void bm_hd_stage_service(void); bm_hd_stage_service(); }       /* start stages -> log.txt */
             { extern void bm_bt_service(void); bm_bt_service(); }   /* Bluetooth controllers (bm_bt.c) */
+            { extern void frf_boot_dots_tick(void); frf_boot_dots_tick(); }   /* the three dots under the start picture */
             aga_nap();
         }
     }
