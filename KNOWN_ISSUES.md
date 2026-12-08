@@ -16,20 +16,30 @@
 - **Raspberry Pi 4:** die SD-Karte geht seit v0.27 über einen eigenen
   Treiber (EMMC2, noch ungetestet). USB (Tastatur/Maus) fehlt weiter: die
   Buchsen hängen am VL805-Chip (xHCI über PCIe), für den es noch keinen
-  Treiber gibt.
+  Treiber gibt. Geplant, sobald ein Pi 4 zum Testen da ist (siehe
+  ROADMAP.md).
 - **Disketten:** was der Amiga schreibt, kommt in die `.adf`-Datei, sobald
   der Laufwerksmotor aus ist (einige Sekunden nach dem Speichern), beim
   Wechseln per F12 und vor einem Neustart. Wer den Strom direkt nach dem
   Speichern abzieht, verliert die letzten Änderungen.
-- **CPU:** immer der 68040-JIT von Emu68 (also ein A4000); CPU-Typ, Takt und
-  zyklusgenaue Emulation lassen sich nicht einstellen. Ältere Spiele über
+- **CPU:** immer der 68040-JIT von Emu68 (also ein A4000); CPU-Typ und
+  zyklusgenaue Emulation lassen sich nicht einstellen. Der Takt des Pi
+  (F11 → System → Pi-Takt, 100–60 %) macht den Amiga langsamer und den Pi kühler. Ältere Spiele über
   WHDLoad starten.
 - **Kickstart 1.3:** wenig getestet. Emu68 meldet sich dem Amiga immer über
   eine Zorro-III-Karte an.
 - **SD-Karte:** die Datenpartition (exFAT) legt Pi4000 beim ersten Start an.
   Karten mit der alten FAT32-Datenpartition (bis v0.26) funktionieren weiter.
 - **WHDLoad und RTG (Picasso96):** die Kompatibilität ist je nach Spiel,
-  Demo und Programm unterschiedlich.
+  Demo und Programm unterschiedlich. RTG läuft über die eingebaute Karte
+  uaegfx (Pi 3); ein Hardware-Mauszeiger und ein Blitter fehlen ihr noch,
+  Picasso96 zeichnet beides mit der CPU.
+- **Disketten-Turbo:** (F11 → Laufwerke, ab Werk an) beschleunigt nur, was
+  per Disk-DMA gelesen oder geschrieben wird. Lädt ein Spiel damit nicht,
+  den Turbo für dieses Spiel ausschalten.
+- **HDMI-Ausgabe „Monitor-Auflösung“:** schärfer auf Monitoren, die 1080p
+  umrechnen, läuft aber mit der Frequenz des Monitors (meist 60 Hz) –
+  PAL-Spiele können dann leicht ruckeln.
 - **Stromsparen:** der Pi schläft, wenn der Amiga nichts zu tun hat (neu in
   v0.05). Falls Ton oder Bild deswegen stocken: `aga.nosleep` in
   `cmdline.txt` auf der Boot-Partition eintragen, dann läuft alles wieder

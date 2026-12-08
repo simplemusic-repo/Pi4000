@@ -27,13 +27,16 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Datenpartition **exFAT** (Laufwerk PI4000, am PC unter Windows, macOS und
   Linux lesbar) – legt Pi4000 beim ersten Start selbst an, über die ganze Karte
 - Ton über Klinke (Standard) oder HDMI, Tastatur-Joystick (Pfeile + linke Strg u. a.)
-- Einstellungsmenü **F11**: System, Speicher, Display, Laufwerke, Menü, Speichern
+- Einstellungsmenü **F11** wie bei BMCA: Bereiche links (System, Speicher, Bild,
+  Laufwerke, Menü), Einstellungen rechts; Diskettenmenü **F12**
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
 - PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der Einstellung
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
   des Monitors)
 - USB-Tastatur, -Maus und -Controller (Pi 3)
-- RTG (Picasso96) mit VideoCore.card – Treiber und Einrichtungsskript liegen bei
+- RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
+  installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit
+- Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (1080p oder Monitor-Auflösung) im Menü
 - solange ein Menü offen ist, steht der Amiga still
 - Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/uhr.txt` gemerkt
 - F11 → **AUSSCHALTEN**: wartet, bis der Amiga seine Laufwerke in Ruhe lässt,
@@ -65,9 +68,9 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
-| `amiga/hdd/RTG` | RTG-Treiber VideoCore.card für Picasso96, das Einrichtungsskript `VideoCore-Einrichten` (Doppelklick auf dem Amiga) und eine Anleitung (`LIESMICH.txt`) – als Laufwerk `RTG:` einbinden |
+| `amiga/hdd/RTG` | Anleitung (`LIESMICH.txt`) und Einrichtungsskript `RTG-Einrichten` für Picasso96 mit der eingebauten Karte uaegfx – als Laufwerk `RTG:` einbinden |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
-| `amiga/bm-amiga.ini` | Menüsprache und ob der Amiga bei offenem Menü anhält |
+| `amiga/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo und Pi-Takt |
 | `amiga/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
 | `amiga/log.txt` | Nur zur Fehlersuche: eine leere Datei dieses Namens anlegen, dann schreibt Pi4000 alle 5 s ein Tastatur-Protokoll hinein |
 
@@ -189,7 +192,6 @@ Pi4000 steht auf den Schultern dieser Projekte:
 Bitte unterstützt die Originalprojekte direkt:
 [AGA-Storm](https://astair86.itch.io/aga-storm) ·
 [Emu68](https://github.com/michalsc/Emu68) ·
-[VideoCore.card](https://github.com/michalsc/VideoCore.card) ·
 [Emu68-tools](https://github.com/michalsc/Emu68-tools)
 
 Besonderer Dank an **Gennaro gtv3000** für Kernel- und Joypad-Tests während
