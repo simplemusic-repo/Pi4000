@@ -2905,7 +2905,14 @@ void aga_chipset_main(void)
              * ograniči loop na 2x, pa se 900us present vraća glatko kroz
              * sljedećih 900us umjesto odmah - duboko unutar jednog framea, i
              * interrupti ostaju ravnomjerno raspoređeni. */
-            uint64_t floor_t = chunk_at + ((inc >> 32) >> 1);
+            /* Pi4000 v0.55: 4x instead of 2x while more than 2 ms behind.
+               With Turrican's special weapon every line has sprites and costs
+               more than its real time; the cheap lines were still held to
+               half their real time, so the loop waited ~4 ms a picture while
+               behind (17 ms of work, yet only 47 pictures a second and 40 ms
+               behind). Close to real time it stays 2x - the music player
+               bunching this was made against. */
+            uint64_t floor_t = chunk_at + ((inc >> 32) >> ((cntvct() > next_ticks + freq / 500) ? 2 : 1));
             uint64_t target = next_ticks > floor_t ? next_ticks : floor_t;
             /* BM-Amiga, power saving: while the 68k leaves the chipset alone
                (AmigaOS asleep on STOP between two vblanks, 2 ms without a
@@ -3777,7 +3784,12 @@ void aga_chipset_main(void)
            at some moment of every picture switched skipping on - 12 pictures
            a second left out for nothing. Only a picture that ENDS late means
            the Pi is really too slow. */
-        if (skip_ok && frame_pending) {
+        static uint32_t skip_frame_seen;
+        uint32_t skip_frame_now = (uint32_t)aga_frame_count(aga);
+        /* v0.55: frame_pending is already cleared by the present above, so
+           v0.54 never got here - the core's own frame counter says it */
+        if (skip_ok && skip_frame_now != skip_frame_seen) {
+            skip_frame_seen = skip_frame_now;
             uint64_t behind_t = now_ticks > next_ticks ? now_ticks - next_ticks : 0;
             int want = skip_want;
             /* Pi4000: out of frame skip again once the loop keeps up for half
