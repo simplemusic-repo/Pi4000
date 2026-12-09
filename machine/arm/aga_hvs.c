@@ -404,6 +404,7 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
    pozivi idu naizmjence: svaki bi odgovor onoga drugog odbacio kao foreign.
    wait 0: odustani odmah kad je neki moj u tijeku. */
 static volatile int mbox_busy;
+static int mbox_bounce_logged;
 extern uintptr_t aga_chip_base;
 extern uint32_t aga_chip_size;
 
@@ -423,9 +424,9 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
        other memory and never answered. Bounce through the last 4 KB of
        the uncached, identity-mapped block after chip RAM (low memory). */
     if (phys >= 0x40000000u && aga_chip_base && bytes <= 4096u) {
-        ub = (uint32_t *)(uintptr_t)(aga_chip_base + aga_chip_size + AGA_FB_RESERVE + BM_XHCI_DMA_SIZE - 4096u);
+        phys = aga_chip_base + aga_chip_size + AGA_FB_RESERVE + BM_XHCI_DMA_SIZE - 4096u;
+        ub = (uint32_t *)(uintptr_t)(0xffffff9000000000ull + phys);   /* the kernel's map of physical RAM */
         for (uint32_t i = 0; i < bytes / 4u; i++) ub[i] = b[i];
-        phys = (uintptr_t)ub;
     }
     uint32_t addr = (uint32_t)(phys & ~0xFu);
     uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
@@ -444,6 +445,11 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
     if (ub != b) for (uint32_t i = 0; i < bytes / 4u; i++) b[i] = ub[i];
     rc = (LE32(b[1]) == 0x80000000u) ? 0 : -1;
 out:
+    if (ub != b && mbox_bounce_logged < 4) {
+        mbox_bounce_logged++;
+        kprintf("[MBOX] via %08x (from %p): tag %08x, answer %08x, %s\n", (uint32_t)phys, (void *)b,
+                LE32(b[2]), LE32(ub[1]), rc ? "no answer/refused" : "ok");
+    }
     __atomic_clear(&mbox_busy, __ATOMIC_RELEASE);
     return rc;
 }
