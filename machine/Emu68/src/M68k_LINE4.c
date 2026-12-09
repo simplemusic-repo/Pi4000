@@ -1709,6 +1709,40 @@ static uint32_t EMIT_RTE(struct TranslatorContext *ctx, uint16_t opcode)
         add_immed(sp, sp, 4)
     );
 
+    /* Pi4000 v0.80 diagnosis: an RTE into the weeds (AROS after Wanderer
+       starts: PC $D4A, $100A, $14E) - odd or below $2000. The helper logs
+       the frame it came from; all ARM registers survive the call. */
+    {
+        union { uint64_t u64; uint16_t u16[4]; } fn;
+        extern void pi4k_rte_bad(uint32_t pc, uint32_t sp, uint32_t sr, uint32_t at);
+        fn.u64 = (uintptr_t)pi4k_rte_bad;
+        uint32_t at = (uint32_t)(uintptr_t)(ctx->tc_M68kCodePtr - 1);
+        EMIT(ctx, stp64_preindex(31, 0, 1, -256));
+        for (int i = 2; i < 30; i += 2)
+            EMIT(ctx, stp64(31, i, i + 1, i * 8));
+        EMIT(ctx,
+            str64_offset(31, 30, 240),
+            tbnz(REG_PC, 0, 3),
+            lsr(0, REG_PC, 13),
+            cbnz(0, 10),
+            mov_reg(0, REG_PC),
+            mov_reg(1, sp),
+            mov_immed_u16(3, at & 0xffff, 0),
+            movk_immed_u16(3, at >> 16, 1),
+            mov64_immed_u16(16, fn.u16[3], 0),
+            movk64_immed_u16(16, fn.u16[2], 1),
+            movk64_immed_u16(16, fn.u16[1], 2),
+            movk64_immed_u16(16, fn.u16[0], 3),
+            blr(16)
+        );
+        for (int i = 2; i < 30; i += 2)
+            EMIT(ctx, ldp64(31, i, i + 1, i * 8));
+        EMIT(ctx,
+            ldr64_offset(31, 30, 240),
+            ldp64_postindex(31, 0, 1, 256)
+        );
+    }
+
     cc = RA_ModifyCC(ctx);
 
     EMIT(ctx, 
@@ -3310,3 +3344,26 @@ void do_reset()
     ps_send_reset();
 }
 #endif
+
+/* Pi4000 v0.80: called from an RTE whose new PC is odd or below $2000 */
+void pi4k_rte_bad(uint32_t pc, uint32_t sp, uint32_t sr, uint32_t at)
+{
+    static int told;
+    if (told >= 4) return;
+    told++;
+    kprintf("[PI4000] RTE bei %08x nach PC %08x, SR-Bits %04x, Stapel danach %08x\n", at, pc, sr & 0xffff, sp);
+    uint32_t f = sp - 16;
+    if ((f >= 0x1000 && f < 0x1fff00) || (f >= 0x01000000 && f < 0x2d7fff00) || (f >= 0x48000000 && f < 0x4fffff00)) {
+        for (int r = 0; r < 3; r++) {
+            kprintf("[PI4000]  %08x:", f + 32u * r);
+            for (int i = 0; i < 8; i++) kprintf(" %08x", cache_read_32(DCACHE, f + 32u * r + 4u * (uint32_t)i));
+            kprintf("\n");
+        }
+    }
+    extern struct M68KState *__m68k_state;
+    struct M68KState *c = __m68k_state;
+    if (c) {
+        kprintf("[PI4000]  USP %08x ISP %08x VBR %08x, A5 %08x A6 %08x\n", c->USP.u32, c->ISP.u32, c->VBR,
+                c->A[5].u32, c->A[6].u32);
+    }
+}
