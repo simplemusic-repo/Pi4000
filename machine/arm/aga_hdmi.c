@@ -838,6 +838,67 @@ static void edid_log(const uint8_t *e, int nb)
     #undef HEX
 }
 
+/* ---- Pi4000 v1.09: 50 <-> 60 Hz without a restart ---------------------------
+   1080p50 and 1080p60 (CEA 31 / 16) run on the same 148.5 MHz pixel clock,
+   720p50 and 720p60 (19 / 4) on the same 74.25 MHz: only the horizontal
+   front porch differs (528 / 88, 440 / 110 pixels), vertical timing is the
+   same. So the PixelValve's and the HDMI encoder's HFP are rewritten and the
+   AVI infoframe's VIC with its checksum - the firmware's own slot 2. Every
+   value is checked against the CEA timing before anything is written; a
+   mode that does not match (the monitor's own resolution, an unknown
+   encoder layout) is left alone: -1, the switch then needs a restart.
+   -2: no HDMI picture to touch. Pi 3: PixelValve 2 and the HDMI block at
+   0x7E902000; Pi 4: PixelValve 2 at 0x7E20A000 and HDMI0's core at
+   0x7EF00700 (vc4_hdmi_regs.h: HORZB 0x0c8 / 0x0e8, packet RAM). */
+int aga_hdmi_retime(int ntsc)
+{
+    int p3 = aga_is_pi3();
+    uint32_t pv = p3 ? 0x7E807000u : 0x7E20A000u;
+    uint32_t horzb = p3 ? 0x7E9020C8u : 0x7EF007E8u;
+    uint32_t pcfg = p3 ? 0x7E9020A0u : 0x7EF007BCu, pstat = p3 ? 0x7E9020A4u : 0x7EF007C4u;
+    uint32_t avi = (p3 ? 0x7E902400u : 0x7EF01B00u) + 2u * 0x24u;
+    if (!hw) { pi3 = p3; hw = p3 ? &hw_pi3 : &hw_pi4; }
+    lock_regs();
+    if (!guard_now()) { unlock_regs(); kprintf("[HDMI] 50/60 Hz: no HDMI picture\n"); return -2; }
+    uint32_t pvb = rd(pv + 0x10), hb = rd(horzb);
+    uint32_t hact = pvb & 0xffffu, pfp = pvb >> 16;
+    uint32_t ppc = (hact == 1920u || hact == 1280u) ? 1u : (hact == 960u || hact == 640u) ? 2u : 0u;
+    uint32_t w = hact * ppc, f60 = w == 1920u ? 88u : 110u, f50 = w == 1920u ? 528u : 440u;
+    uint32_t hfp = hb & 0x3ffu, hsp = (hb >> 10) & 0x3ffu, hbp = (hb >> 20) & 0x3ffu;
+    uint32_t want_hsp = w == 1920u ? 44u : 40u, want_hbp = w == 1920u ? 148u : 220u;
+    int ok = ppc && (w == 1920u || w == 1280u) && (pfp == f60 / ppc || pfp == f50 / ppc)
+             && (hfp == f60 || hfp == f50) && hsp == want_hsp && hbp == want_hbp;
+    if (!ok) {
+        unlock_regs();
+        kprintf("[HDMI] 50/60 Hz: not a CEA 1080p/720p mode (PV %08x, HORZB %08x) - restart needed\n", pvb, hb);
+        return -1;
+    }
+    uint32_t nf = ntsc ? f60 : f50;
+    if (hfp != nf) {
+        wr(pv + 0x10, ((nf / ppc) << 16) | hact);
+        wr(horzb, (hb & ~0x3ffu) | nf);
+    }
+    /* AVI infoframe: type 0x82 in the header, PB0 checksum low byte of word
+       1, PB4 = VIC low byte of word 2 (vc4_hdmi_write_infoframe's packing) */
+    uint32_t w0 = rd(avi), w1 = rd(avi + 4), w2 = rd(avi + 8);
+    uint32_t vic = w2 & 0xffu, nv = w == 1920u ? (ntsc ? 16u : 31u) : (ntsc ? 4u : 19u);
+    int vic_ok = (w0 & 0xffu) == 0x82u && (vic == 16u || vic == 31u || vic == 4u || vic == 19u);
+    if (vic_ok && vic != nv) {
+        uint32_t cs = ((w1 & 0xffu) + vic - nv) & 0xffu;
+        uint32_t cfg = rd(pcfg);
+        wr(pcfg, cfg & ~(1u << 2));
+        uint64_t hz = cntfrq(), end = cntvct() + hz / 20;
+        while ((rd(pstat) & (1u << 2)) && cntvct() < end) { }
+        wr(avi + 4, (w1 & ~0xffu) | cs);
+        wr(avi + 8, (w2 & ~0xffu) | nv);
+        wr(pcfg, cfg | (1u << 2));
+    }
+    unlock_regs();
+    kprintf("[HDMI] %s now %u Hz (front porch %u -> %u, VIC %u -> %u%s)\n", w == 1920u ? "1080p" : "720p",
+            ntsc ? 60u : 50u, hfp, nf, vic, vic_ok ? nv : vic, vic_ok ? "" : ", infoframe left");
+    return 0;
+}
+
 /* ---- boot, jezgra 0, prije 68k: clock i DMA kanal; nijedan HDMI registar */
 
 static void ahi_report(uint32_t fill);     /* brojač AHI ringa (ispod) */

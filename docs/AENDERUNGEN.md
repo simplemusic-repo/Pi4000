@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.09
+
+- **PAL/NTSC sofort umschalten:** Im F11-Menü (System → Videonorm) wechselt das HDMI-Bild jetzt ohne Neustart zwischen 50 Hz (PAL) und 60 Hz (NTSC). 1080p50 und 1080p60 (ebenso 720p) laufen mit demselben Pixeltakt. Pi4000 ändert nur die horizontale Austastung im Videoausgang und die Bildnummer, die der Monitor mitgeteilt bekommt. Der Amiga startet danach in der neuen Norm neu. Vor dem Schreiben prüft Pi4000 jeden Wert gegen die Norm. Passt etwas nicht, etwa bei „Monitor-Aufloesung“, gilt der Wechsel erst nach einem Neustart.
+- **PAL heißt immer 50 Hz:** Auch bei „Monitor-Aufloesung“ bekommt der Monitor bei PAL 50 Hz und bei NTSC 60 Hz, nicht die Frequenz, die er selbst bevorzugt.
+
 ## v1.08
 
 - **Bluetooth auf dem Pi 4 / Pi 400:** „no version“ behoben. Seit die Firmware-Aufrufe funktionieren (v1.04), schaltete Pi4000 das Funkmodul beim Start für 50 ms aus und wieder an. Damit unterbrach es das Modul mitten im Hochfahren. Jetzt bleibt das Funkmodul an, wie die Firmware es eingeschaltet hat. Nur wenn es nicht antwortet, schaltet Pi4000 es richtig aus (0,5 s), wieder an und lässt ihm eine Sekunde zum Hochfahren. Auch nach „no version“ gibt es jetzt bis zu drei weitere Versuche.

@@ -551,6 +551,7 @@ void secondary_boot(void)
             { extern void bm_adf_service(void); bm_adf_service(); }   /* written floppies -> ADF files */
             { extern void bm_rtc_service(void); bm_rtc_service(); }   /* the clock -> amiga/uhr.txt */
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
+            { extern void bm_ntsc_service(void); bm_ntsc_service(); }   /* v1.09: PAL/NTSC live */
             { extern void bm_clock_service(void); bm_clock_service(); } /* F11 -> Pi-Takt */
             { extern void bm_shot_service(void); bm_shot_service(); }   /* Print -> amiga/scr */
             { extern void bm_hdfnew_service(void); bm_hdfnew_service(); } /* F11 -> Neue Festplatte */

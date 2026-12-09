@@ -167,9 +167,12 @@ die einen langsamen 68000 erwarten, startet man über WHDLoad.
 
 ## Bild
 
-Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. Stellt man auf
-NTSC und speichert, schaltet Pi4000 in der `config.txt` auf 60 Hz
-um (und zurück). Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
+Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. PAL ist immer
+50 Hz, NTSC immer 60 Hz. Die Videonorm lässt sich im F11-Menü (System)
+sofort umschalten: das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
+der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
+Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten
+Einschalten. Bei „Monitor-Aufloesung“ braucht der Wechsel einen Neustart. Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
 werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
 Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
 720p50.

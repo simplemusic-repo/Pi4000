@@ -560,6 +560,7 @@ static int sync_hdmi(int ntsc)
             if (hdmi_native) {
                 int w = 0, h = 0, hz = 0;
                 if (edid_pick(&w, &h, &hz) == 0 && !((w == 1920 && h == 1080) || (w == 1280 && h == 720))) {
+                    hz = ntsc ? 60 : 50;               /* v1.09: PAL is 50 Hz on HDMI too, whatever the monitor prefers */
                     char *q = want_cvt;
                     itoa_s(q, w); q += strlen(q); *q++ = ' ';
                     itoa_s(q, h); q += strlen(q); *q++ = ' ';
@@ -1408,7 +1409,28 @@ void bm_osd_kick_step(int dir)
 int  bm_osd_ecs(void) { return msys.ecs; }
 void bm_osd_ecs_set(int on) { msys.ecs = !!on; }
 int  bm_osd_ntsc(void) { return msys.ntsc; }
-void bm_osd_ntsc_set(int on) { msys.ntsc = !!on; }
+/* v1.09: PAL/NTSC straight away - HDMI 50/60 Hz and the Amiga (reset into
+   the new standard), by core 2 (bm_ntsc_service); when HDMI cannot follow
+   without a restart, nothing changes until the restart: PAL never shows on
+   anything but 50 Hz */
+static volatile int ntsc_live_req;
+void bm_osd_ntsc_set(int on) { msys.ntsc = !!on; ntsc_live_req = 1; }
+void bm_ntsc_service(void)                 /* core 2 */
+{
+    if (!ntsc_live_req) return;
+    ntsc_live_req = 0;
+    if (msys.ntsc == msys_boot.ntsc) return;
+    extern int aga_hdmi_retime(int ntsc);
+    extern void aga_glue_standard_now(int ntsc);
+    extern void frf_vcia_guest_soft_reset_request(void);
+    int ntsc = msys.ntsc;
+    if (aga_hdmi_retime(ntsc) != 0) return;            /* stays for the restart */
+    aga_glue_standard_now(ntsc);
+    msys_boot.ntsc = ntsc;
+    bm_boot_ntsc = ntsc;
+    frf_vcia_guest_soft_reset_request();
+    kprintf("[BM-CFG] %s now: HDMI %d Hz, Amiga reset\n", ntsc ? "NTSC" : "PAL", ntsc ? 60 : 50);
+}
 int  bm_osd_chip_kb(void) { return msys.chip_kb; }
 void bm_osd_chip_step(int dir)
 {

@@ -1710,6 +1710,16 @@ int aga_sandbox_leave(void)
 }
 
 /* CHIP7 governor is defined below, before the custom-register trap path. */
+/* Pi4000 v1.09: PAL/NTSC now, from the menu (bm_cfg.c) - the machine's own
+   standard for pacing, Chip RAM speed and the next Amiga reset, which
+   then starts in it (Kickstart reads VPOSR again) */
+void aga_glue_standard_now(int ntsc)
+{
+    aga_start_ntsc = ntsc ? 1 : 0;
+    chip7_reset_clock();
+    aga_video_standard(aga_start_ntsc);
+}
+
 static inline void chip7_wait(uint64_t far, int size);
 
 /* ---- chip RAM redirection, no MMU (core 0, abort handler) -----------------
