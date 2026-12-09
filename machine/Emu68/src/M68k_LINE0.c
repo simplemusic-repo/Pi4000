@@ -3347,6 +3347,7 @@ uint32_t EMIT_line0(struct TranslatorContext *ctx)
     return insn_consumed;
 }
 
+extern struct M68KState *__m68k_state;
 uint32_t GetSR_Line0(uint16_t opcode)
 {
     /* If instruction is in the table, return what flags it needs (shifted 16 bits left) and flags it sets */
@@ -3356,6 +3357,27 @@ uint32_t GetSR_Line0(uint16_t opcode)
     /* Instruction not found, i.e. it needs all flags and sets none (ILLEGAL INSTRUCTION exception) */
     else {
         kprintf("Undefined Line0 %04x\n", opcode);
+        /* Pi4000: the first undefined opcodes are where a program went into
+           the weeds (AROS after its RTG screen, v0.75): the 68k as it stood
+           when this block was entered, and its stack - return addresses */
+        {
+            static int told;
+            if (told < 2) {
+                told++;
+                struct M68KState *c = __m68k_state;
+                kprintf("[PI4000] Block ab PC %08x, SR %04x\n", c->PC, c->SR);
+                kprintf("[PI4000]  D %08x %08x %08x %08x %08x %08x %08x %08x\n", c->D[0].u32, c->D[1].u32, c->D[2].u32,
+                        c->D[3].u32, c->D[4].u32, c->D[5].u32, c->D[6].u32, c->D[7].u32);
+                kprintf("[PI4000]  A %08x %08x %08x %08x %08x %08x %08x %08x\n", c->A[0].u32, c->A[1].u32, c->A[2].u32,
+                        c->A[3].u32, c->A[4].u32, c->A[5].u32, c->A[6].u32, c->A[7].u32);
+                uint32_t sp = c->A[7].u32;
+                if ((sp >= 0x1000 && sp < 0x1fffc0) || (sp >= 0x48000000 && sp < 0x4fffffc0)) {
+                    kprintf("[PI4000]  Stapel");
+                    for (int i = 0; i < 12; i++) kprintf(" %08x", cache_read_32(DCACHE, sp + 4u * (uint32_t)i));
+                    kprintf("\n");
+                }
+            }
+        }
         return SR_CCR << 16;
     }
 }
