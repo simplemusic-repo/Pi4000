@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.95
+
+- **Fortschrittsanzeige beim ersten Start:** jetzt ein schmaler Streifen ganz oben mit kleiner Schrift und einem dünnen Balken. Das Startbild bleibt frei.
+- **Pi 4 / Pi 400 USB:** Der Treiber hat die Adressen der PCIe-Register falsch aus dem Device Tree gelesen (Byte-Reihenfolge) und ist deshalb gar nicht erst losgelaufen.
+
 ## v0.94
 
 - **Pi 4 / Pi 400: Tastatur, Menüs und Willkommensfenster.** Auf dem Pi 4 fehlte eine Startmarke: Der Amiga galt nie als „bereit“. Deshalb wurden Tasten nie angenommen, das Willkommensfenster ging nie auf, und der neue USB-Treiber wartete endlos auf seinen Start.

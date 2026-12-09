@@ -96,9 +96,9 @@ static uintptr_t find_rc(void)
     int n = r->op_length / 4, st = ab + ac + sb;
     const uint32_t want = 0x7d500000u;
     for (int i = 0; i + st <= n; i += st) {
-        uint32_t bus = __builtin_bswap32(v[i + ab - 1]);
-        uint32_t cpu = __builtin_bswap32(v[i + ab + ac - 1]);
-        uint32_t len = __builtin_bswap32(v[i + ab + ac + sb - 1]);
+        uint32_t bus = v[i + ab - 1];                                /* device tree cells: big-endian, as we are */
+        uint32_t cpu = v[i + ab + ac - 1];
+        uint32_t len = v[i + ab + ac + sb - 1];
         if (bus == cpu) continue;                       /* identity ranges were not mapped */
         if (want >= bus && want - bus < len) return (uintptr_t)cpu + (want - bus);
     }
@@ -112,7 +112,7 @@ static uintptr_t find_win(void)
     of_node_t *p = (ap && ap->op_value) ? dt_find_node((char *)ap->op_value) : 0;
     of_property_t *vp = p ? dt_find_property(p, "emu68,pci-mmio-virt") : 0;
     if (!vp || vp->op_length < 4) return 0;
-    return __builtin_bswap32(*(uint32_t *)vp->op_value);
+    return *(uint32_t *)vp->op_value;                                /* big-endian cell, as we are */
 }
 
 static void cfg_select(int bus, int dev, int fn) { wr(rc + EXT_CFG_INDEX, ((uint32_t)bus << 20) | ((uint32_t)dev << 15) | ((uint32_t)fn << 12)); }

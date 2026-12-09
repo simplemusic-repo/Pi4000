@@ -247,7 +247,7 @@ static int copy_seed(void)
             if (bm_fat_mount(2) || bm_fat_create(dir, name, 1, &f)) rc = -3;
             continue;
         }
-        {   char t[64] = "Kopiere die Startdateien: ";
+        {   char t[72] = "Pi4000 erster Start: kopiere ";
             size_t l = strlen(t), nl = strlen(name);
             if (nl > sizeof t - 1 - l) nl = sizeof t - 1 - l;
             memcpy(t + l, name, nl); t[l + nl] = 0;
@@ -268,7 +268,7 @@ static int copy_seed(void)
 int bm_mkfs_first_start(void)
 {
     uint32_t card = bm_sd_sectors(), start = 0, len = 0;
-    prog("Pruefe die SD-Karte", 1);
+    prog("Pi4000 erster Start: pruefe die SD-Karte", 1);
     if (!card) { kprintf("[BM-MKFS] card size unknown\n"); return -1; }
     /* the card must really be that big: its last sector reads */
     uint8_t *t = mk_alloc(512);
@@ -276,7 +276,7 @@ int bm_mkfs_first_start(void)
     int ok = bm_sd_read(card - 1, 1, t) == 0;
     mk_free(t);
     if (!ok) { kprintf("[BM-MKFS] last sector %u unreadable\n", card - 1); return -1; }
-    prog("Lege die Datenpartition PI4000 an (ganze Karte)", 5);
+    prog("Pi4000 erster Start: lege die Datenpartition PI4000 an", 5);
     int rc = add_partition(card, &start, &len);
     if (rc) { kprintf("[BM-MKFS] no room for the data partition (%d)\n", rc); return rc; }
     uint64_t cnt;
@@ -285,14 +285,14 @@ int bm_mkfs_first_start(void)
 #else
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(cnt));
 #endif
-    prog("Formatiere die Datenpartition PI4000 (exFAT)", 10);
+    prog("Pi4000 erster Start: formatiere PI4000 (exFAT)", 10);
     rc = bm_mkfs_exfat(start, len, "PI4000", (uint32_t)(cnt ^ (cnt >> 32)));
     if (rc) { kprintf("[BM-MKFS] formatting failed (%d)\n", rc); return rc; }
     bm_fat_invalidate();
     if (bm_fat_mount(2)) { kprintf("[BM-MKFS] new partition does not mount\n"); return -12; }
-    prog("Kopiere die Startdateien", 20);
+    prog("Pi4000 erster Start: kopiere die Startdateien", 20);
     copy_seed();
     rc = bm_fat_mount(2);
-    prog(rc ? "Fehler beim Anlegen der Datenpartition" : "Fertig - der Amiga startet", 100);
+    prog(rc ? "Pi4000 erster Start: FEHLER beim Anlegen der Datenpartition" : "Pi4000 erster Start: fertig - der Amiga startet", 100);
     return rc;
 }

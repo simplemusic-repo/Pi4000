@@ -605,16 +605,18 @@ static void bt_text(uint32_t x, uint32_t y, const char *t, uint16_t fg, uint32_t
 }
 void frf_boot_task(const char *text, unsigned pct)
 {
+    /* v0.94: a slim strip at the very top - one line of small text with the
+       percentage, a thin bar under it - so the start picture stays free */
     if (!framebuffer || !fb_width || !fb_height || __atomic_load_n(&pb_stop, __ATOMIC_ACQUIRE)) return;
-    const uint32_t sc = fb_height >= 900u ? 2u : 1u, cw = 8u * sc, ch = 16u * sc;
+    const uint32_t sc = 1u, cw = 8u, ch = 16u;
     const uint16_t blue = 0x02B5u, white = 0xFFFFu, dim = 0xB59Du;   /* $0055AA, $B0C8E8 */
     while (__atomic_exchange_n(&post_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
-    if (!bt_w) {   /* the first call: where the box goes, and what is under it */
-        bt_w = 58u * cw;
+    if (!bt_w) {   /* the first call: where the strip goes, and what is under it */
+        bt_w = 72u * cw;
         if (bt_w > fb_width - 16u) bt_w = fb_width - 16u;
-        bt_h = 4u * ch + 2u * ch / 2u + 4u * sc;
+        bt_h = ch + 12u;
         bt_x = (fb_width - bt_w) / 2u;
-        bt_y = fb_height * 3u / 100u;
+        bt_y = 6u;
         bt_bg = tlsf_malloc(tlsf, (size_t)bt_w * bt_h * 2u);
         if (bt_bg)
             for (uint32_t y = 0; y < bt_h; y++)
@@ -630,25 +632,23 @@ void frf_boot_task(const char *text, unsigned pct)
         bt_w = 0;
     } else {
         if (pct > 100u) pct = 100u;
-        uint32_t x = bt_x, y = bt_y, w = bt_w, h = bt_h, b = 2u * sc;
-        post_rect(x, y, w, h, white);
-        post_rect(x + b, y + b, w - 2u * b, h - 2u * b, blue);
-        bt_text(x + cw, y + ch / 2u, "Pi4000 - erster Start", white, sc);
-        post_rect(x + cw, y + ch / 2u + ch + 2u * sc, w - 2u * cw, sc, 0xFC40u);   /* orange line */
-        char t[57]; uint32_t n = 0;
-        while (text[n] && n < 56u) { t[n] = text[n]; n++; }
-        t[n] = 0;
-        bt_text(x + cw, y + 2u * ch, t, dim, sc);
-        uint32_t bx = x + cw, by = y + 3u * ch + ch / 2u, bw = w - 2u * cw - 6u * cw, bh = ch;
-        post_rect(bx, by, bw, bh, white);
-        post_rect(bx + sc, by + sc, bw - 2u * sc, bh - 2u * sc, blue);
-        uint32_t fw = (bw - 4u * sc) * pct / 100u;
-        if (fw) post_rect(bx + 2u * sc, by + 2u * sc, fw, bh - 4u * sc, white);
+        uint32_t x = bt_x, y = bt_y, w = bt_w, h = bt_h;
+        post_rect(x, y, w, h, white);                                /* 1-pixel white frame */
+        post_rect(x + 1u, y + 1u, w - 2u, h - 2u, blue);
         char pc[6]; uint32_t k = 0;
         if (pct >= 100u) pc[k++] = '1';
         if (pct >= 10u) pc[k++] = (char)('0' + pct / 10u % 10u);
         pc[k++] = (char)('0' + pct % 10u); pc[k++] = ' '; pc[k++] = '%'; pc[k] = 0;
-        bt_text(bx + bw + cw, by, pc, white, sc);
+        uint32_t maxc = (w - 2u * cw) / cw - 6u;
+        char t[80]; uint32_t n = 0;
+        while (text[n] && n < maxc && n < 79u) { t[n] = text[n]; n++; }
+        t[n] = 0;
+        bt_text(x + cw, y + 3u, t, white, sc);
+        bt_text(x + w - cw - k * cw, y + 3u, pc, dim, sc);
+        uint32_t bx = x + 3u, by = y + h - 6u, bw = w - 6u;          /* the bar: 3 pixels */
+        post_rect(bx, by, bw, 3u, 0x0110u);
+        uint32_t fw = bw * pct / 100u;
+        if (fw) post_rect(bx, by, fw, 3u, white);
     }
     __asm__ volatile("dsb ishst" ::: "memory");
     __atomic_store_n(&post_lock, 0u, __ATOMIC_RELEASE);
