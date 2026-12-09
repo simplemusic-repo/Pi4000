@@ -32,7 +32,7 @@ IMG="$OUT/Pi4000v${VERSION}.img"
 # Testphase: gleich eine exFAT-Datenpartition (PI4000) mit allen Ordnern und
 # amiga/log.txt ins Image. EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
 # ersten Start selbst an (aus pi4000/daten).
-EXFAT_MB=${EXFAT_MB:-1024}
+EXFAT_MB=${EXFAT_MB:-0}
 
 BOOT_MB=256
 DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest
@@ -264,44 +264,11 @@ if true; then
     done
     info "  RTG: LIESMICH.txt + RTG-Einrichten in amiga/hdd/RTG"
 
-    # AROS als Startsystem: das AROS-68k-System (Nightly, passend zum
-    # AROS-ROM in image/roms) als Ordner-Laufwerk amiga/hdd/AROS. Liegt nicht
-    # im Repo (120 MB): AROS_SYS zeigt auf das ausgepackte System.
-    AROS_SYS=${AROS_SYS:-$REPO_ROOT/work/aros-system}
-    if [[ -f "$AROS_SYS/AROS.boot" ]]; then
-        mmd -i "$D" "$R/amiga/hdd/AROS" 2>/dev/null || true
-        mcopy -s -i "$D" "$AROS_SYS"/* "$R/amiga/hdd/AROS/"
-        # Wanderer erbt den Stapel der Boot-Shell (8 KB). Beim Oeffnen des
-        # RTG-Bildschirms reicht das nicht: der abgetrennte Wanderer-Prozess
-        # laeuft unter sein Stapelende und zerstoert den gespeicherten Zustand
-        # des Prozesses darunter. Darum vor dem Start mehr Stapel (128 KB).
-        TSS=$(mktemp)
-        sed 's/^If EXISTS "WANDERER:Wanderer"/Stack 131072\n&/' "$AROS_SYS/S/Startup-Sequence" > "$TSS"
-        grep -q '^Stack 131072' "$TSS" || error "AROS Startup-Sequence: Wanderer-Start nicht gefunden"
-        mcopy -o -i "$D" "$TSS" "$R/amiga/hdd/AROS/S/Startup-Sequence"
-        rm -f "$TSS"
-        info "  AROS: System in amiga/hdd/AROS ($(du -sh "$AROS_SYS" | cut -f1))"
-    else
-        warn "AROS-System fehlt ($AROS_SYS) - Image ohne amiga/hdd/AROS"
-    fi
-
-    # Spiele: leeres Ordner-Laufwerk amiga/hdd/Spiele (DH1:, Datentraeger
-    # Spiele:) - der Nutzer legt seine eigenen Spiele hinein
-    mmd -i "$D" "$R/amiga/hdd/Spiele" 2>/dev/null || true
-    TSP=$(mktemp -d)
-    printf '%s\r\n' \
-        "Spiele - das zweite Laufwerk des Pi4000" \
-        "" \
-        "Alles, was in diesem Ordner (amiga/hdd/Spiele) liegt, sieht der Amiga" \
-        "als Laufwerk DH1: mit dem Namen Spiele:." \
-        "" \
-        "Eigene Amiga-Spiele (ausgepackt, z. B. WHDLoad-Installationen oder" \
-        "Programme mit .info-Symbol) einfach am PC hierher kopieren." \
-        "Das Laufwerk erscheint nach dem naechsten Start auf der Workbench." \
-        > "$TSP/LIESMICH.txt"
-    mcopy -o -i "$D" "$TSP/LIESMICH.txt" "$R/amiga/hdd/Spiele/"
-    rm -rf "$TSP"
-    info "  Spiele: leeres Laufwerk amiga/hdd/Spiele (DH1:)"
+    # Protokoll an (Testphase): amiga/log.txt, leer - der Kernel schreibt hinein
+    TLG=$(mktemp)
+    : > "$TLG"
+    mcopy -o -i "$D" "$TLG" "$R/amiga/log.txt"
+    rm -f "$TLG"
 
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.

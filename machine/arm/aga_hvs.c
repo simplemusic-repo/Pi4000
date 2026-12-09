@@ -2071,6 +2071,9 @@ static int osd_list_n = (int)sizeof osd_list_top;
 static int osd_level;               /* 0 areas, 1 rows of an area     */
 static int osd_cat = OI_CAT_SYSTEM; /* area shown at level 1          */
 static int osd_direct;              /* opened straight into an area (F12, Shift+F12): Esc closes */
+/* v0.87: the first-start window (osd_direct 3) */
+volatile uint32_t bm_first_start_mb;           /* bm_mkfs.c: its size, 0 = not this start */
+static uint32_t welcome_mb;
 static int osd_confirm;             /* action waiting for a second Enter */
 static int osd_act_result;          /* last action: 1 ok, <0 error    */
 #include "bm_cfg.h"
@@ -2866,6 +2869,7 @@ static void osd_action(int item)
 
 static void osd_back(void)
 {
+    if (osd_direct == 3) { osd_set_open(0); return; }
     if (osd_learn) { osd_learn = 0; return; }
     if (osd_pick >= 0) { osd_pick = -1; return; }
     if (osd_direct == 1) { osd_set_open(0); return; }
@@ -2878,6 +2882,7 @@ static void osd_back(void)
 
 static void osd_enter(void)
 {
+    if (osd_direct == 3) { osd_set_open(0); return; }
     if (osd_direct == 1) { flp_enter(); return; }
     if (osd_pick >= 0) {                           /* take it, stay in the menu */
         bm_osd_hd_set(osd_pick, osd_pick_row);
@@ -2920,6 +2925,7 @@ static void osd_enter(void)
 
 static void osd_move(int d)
 {
+    if (osd_direct == 3) return;
     if (osd_pick >= 0) {
         int n = bm_osd_hd_choices();
         osd_pick_row = (osd_pick_row + n + d) % n;
@@ -2940,7 +2946,7 @@ static void osd_move(int d)
 
 static void osd_lr(int d)
 {
-    if (osd_pick >= 0) return;
+    if (osd_pick >= 0 || osd_direct == 3) return;
     if (osd_direct == 1) {
         int was_dh = flp_is_dh();
         flp_drive = (flp_drive + FT_N + d) % FT_N;
@@ -2963,8 +2969,17 @@ static uint64_t osd_rep_at;
 static uint64_t osd_now(void) { uint64_t t; __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); return t; }
 static uint64_t osd_hz(void)  { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); return f; }
 /* from the chipset loop (core 3), with the keyboard service */
+int aga_kbd_allowed(void);
 void aga_osd_tick(void)
 {
+    /* the first start: once the Amiga is up, its window opens (once) */
+    if (bm_first_start_mb && !osd_open && osd_mode >= 1 && aga_kbd_allowed()) {
+        welcome_mb = bm_first_start_mb;
+        bm_first_start_mb = 0;
+        osd_set_open(1);
+        osd_direct = 3;
+        kprintf("[PI4000] erster Start: Fenster zur Datenpartition (%u MB)\n", welcome_mb);
+    }
     if (!osd_open) { osd_rep_code = 0; osd_learn = 0; return; }
     if (osd_learn) {   /* a pad button that was not held when learning began */
         extern volatile uint32_t bm_pad_raw;
@@ -3036,6 +3051,11 @@ int aga_osd_key(int code, int up)
         return 0;
     }
     if (!up && osd_open) osd_keys_seen++;
+    if (osd_direct == 3) {                       /* the first-start window */
+        if (!up && (code == 0x44 || code == 0x43 || code == 0x40 || code == 0x45 || code == 0x41 ||
+                    code == 0x7e || code == 0x7f)) osd_set_open(0);
+        return 1;
+    }
     if (code >= 0x4C && code <= 0x4F) {          /* arrows repeat while held */
         if (up) { if (osd_rep_code == code) osd_rep_code = 0; }
         else { osd_rep_code = code; osd_rep_at = osd_now() + osd_hz() * 2 / 5; osd_rep_from = osd_now(); }
@@ -3560,9 +3580,96 @@ static void osd_action_lines(int it, const char **l1, char *l2)
 /* F11, BMCA's layout: the areas and the actions on the left, the rows of
    the area on the right ("label  < value >"), a help line at the bottom.
    Topaz-sized font, Workbench 1.3 blue and white. */
+/* F11's window: where and how big (the first-start window takes the same) */
+static void osd_menu_box(const struct osd_fb *f, int *left_w, int *px, int *py, int *pw, int *ph)
+{
+    const int cw = OSD_CW, ch = OSD_CH, rh = OSD_CH + 1;
+    const int ntop = (int)sizeof osd_list_top;
+    int left_chars = 0;
+    for (int k = 0; k < ntop; k++) { int l = osd_len(osd_lbl(osd_list_top[k])); if (l > left_chars) left_chars = l; }
+    *left_w = (left_chars + 2) * cw;
+    int w = *left_w + 54 * cw;
+    if (w > f->w - 8) w = f->w - 8;
+    int list_rows = ntop + 3;
+    int h = 2 * ch + ch / 2 + list_rows * rh + 2 * ch;
+    if (h > f->h - 8) h = f->h - 8;
+    int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
+    if (x < f->x0) x = f->x0;
+    if (y < f->y0) y = f->y0;
+    *px = x; *py = y; *pw = w; *ph = h;
+}
+
+/* v0.87: the first start - the data partition was made, and where things go */
+static void welcome_draw(const struct osd_fb *f)
+{
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u, orange = 0xFFFF8800u;
+    const int cw = OSD_CW, ch = OSD_CH, rh = OSD_CH + 1;
+    const int en = osd_en();
+    int lw, x, y, w, h;
+    osd_menu_box(f, &lw, &x, &y, &w, &h);
+    osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
+    osd_fill(f, x, y, w, h, back);
+    osd_text(f, x + cw, y + ch / 2 + 1, en ? "Welcome to Pi4000" : "Willkommen beim Pi4000", white);
+    {   const char *vt = "v" BM_VERSION;
+        osd_text(f, x + w - cw - osd_len(vt) * cw, y + ch / 2 + 1, vt, dim);
+    }
+    int y_top = y + 2 * ch;
+    osd_fill(f, x + cw, y_top - 3, w - 2 * cw, 1, orange);
+    int y_bot = y + h - 2 * ch;
+
+    char size[48], *p = size;
+    uint32_t mb = welcome_mb;
+    const char *pre = en ? "now " : "jetzt ";
+    while (*pre) *p++ = *pre++;
+    if (mb >= 10240u) { p = osd_num(p, (int)(mb / 1024u)); *p++ = ' '; *p++ = 'G'; *p++ = 'B'; }
+    else if (mb >= 1024u) { p = osd_num(p, (int)(mb / 1024u)); *p++ = ','; p = osd_num(p, (int)(mb % 1024u * 10u / 1024u)); *p++ = ' '; *p++ = 'G'; *p++ = 'B'; }
+    else { p = osd_num(p, (int)mb); *p++ = ' '; *p++ = 'M'; *p++ = 'B'; }
+    *p = 0;
+
+    static const char *const de[] = {
+        "Die Datenpartition PI4000 wurde auf die",
+        "ganze SD-Karte vergroessert:",
+        "",
+        "Am PC (Laufwerk PI4000) in die Ordner unter",
+        "amiga/ kopieren:",
+        "  amiga/rom     Kickstart-ROMs (kick31.rom ...)",
+        "  amiga/hdf     Festplatten-Images (.hdf)",
+        "  amiga/hdd     Ordner, die der Amiga als",
+        "                Festplatte sieht",
+        "  amiga/adf     Disketten-Images (.adf)",
+        "",
+        "Ohne eigenes ROM startet das freie AROS-ROM.",
+        "F11 Einstellungen und Laufwerke, F12 Disketten.",
+    };
+    static const char *const enl[] = {
+        "The data partition PI4000 was grown to",
+        "fill the whole SD card:",
+        "",
+        "On a PC (drive PI4000), copy into the folders",
+        "under amiga/:",
+        "  amiga/rom     Kickstart ROMs (kick31.rom ...)",
+        "  amiga/hdf     hard disk images (.hdf)",
+        "  amiga/hdd     folders the Amiga sees as",
+        "                hard disks",
+        "  amiga/adf     floppy images (.adf)",
+        "",
+        "Without your own ROM the free AROS ROM starts.",
+        "F11 settings and drives, F12 floppies.",
+    };
+    const char *const *l = en ? enl : de;
+    int ly = y_top + ch / 2;
+    for (int i = 0; i < (int)(sizeof de / sizeof de[0]) && ly + ch <= y_bot - 4; i++, ly += rh) {
+        osd_text(f, x + 2 * cw, ly, l[i], l[i][0] == ' ' ? white : dim);
+        if (i == 1) osd_text(f, x + 2 * cw + (osd_len(l[i]) + 1) * cw, ly, size, orange);
+    }
+    osd_fill(f, x + cw, y_bot - 3, w - 2 * cw, 1, dim);
+    osd_text(f, x + cw, y_bot + ch / 2, en ? "Enter or Esc closes" : "Enter oder Esc schliesst", dim);
+}
+
 static void osd_draw(const struct osd_fb *f)
 {
     if (osd_direct == 1) { flp_draw(f); return; }
+    if (osd_direct == 3) { welcome_draw(f); return; }
     if (osd_pick >= 0) { pick_draw(f); return; }
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
@@ -3577,18 +3684,8 @@ static void osd_draw(const struct osd_fb *f)
     int first_act = ntop;
     for (int k = 0; k < ntop; k++) if (osd_list_top[k] < OI_CAT_SYSTEM) { first_act = k; break; }
 
-    int left_chars = 0;
-    for (int k = 0; k < ntop; k++) { int l = osd_len(osd_lbl(osd_list_top[k])); if (l > left_chars) left_chars = l; }
-    int left_w = (left_chars + 2) * cw;
-
-    int w = left_w + 54 * cw;
-    if (w > f->w - 8) w = f->w - 8;
-    int list_rows = ntop + 3;
-    int h = 2 * ch + ch / 2 + list_rows * rh + 2 * ch;
-    if (h > f->h - 8) h = f->h - 8;
-    int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
-    if (x < f->x0) x = f->x0;
-    if (y < f->y0) y = f->y0;
+    int left_w, x, y, w, h;
+    osd_menu_box(f, &left_w, &x, &y, &w, &h);
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);          /* frame */
     osd_fill(f, x, y, w, h, back);
 

@@ -14,8 +14,8 @@ u=open('undef.txt').read().split(); c=set(open('calls.txt').read().split())
 open('stubs.c','w').write('\n'.join(['long %s(void){return 0;}'%s if s in c else 'long %s[512];'%s for s in u])+'\n')
 PY
 aarch64-linux-gnu-gcc -O0 -w -c stubs.c -o stubs.o && aarch64-linux-gnu-gcc -static -o osd main.o stubs.o
-qemu-aarch64 ./osd 0 1 6 2 top.ppm; qemu-aarch64 ./osd 0 1 2 3 display.ppm; qemu-aarch64 ./osd 0 0 3 0 drives.ppm; qemu-aarch64 ./osd 0 9 0 3 floppy.ppm
+qemu-aarch64 ./osd 0 1 6 2 top.ppm; qemu-aarch64 ./osd 0 1 2 3 display.ppm; qemu-aarch64 ./osd 0 0 3 0 drives.ppm; qemu-aarch64 ./osd 0 9 0 3 floppy.ppm; qemu-aarch64 ./osd 0 8 0 0 welcome.ppm
 python3 -c "
 from PIL import Image
-for n in ['top','display','drives','floppy']: Image.open(n+'.ppm').save(n+'.png')"
+for n in ['top','display','drives','floppy','welcome']: Image.open(n+'.ppm').save(n+'.png')"
 echo "$w/top.png $w/display.png $w/drives.png $w/floppy.png"
