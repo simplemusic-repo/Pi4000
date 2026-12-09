@@ -405,6 +405,8 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
    wait 0: odustani odmah kad je neki moj u tijeku. */
 static volatile int mbox_busy;
 static int mbox_bounce_logged;
+static uint32_t mbox_foreign;
+static int mbox_why;
 extern uintptr_t aga_chip_base;
 extern uint32_t aga_chip_size;
 
@@ -417,6 +419,7 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
         __asm__ volatile("yield");
     }
     int rc = -1;
+    mbox_why = 0; mbox_foreign = 0;
     uint32_t *ub = b;
     uintptr_t phys = mmu_virt2phys((uintptr_t)b);
     /* Pi4000: the VideoCore sees only the first GB. On a Pi 4 the kernel
@@ -429,6 +432,11 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
         for (uint32_t i = 0; i < bytes / 4u; i++) ub[i] = b[i];
     }
     uint32_t addr = (uint32_t)(phys & ~0xFu);
+    /* Pi4000: the bounce goes by its bus address in the VideoCore's
+       uncached alias (0xC0000000 + phys, as Linux's dma-ranges): through
+       the plain alias the firmware's answer stays in its L2 cache and
+       never reaches RAM - "answer 00000000" */
+    if (ub != b) addr |= 0xC0000000u;
     uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
     uint64_t end = mbox_now() + f / 10 * tenths;
     arm_flush_cache((uintptr_t)ub, bytes);
@@ -436,19 +444,20 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
     MBOX_WRITE = LE32(addr | 8);
     for (;;) {
         while (LE32(MBOX_STATUS) & MBOX_EMPTY)
-            if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); goto out; }
+            if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); mbox_why = 1; goto out; }
         uint32_t r = LE32(MBOX_READ);
         if ((r & 0xF) == 8 && (r & ~0xFu) == addr) break;
+        mbox_foreign = r;
         aga_diag_inc(AGA_D_MBOX_FOREIGN);
     }
     arm_dcache_invalidate((uintptr_t)ub, bytes);
     if (ub != b) for (uint32_t i = 0; i < bytes / 4u; i++) b[i] = ub[i];
     rc = (LE32(b[1]) == 0x80000000u) ? 0 : -1;
 out:
-    if (ub != b && mbox_bounce_logged < 4) {
+    if (ub != b && (mbox_bounce_logged < 4 || LE32(b[2]) == 0x30058u)) {
         mbox_bounce_logged++;
-        kprintf("[MBOX] via %08x (from %p): tag %08x, answer %08x, %s\n", (uint32_t)phys, (void *)b,
-                LE32(b[2]), LE32(ub[1]), rc ? "no answer/refused" : "ok");
+        kprintf("[MBOX] via %08x (from %p): tag %08x, answer %08x, %s, other mail %08x\n", addr, (void *)b,
+                LE32(b[2]), LE32(ub[1]), rc ? (mbox_why ? "timeout" : "refused") : "ok", mbox_foreign);
     }
     __atomic_clear(&mbox_busy, __ATOMIC_RELEASE);
     return rc;

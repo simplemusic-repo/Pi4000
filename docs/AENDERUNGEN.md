@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.99
+
+- **Pi 4 / Pi 400: Mailbox, dritter Anlauf.** Pi4000 übergibt den Puffer jetzt mit der Busadresse im ungecachten Bereich der VideoCore (0xC0000000 + Adresse), so wie Linux es macht. Über die einfache Adresse blieb die Antwort der Firmware vermutlich in ihrem eigenen Cache hängen und kam nie im Speicher an. Das Protokoll zeigt jetzt bei `[MBOX]` auch, ob die Firmware gar nicht geantwortet (timeout) oder abgelehnt hat (refused).
+
 ## v0.98
 
 - **Pi 4 / Pi 400: Mailbox, zweiter Anlauf.** Der Umweg-Puffer aus v0.97 wird jetzt über die Abbildung des Kerns auf den echten Arbeitsspeicher beschrieben. Vorher lief er über eine Abbildung, bei der nicht sicher war, ob die Daten wirklich dort ankamen, wo die Firmware sie liest. Die ersten Aufrufe schreiben ins Protokoll, ob die Firmware antwortet (`[MBOX]`).
