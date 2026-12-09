@@ -758,6 +758,9 @@ void fs_main(struct BMHDDev *d, ULONG unit)
             case 1001:                                        /* SET_OWNER */
                 r1 = DOSTRUE;
                 break;
+            case 4097: case 4098:                             /* ADD_NOTIFY, REMOVE_NOTIFY (v0.77): taken, */
+                r1 = DOSTRUE;                                 /* never fired - the drive changes only from here */
+                break;
             default:
                 dbg("[BMHD] unbekanntes Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
                 r1 = 0; r2 = ERR_UNKNOWN;

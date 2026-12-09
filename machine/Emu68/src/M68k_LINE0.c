@@ -3370,12 +3370,33 @@ uint32_t GetSR_Line0(uint16_t opcode)
                         c->D[3].u32, c->D[4].u32, c->D[5].u32, c->D[6].u32, c->D[7].u32);
                 kprintf("[PI4000]  A %08x %08x %08x %08x %08x %08x %08x %08x\n", c->A[0].u32, c->A[1].u32, c->A[2].u32,
                         c->A[3].u32, c->A[4].u32, c->A[5].u32, c->A[6].u32, c->A[7].u32);
-                uint32_t sp = c->A[7].u32;
-                if ((sp >= 0x1000 && sp < 0x1fffc0) || (sp >= 0x48000000 && sp < 0x4fffffc0)) {
-                    kprintf("[PI4000]  Stapel");
-                    for (int i = 0; i < 12; i++) kprintf(" %08x", cache_read_32(DCACHE, sp + 4u * (uint32_t)i));
+                kprintf("[PI4000]  VBR %08x USP %08x ISP %08x MSP %08x\n", c->VBR, c->USP.u32, c->ISP.u32, c->MSP.u32);
+                /* v0.77: the stack may be in the Pi's system memory, which
+                   Emu68 hands to the 68k as fast RAM (AROS: $07ffffb8) */
+                #define PI4K_RAM(a) (((a) >= 0x1000 && (a) < 0x1fff00) || ((a) >= 0x01000000 && (a) < 0x2d7fff00) \
+                                     || ((a) >= 0x48000000 && (a) < 0x4fffff00))
+                uint32_t sp = c->A[7].u32 & ~1u;
+                if (PI4K_RAM(sp)) {
+                    for (int r = 0; r < 4; r++) {
+                        kprintf("[PI4000]  Stapel+%02x", r * 32);
+                        for (int i = 0; i < 8; i++) kprintf(" %08x", cache_read_32(DCACHE, sp + 32u * r + 4u * (uint32_t)i));
+                        kprintf("\n");
+                    }
+                }
+                uint32_t pc = c->PC & ~1u;
+                if (pc >= 0x40 && PI4K_RAM(pc - 0x40)) {
+                    kprintf("[PI4000]  Code %08x:", pc - 0x40);
+                    for (int i = 0; i < 24; i++) kprintf(" %08x", cache_read_32(DCACHE, pc - 0x40 + 4u * (uint32_t)i));
                     kprintf("\n");
                 }
+                for (int r = 0; r < 7; r++) {
+                    uint32_t a = c->A[r].u32 & ~1u;
+                    if (!PI4K_RAM(a)) continue;
+                    kprintf("[PI4000]  (A%d)", r);
+                    for (int i = 0; i < 6; i++) kprintf(" %08x", cache_read_32(DCACHE, a + 4u * (uint32_t)i));
+                    kprintf("\n");
+                }
+                #undef PI4K_RAM
             }
         }
         return SR_CCR << 16;
