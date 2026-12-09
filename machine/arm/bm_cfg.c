@@ -620,15 +620,14 @@ void bm_cfg_boot(void)
         }
         {   /* v0.87: the welcome window, until its "Weiter" (willkommen=aus) */
             char c[16];
+            extern volatile uint32_t bm_first_start_mb, bm_data_mb;
+            extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
+            uint64_t tot = 0, fr = 0;
+            bm_fat_space(&tot, &fr);
+            uint32_t mb = (uint32_t)(tot >> 20);
+            bm_data_mb = mb ? mb : 1u;
             kv_get(ini_text ? ini_text : "", "willkommen", c, sizeof c);
-            if (ieq(c, "an")) {
-                extern volatile uint32_t bm_first_start_mb;
-                extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
-                uint64_t tot = 0, fr = 0;
-                bm_fat_space(&tot, &fr);
-                uint32_t mb = (uint32_t)(tot >> 20);
-                bm_first_start_mb = mb ? mb : 1u;
-            }
+            if (ieq(c, "an")) bm_first_start_mb = bm_data_mb;
         }
         /* files on the card replace the built-in texts of the same name */
         bm_fat_list("amiga/config", cfg_cb, NULL);

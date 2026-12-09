@@ -1982,7 +1982,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
-       OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF,
+       OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_N };
 static const char *const osd_label[OI_N] = {
     "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
@@ -1995,7 +1995,7 @@ static const char *const osd_label[OI_N] = {
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
-    "Save", "Defaults", "Restart", "Power off",
+    "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth",
 };
 static const char *const osd_label_de[OI_N] = {
@@ -2009,14 +2009,14 @@ static const char *const osd_label_de[OI_N] = {
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
-    "Speichern", "Standard", "Neustart", "Ausschalten",
+    "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_BT, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE };
+                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_BT, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE, OI_HELP };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_MHZ, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
@@ -2072,9 +2072,11 @@ static int osd_level;               /* 0 areas, 1 rows of an area     */
 static int osd_cat = OI_CAT_SYSTEM; /* area shown at level 1          */
 static int osd_direct;              /* opened straight into an area (F12, Shift+F12): Esc closes */
 /* v0.87: the first-start window (osd_direct 3) */
+volatile uint32_t bm_data_mb;                  /* bm_cfg.c: the data partition in MB (F11 > Hilfe) */
 volatile uint32_t bm_first_start_mb;           /* bm_cfg.c: the data partition in MB while bm-amiga.ini says willkommen=an */
 static uint32_t welcome_mb;
 static int welcome_sel = 1;                    /* 0 Ausschalten, 1 Weiter */
+static int help_page;                          /* F11 > Hilfe: 0 Dateien, 1 Tasten, 2 RTG */
 static void welcome_do(void);
 static int osd_confirm;             /* action waiting for a second Enter */
 static int osd_act_result;          /* last action: 1 ok, <0 error    */
@@ -2851,6 +2853,7 @@ static void osd_disp_apply_once(void)
 
 static void osd_action(int item)
 {
+    if (item == OI_HELP) { welcome_mb = bm_data_mb; help_page = 0; osd_direct = 4; return; }   /* the welcome window's text */
     if (item == OI_ACT_DEFAULT) { bm_osd_defaults(); aga_hdmi_volume(0); osd_act_result = 1; return; }   /* Lautstaerke: 100 % */
     if (item == OI_ACT_SAVE && !bm_osd_sd_ok()) return;
     if (osd_confirm != item) { osd_confirm = item; return; }   /* second Enter does it */
@@ -2872,6 +2875,7 @@ static void osd_action(int item)
 static void osd_back(void)
 {
     if (osd_direct == 3) return;
+    if (osd_direct == 4) { osd_direct = 0; return; }
     if (osd_learn) { osd_learn = 0; return; }
     if (osd_pick >= 0) { osd_pick = -1; return; }
     if (osd_direct == 1) { osd_set_open(0); return; }
@@ -2885,6 +2889,7 @@ static void osd_back(void)
 static void osd_enter(void)
 {
     if (osd_direct == 3) { welcome_do(); return; }
+    if (osd_direct == 4) { osd_direct = 0; return; }
     if (osd_direct == 1) { flp_enter(); return; }
     if (osd_pick >= 0) {                           /* take it, stay in the menu */
         bm_osd_hd_set(osd_pick, osd_pick_row);
@@ -2927,7 +2932,7 @@ static void osd_enter(void)
 
 static void osd_move(int d)
 {
-    if (osd_direct == 3) return;
+    if (osd_direct == 3 || osd_direct == 4) return;
     if (osd_pick >= 0) {
         int n = bm_osd_hd_choices();
         osd_pick_row = (osd_pick_row + n + d) % n;
@@ -2949,6 +2954,7 @@ static void osd_move(int d)
 static void osd_lr(int d)
 {
     if (osd_direct == 3) { welcome_sel = d > 0; return; }
+    if (osd_direct == 4) { help_page = (help_page + 3 + d) % 3; return; }
     if (osd_pick >= 0) return;
     if (osd_direct == 1) {
         int was_dh = flp_is_dh();
@@ -3055,6 +3061,14 @@ int aga_osd_key(int code, int up)
         return 0;
     }
     if (!up && osd_open) osd_keys_seen++;
+    if (osd_direct == 4) {                       /* F11 > Hilfe: back to the menu */
+        if (up) return 1;
+        if (code == 0x4F) help_page = (help_page + 2) % 3;                       /* Left */
+        else if (code == 0x4E) help_page = (help_page + 1) % 3;                  /* Right */
+        else if (code == 0x44 || code == 0x43 || code == 0x40 || code == 0x45 || code == 0x41) osd_direct = 0;
+        else if (code == 0x7e || code == 0x7f) osd_set_open(0);
+        return 1;
+    }
     if (osd_direct == 3) {                       /* the first-start window: Ausschalten or Weiter */
         if (up) return 1;
         if (code == 0x4F || code == 0x4E) welcome_sel = code == 0x4E;           /* Left, Right */
@@ -3574,6 +3588,8 @@ static void osd_action_lines(int it, const char **l1, char *l2)
                          d = "Enter"; break;
     case OI_CLOSE:       *l1 = en ? "Close the menu" : "Menue schliessen";
                          d = "Enter / Esc"; break;
+    case OI_HELP:        *l1 = en ? "Which files go into which folder" : "Welche Dateien in welchen Ordner gehoeren";
+                         d = "Enter"; break;
     default:             *l1 = ""; break;
     }
     const char *src = v[0] ? v : d;
@@ -3614,13 +3630,95 @@ static void welcome_draw(const struct osd_fb *f)
     osd_menu_box(f, &lw, &x, &y, &w, &h);
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
     osd_fill(f, x, y, w, h, back);
-    osd_text(f, x + cw, y + ch / 2 + 1, en ? "Welcome to Pi4000" : "Willkommen beim Pi4000", white);
+    const int help = osd_direct == 4;              /* F11 > Hilfe: the same text */
+    osd_text(f, x + cw, y + ch / 2 + 1, help ? (en ? "Pi4000 help" : "Pi4000 Hilfe")
+                                             : (en ? "Welcome to Pi4000" : "Willkommen beim Pi4000"), white);
     {   const char *vt = "v" BM_VERSION;
         osd_text(f, x + w - cw - osd_len(vt) * cw, y + ch / 2 + 1, vt, dim);
+    }
+    if (help) {   /* the pages as tabs, after the title */
+        static const char *const tde[3] = { "Dateien", "Tasten", "RTG" }, *const ten[3] = { "Files", "Keys", "RTG" };
+        int tx = x + cw + (osd_len(en ? "Pi4000 help" : "Pi4000 Hilfe") + 3) * cw, ty = y + ch / 2 + 1;
+        for (int i = 0; i < 3; i++) {
+            const char *t = (en ? ten : tde)[i];
+            if (i == help_page) osd_fill(f, tx - cw / 2, ty - 1, (osd_len(t) + 1) * cw, ch, white);
+            osd_text(f, tx, ty, t, i == help_page ? back : dim);
+            tx += (osd_len(t) + 3) * cw;
+        }
     }
     int y_top = y + 2 * ch;
     osd_fill(f, x + cw, y_top - 3, w - 2 * cw, 1, orange);
     int y_bot = y + h - 2 * ch;
+
+    if (help && help_page) {
+        static const char *const kde[] = {
+            "  F11                Einstellungen",
+            "  Shift+F11          Amiga anhalten / weiter",
+            "  F12                Disketten (1-4 = DF0-DF3)",
+            "  Strg+Amiga+Amiga   Amiga-Reset (Strg und beide",
+            "                     Windows-Tasten)",
+            "  Strg+li.Alt+F11    Amiga-Reset",
+            "  Strg+li.Shift+F11  Pi neu starten",
+            "  Strg+Shift+F12     beim Start: Early-Startup-Menue",
+            "",
+            "In den Menues: Hoch/Runter waehlen, Links/Rechts",
+            "aendern, Enter ausfuehren, Esc zurueck.",
+            "",
+            "Tastatur-Joystick (F11 > Controller):",
+            "  Pfeile + Strg, Ziffernblock + 0 oder WASD + Alt",
+        };
+        static const char *const ken[] = {
+            "  F11                settings",
+            "  Shift+F11          pause / resume the Amiga",
+            "  F12                floppies (1-4 = DF0-DF3)",
+            "  Ctrl+Amiga+Amiga   Amiga reset (Ctrl and both",
+            "                     Windows keys)",
+            "  Ctrl+l.Alt+F11     Amiga reset",
+            "  Ctrl+l.Shift+F11   restart the Pi",
+            "  Ctrl+Shift+F12     while starting: Early Startup menu",
+            "",
+            "In the menus: Up/Down choose, Left/Right change,",
+            "Enter does it, Esc goes back.",
+            "",
+            "Keyboard joystick (F11 > Controller):",
+            "  arrows + Ctrl, keypad + 0 or WASD + Alt",
+        };
+        static const char *const rde[] = {
+            "RTG: die Workbench in hoher Aufloesung ueber HDMI",
+            "(bis 1920x1080, 16 oder 32 Bit). Die Grafikkarte",
+            "uaegfx ist eingebaut, ein Treiber ist nicht noetig.",
+            "",
+            "RTG mit Picasso96 funktioniert nicht mit AROS.",
+            "",
+            "  1. Eigenes Kickstart 3.x nach amiga/rom und in",
+            "     F11 > System > Kickstart waehlen.",
+            "  2. Picasso96 installieren (Aminet oder iComp),",
+            "     im Installer die Karte \"uaegfx\" waehlen.",
+            "  3. Neu starten, in Prefs/ScreenMode einen Modus",
+            "     \"Pi4000:...\" waehlen, Testen, Speichern.",
+        };
+        static const char *const ren[] = {
+            "RTG: the Workbench in high resolution over HDMI",
+            "(up to 1920x1080, 16 or 32 bit). The graphics card",
+            "uaegfx is built in, no driver is needed.",
+            "",
+            "RTG with Picasso96 does not work with AROS.",
+            "",
+            "  1. Your own Kickstart 3.x into amiga/rom, then",
+            "     pick it in F11 > System > Kickstart.",
+            "  2. Install Picasso96 (Aminet or iComp), choose",
+            "     the card \"uaegfx\" in the installer.",
+            "  3. Restart, pick a mode \"Pi4000:...\" in",
+            "     Prefs/ScreenMode, Test, Save.",
+        };
+        const char *const *pl; int n;
+        if (help_page == 1) { pl = en ? ken : kde; n = (int)(sizeof kde / sizeof kde[0]); }
+        else { pl = en ? ren : rde; n = (int)(sizeof rde / sizeof rde[0]); }
+        int ly = y_top + ch / 2;
+        for (int i = 0; i < n && ly + ch <= y_bot - 4; i++, ly += rh)
+            osd_text(f, x + 2 * cw, ly, pl[i], pl[i][0] == ' ' ? white : dim);
+        goto bottom;
+    }
 
     char size[48], *p = size;
     uint32_t mb = welcome_mb;
@@ -3666,11 +3764,15 @@ static void welcome_draw(const struct osd_fb *f)
         "F11 settings and drives, F12 floppies.",
     };
     const char *const *l = en ? enl : de;
+    static const char *const hde[2] = { "Die Datenpartition PI4000 auf der", "SD-Karte ist" };
+    static const char *const hen[2] = { "The data partition PI4000 on the", "SD card is" };
     int ly = y_top + ch / 2;
     for (int i = 0; i < (int)(sizeof de / sizeof de[0]) && ly + ch <= y_bot - 4; i++, ly += rh) {
-        osd_text(f, x + 2 * cw, ly, l[i], l[i][0] == ' ' ? white : dim);
-        if (i == 1) osd_text(f, x + 2 * cw + (osd_len(l[i]) + 1) * cw, ly, size, orange);
+        const char *t = (help && i < 2) ? (en ? hen : hde)[i] : l[i];
+        osd_text(f, x + 2 * cw, ly, t, t[0] == ' ' ? white : dim);
+        if (i == 1) osd_text(f, x + 2 * cw + (osd_len(t) + 1) * cw, ly, help ? size + (en ? 4 : 6) : size, orange);
     }
+bottom:
     osd_fill(f, x + cw, y_bot - 3, w - 2 * cw, 1, dim);
     {   /* switching off: what is happening; else the two buttons, centred */
         extern int bm_osd_off_state(void);
@@ -3679,6 +3781,15 @@ static void welcome_draw(const struct osd_fb *f)
             const char *m = st == 1 ? (en ? "Powering off - please wait" : "Ausschalten - bitte warten")
                                     : (en ? "You can switch off now" : "Jetzt ausschalten");
             osd_text(f, x + (w - osd_len(m) * cw) / 2, y_bot + ch / 2, m, orange);
+            return;
+        }
+        if (help) {                               /* one button: back to the menu */
+            const char *z = en ? "Back" : "Zurueck";
+            int zw = (osd_len(z) + 4) * cw, zx = x + (w - zw) / 2, zy = y_bot + ch / 2;
+            osd_fill(f, zx - 1, zy - 3, zw + 2, ch + 4, white);
+            osd_fill(f, zx, zy - 2, zw, ch + 2, white);
+            osd_text(f, zx + 2 * cw, zy, z, back);
+            osd_text(f, x + cw, zy, en ? "<> page" : "<> Seite", dim);
             return;
         }
         const char *b[2] = { en ? "Power off" : "Ausschalten", en ? "Continue" : "Weiter" };
@@ -3712,7 +3823,7 @@ static void welcome_do(void)
 static void osd_draw(const struct osd_fb *f)
 {
     if (osd_direct == 1) { flp_draw(f); return; }
-    if (osd_direct == 3) { welcome_draw(f); return; }
+    if (osd_direct == 3 || osd_direct == 4) { welcome_draw(f); return; }
     if (osd_pick >= 0) { pick_draw(f); return; }
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
