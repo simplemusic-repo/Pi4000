@@ -4249,3 +4249,46 @@ void aga_machine_reset(void)
     key_ctrl = 0;
     kprintf("[AGA] machine reset on the virtual chipset (ctrl %04x)\n", ctrl);
 }
+
+/* Pi4000 v0.79 diagnosis (core 2): AROS keeps its trap area in chip RAM
+   $400-$FFF and later jumps there ($D4A) to find other words. Who writes
+   it, and when: every 50 ms the area is compared with a copy, and the first
+   changes are logged - word, old, new, with the 68k's PC as last seen. */
+void aga_lowchip_watch(void)
+{
+    static uint32_t copy[(0x1000 - 0x400) / 4];
+    static int have, events;
+    static uint64_t next;
+    if (!chip_va || events >= 16) return;
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    if (t < next) return;
+    next = t + f / 20u;
+    const volatile uint32_t *w = (const volatile uint32_t *)(chip_va + 0x400);
+    const int n = (0x1000 - 0x400) / 4;
+    if (!have) {
+        for (int i = 0; i < n; i++) copy[i] = w[i];
+        have = 1;
+        return;
+    }
+    int changed = 0;
+    for (int i = 0; i < n; i++) if (w[i] != copy[i]) changed++;
+    if (!changed) return;
+    extern struct M68KState *__m68k_state;
+    events++;
+    kprintf("[PI4000] Chip $400-$FFF: %d Langworte neu (%u ms), 68k-PC zuletzt %08x\n", changed,
+            (unsigned)(t / (f / 1000u)), __m68k_state ? __m68k_state->PC : 0u);
+    int shown = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t v = w[i];
+        if (v == copy[i]) continue;
+        if (shown < 8) {
+            uint32_t a = copy[i], b = v;
+            kprintf("[PI4000]   $%03x: %08x -> %08x\n", 0x400 + 4 * i,
+                    a, b);
+        }
+        shown++;
+        copy[i] = v;
+    }
+}
