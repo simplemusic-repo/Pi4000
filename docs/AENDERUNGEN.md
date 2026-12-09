@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.11
+
+- **Fortschrittsstreifen beim allerersten Start wieder sichtbar:** Der Chipsatz zeigte seine noch leeren Bilder schon, bevor die Datenpartition fertig war, und ersetzte damit das Startbild samt Streifen. Jetzt bleibt das Startbild stehen, bis die Karte vorbereitet ist und „fertig“ eine Sekunde zu sehen war.
+
 ## v1.10
 
 - **Menü:** Werte, die man nicht ändern kann, sind ausgegraut und haben keine Pfeile `< >`. Das betrifft Temperatur, gemessenen Takt, CPU, Fast-RAM, Controller-Info, Treiber- und Tastatur-Info sowie den Bluetooth-Status.

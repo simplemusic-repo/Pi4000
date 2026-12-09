@@ -1307,13 +1307,13 @@ void bm_cfg_boot_late(void)
         int rc = bm_mkfs_first_start();
         if (!rc) { sd_err = 0; card_load(); }
         else sd_err = -100 + rc;
-        first_start_pending = 0;                  /* now core 2 may use the card */
         {   extern void frf_boot_task(const char *text, unsigned pct) __attribute__((weak));
             uint64_t t0, t, f;
             __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
             do __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); while (t - t0 < f);   /* "Fertig" a second on screen */
             if (frf_boot_task) frf_boot_task(0, 0);
         }
+        first_start_pending = 0;                  /* now core 2 may use the card, core 3 show the Amiga */
     }
     extern void aga_chipset_ecs(int mode);
     if (bm_boot_ecs) aga_chipset_ecs(3);
@@ -1450,7 +1450,8 @@ void bm_osd_z3_step(int dir)
 }
 int  bm_osd_lang_en(void) { return lang_en; }
 void bm_osd_lang_set(int en) { lang_en = !!en; }
-int  bm_osd_sd_ok(void) { return sd_ok && !first_start_pending; }   /* v0.93: not while the first start makes the card */
+int  bm_osd_sd_ok(void) { return sd_ok && !first_start_pending; }
+int  bm_first_start_busy(void) { return first_start_pending; }   /* v1.11: aga_hvs.c keeps the start picture */   /* v0.93: not while the first start makes the card */
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
 /* core 1 (frf_tinyusb_pad.c): a pad's buttons -> Amiga. Returns the logical

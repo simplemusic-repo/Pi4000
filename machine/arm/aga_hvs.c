@@ -1579,6 +1579,12 @@ static void show_frame(uintptr_t frame_phys, int compose_hud)
 }
 static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
 {
+    {   /* v1.11: the first start makes the data partition with its progress
+           strip on the start picture - the chipset's (still empty) frames
+           must not replace it before that is done */
+        extern int bm_first_start_busy(void);
+        if (bm_first_start_busy()) return;
+    }
     {   /* the splash is replaced from here on */
         extern void frf_boot_splash_done(void);
         frf_boot_splash_done();
