@@ -271,6 +271,15 @@ if true; then
     if [[ -f "$AROS_SYS/AROS.boot" ]]; then
         mmd -i "$D" "$R/amiga/hdd/AROS" 2>/dev/null || true
         mcopy -s -i "$D" "$AROS_SYS"/* "$R/amiga/hdd/AROS/"
+        # Wanderer erbt den Stapel der Boot-Shell (8 KB). Beim Oeffnen des
+        # RTG-Bildschirms reicht das nicht: der abgetrennte Wanderer-Prozess
+        # laeuft unter sein Stapelende und zerstoert den gespeicherten Zustand
+        # des Prozesses darunter. Darum vor dem Start mehr Stapel (128 KB).
+        TSS=$(mktemp)
+        sed 's/^If EXISTS "WANDERER:Wanderer"/Stack 131072\n&/' "$AROS_SYS/S/Startup-Sequence" > "$TSS"
+        grep -q '^Stack 131072' "$TSS" || error "AROS Startup-Sequence: Wanderer-Start nicht gefunden"
+        mcopy -o -i "$D" "$TSS" "$R/amiga/hdd/AROS/S/Startup-Sequence"
+        rm -f "$TSS"
         info "  AROS: System in amiga/hdd/AROS ($(du -sh "$AROS_SYS" | cut -f1))"
     else
         warn "AROS-System fehlt ($AROS_SYS) - Image ohne amiga/hdd/AROS"
