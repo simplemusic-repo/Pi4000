@@ -1,5 +1,13 @@
 # Pi4000
 
+> **Beim ersten Einlegen in den Pi wird die SD-Karte vorbereitet.** Das Image
+> enthält nur die kleine Startpartition. Beim ersten Start legt Pi4000 auf dem
+> Rest der Karte die Datenpartition **PI4000** (exFAT) an, so groß wie die Karte
+> es erlaubt, und kopiert die Startdateien hinein. Das dauert einige Sekunden.
+> Danach erscheint ein Willkommensfenster, das zeigt, wohin Kickstart-ROMs,
+> HDFs, Festplatten-Ordner und ADFs gehören. Die Release-Downloads bleiben so
+> nur wenige MB groß.
+
 ![Pi4000 Startbildschirm](docs/bilder/startbild.png)
 
 **Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
