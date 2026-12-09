@@ -76,15 +76,7 @@ MIT. Bei einer Weitergabe müssen Quelltext, Hinweise und Lizenzen wie
 vorgeschrieben beiliegen. Future Retro Fusion und Pi4000 beanspruchen nur
 ihre eigenen Änderungen.
 
-## VideoCore.card und Unterstützung der Originalprojekte
-
-**VideoCore.card** ist der Picasso96-RTG-Treiber aus dem Emu68-Umfeld, von
-**Michal Schulz und Mitwirkenden** (Mozilla Public License 2.0). Pi4000 legt
-die unveränderte Datei aus dem offiziellen Paket Emu68-tools 1.1
-(`Emu68-tools.zip`, SHA-256 d8386650…f6ec1a) in `image/rtg/` bei und kopiert
-sie auf die Karte nach `amiga/hdd/RTG`. Der Quellcode steht unter
-https://github.com/michalsc/VideoCore.card. Pi4000 beansprucht keinerlei
-Rechte daran.
+## Unterstützung der Originalprojekte
 
 Bitte unterstützt die Entwicklung der Originalprojekte direkt:
 - AGA-Storm (früher AGA-PiStorm), Astair86:

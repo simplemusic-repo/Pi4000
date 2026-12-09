@@ -49,7 +49,10 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 2. Karte in den Pi, Strom an. **Beim ersten Start** richtet Pi4000 auf dem
    Rest der Karte die Datenpartition **PI4000** (exFAT) ein und kopiert die
    Startdateien hinein – je nach Kartengröße dauert das einige Sekunden.
-   Danach startet der Amiga mit AROS.
+   Danach startet der Amiga mit dem freien AROS-Kickstart und zeigt ein
+   Willkommensfenster: wie gross die Datenpartition jetzt ist und welche
+   Dateien in welchen Ordner gehoeren. **Weiter** schliesst es fuer immer
+   (`willkommen=aus` in `amiga/bm-amiga.ini`), **Ausschalten** faehrt herunter.
 3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
    eigene Dateien ablegen:
    - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
@@ -68,8 +71,6 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
-| `amiga/hdd/AROS` | AROS als Startsystem (freies AmigaOS-3.1-kompatibles System, mit Wanderer); ab Werk DH0 mit Kickstart AROS. WHDLoad und Kickstart-Dateien selbst dazulegen, siehe `Pi4000-LIESMICH.txt` darin |
-| `amiga/hdd/RTG` | Anleitung (`LIESMICH.txt`) und Einrichtungsskript `RTG-Einrichten` für Picasso96 mit der eingebauten Karte uaegfx – als Laufwerk `RTG:` einbinden |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo und Pi-Takt |
 | `amiga/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |

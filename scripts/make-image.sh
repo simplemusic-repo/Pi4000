@@ -256,14 +256,6 @@ if true; then
         info "  ROM: $(basename "$rom")"
     done
 
-    # RTG: Anleitung und Einrichte-Skript fuer die eingebaute uaegfx-Karte als
-    # Ordner-Laufwerk RTG: (amiga/hdd/RTG)
-    mmd -i "$D" "$R/amiga/hdd/RTG" 2>/dev/null || true
-    for f in "$REPO_ROOT/image/rtg/"*; do
-        mcopy -i "$D" "$f" "$R/amiga/hdd/RTG/"
-    done
-    info "  RTG: LIESMICH.txt + RTG-Einrichten in amiga/hdd/RTG"
-
     # Protokoll an (Testphase): amiga/log.txt, leer - der Kernel schreibt hinein
     TLG=$(mktemp)
     : > "$TLG"

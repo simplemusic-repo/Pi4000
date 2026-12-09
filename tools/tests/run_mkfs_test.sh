@@ -12,7 +12,7 @@ mkfs.fat -F 32 --offset 8192 "$IMG" $(( (260-4)*1024 )) >/dev/null
 P="-i $IMG@@$((8192*512))"
 mmd $P ::pi4000 ::pi4000/daten ::pi4000/daten/amiga ::pi4000/daten/amiga/rom ::pi4000/daten/amiga/hdf ::pi4000/daten/amiga/hdd ::pi4000/daten/amiga/hdd/RTG
 mcopy $P ../../image/roms/aros-rom.bin ../../image/roms/aros-ext.bin ::pi4000/daten/amiga/rom/
-mcopy $P ../../image/rtg/LIESMICH.txt ::pi4000/daten/amiga/hdd/RTG/
+mcopy $P ../../image/bm-amiga.ini ::pi4000/daten/amiga/hdd/RTG/
 "$T/t" "$IMG" ${2:-}
 parted -s "$IMG" unit s print | tail -4
 START=$(parted -s -m "$IMG" unit s print | awk -F: '$1==2{print $2}' | tr -d s)
