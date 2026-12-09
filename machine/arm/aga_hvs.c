@@ -3857,7 +3857,7 @@ bottom:
     }
 }
 
-/* Pi4000: switching off - the Amiga stops at once, a small window in the
+/* Pi4000: switching off - all input blocked, the Amiga finishes writing, a small window in the
    middle says what is happening (F11 > Ausschalten, the welcome window's
    button, Fn+F10 / Strg+F10) */
 static void off_draw(const struct osd_fb *f)
@@ -3886,10 +3886,11 @@ static void power_off_start(void)
     extern void bm_osd_shutdown(void);
     extern int bm_osd_off_state(void);
     if (bm_osd_off_state()) return;
-    bm_osd_shutdown();
-    frf_osd_set_cpu_pause(1);                     /* the Amiga stops now */
+    bm_osd_shutdown();                            /* from now on no key, mouse or joystick reaches the Amiga */
     if (!osd_open) osd_set_open(1);
     osd_direct = 5;
+    frf_osd_set_cpu_pause(0);                     /* it runs on a moment: its disk buffers get written;
+                                                     bm_off_service stops it once the drives are quiet */
 }
 
 /* the first-start window's buttons */

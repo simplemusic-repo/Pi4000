@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.02
+
+- **Ausschalten, sicherer:** Der Amiga läuft nach dem Ausschalt-Befehl noch kurz weiter und schreibt seine letzten Daten auf die Festplatten. Tastatur, Maus und Joysticks kommen ab sofort aber nicht mehr bei ihm an. Das Fenster in der Bildmitte meldet zuerst „Laufwerke werden gesichert – bitte warten“, dann „Jetzt kann der Strom aus“. Erst wenn die Laufwerke still sind, hält der Amiga an.
+
 ## v1.01
 
 - **Ausschalten:** Der Amiga hält sofort an. In der Bildmitte erscheint ein kleines Fenster „Pi4000 wird ausgeschaltet“, darunter zuerst „Laufwerke werden gesichert – bitte warten“, dann „Jetzt kann der Strom aus“. Das gilt für Fn+F10 / Strg+F10, für „Ausschalten“ im F11-Menü und für den Knopf im Willkommensfenster.

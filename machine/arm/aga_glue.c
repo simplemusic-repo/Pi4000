@@ -209,6 +209,9 @@ static volatile uint32_t frf_pad_fullbuttons[2];
 static volatile uint8_t kbjoy_dirs, kbjoy_fire;
 void aga_virtual_kbjoy_set(unsigned dirs, unsigned fire)
 {
+    {   extern int bm_osd_off_state(void);
+        if (bm_osd_off_state()) { dirs = 0; fire = 0; }
+    }
     __atomic_store_n(&kbjoy_dirs, (uint8_t)(dirs & 15u), __ATOMIC_RELEASE);
     __atomic_store_n(&kbjoy_fire, (uint8_t)(fire & 1u), __ATOMIC_RELEASE);
 }
@@ -265,6 +268,9 @@ uint8_t aga_virtual_ciaa_buttons(void)
 void aga_virtual_joy_set(int port, uint16_t joydat, int fire)
 {
     if ((unsigned)port > 1u) return;
+    {   extern int bm_osd_off_state(void);
+        if (bm_osd_off_state()) { joydat = 0; fire = 0; }   /* switching off: no more input */
+    }
     __atomic_store_n(&frf_joydat[port], joydat, __ATOMIC_RELEASE);
     if(port==1)
         __atomic_fetch_add(&frf_host_joy1_writes,1u,__ATOMIC_RELAXED);
@@ -286,6 +292,8 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
 }
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
+    extern int bm_osd_off_state(void);
+    if (bm_osd_off_state()) { dx = 0; dy = 0; buttons = 0; }   /* switching off: no more input */
     {   /* Pi4000: mouse speed (F11 > Controller), the remainder carried on */
         extern volatile int bm_mouse_pct;
         static int rx, ry;
