@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.04
+
+- **Pi 4 / Pi 400: Mailbox über den bewährten Weg von Emu68.** Alle Anfragen von Pi4000 an die Firmware laufen jetzt über denselben Puffer und denselben Ablauf wie die eingebauten Anfragen von Emu68. Auf die hat die Firmware auch auf dem Pi 4 immer geantwortet. Liegengebliebene alte Antworten werden vorher verworfen. Im Protokoll steht bei `[MBOX]`, wie lange die Firmware gebraucht hat.
+
 ## v1.03
 
 - **Pi 4 / Pi 400: Tastatur zuverlässig.** In v0.99 funktionierte die Tastatur nur durch Glück. Mehrere Teile von Pi4000 fragten die Firmware gleichzeitig über die Mailbox, ein Teil sogar ohne Absprache, und lasen dabei die Antworten der anderen mit. So ging die Meldung an den USB-Chip manchmal verloren, und er bekam seinen Code nicht. Jetzt gibt es eine gemeinsame Sperre für alle Mailbox-Aufrufe. Die Puffer liegen im untersten Speicher, wo die Firmware sie sicher sieht. Lädt der USB-Chip seinen Code trotzdem nicht, versucht Pi4000 es bis zu dreimal.

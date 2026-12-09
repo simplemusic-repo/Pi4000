@@ -406,8 +406,6 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
 extern volatile int bm_mbox_busy;     /* support_rpi.c: one lock for every mailbox user */
 #define mbox_busy bm_mbox_busy
 static int mbox_bounce_logged;
-static uint32_t mbox_foreign;
-static int mbox_why;
 extern uintptr_t aga_chip_base;
 extern uint32_t aga_chip_size;
 
@@ -415,48 +413,21 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths);
 static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait) { return mbox_call_to(b, bytes, wait, 1); }
 static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
 {
-    while (__atomic_test_and_set(&mbox_busy, __ATOMIC_ACQUIRE)) {
-        if (!wait) return -1;
-        __asm__ volatile("yield");
-    }
-    int rc = -1;
-    mbox_why = 0; mbox_foreign = 0;
-    uint32_t *ub = b;
-    uintptr_t phys = mmu_virt2phys((uintptr_t)b);
-    /* Pi4000: the VideoCore sees only the first GB. On a Pi 4 the kernel
-       (and every buffer in it) sits near 3.7 GB, so the firmware never saw
-       these. Bounce through phys 0x1c00-0x1fff, the page Emu68's own FBReq
-       (0x1000) lives in and that works - under the one lock, so no other
-       user is in it. */
-    if (phys >= 0x40000000u && bytes <= 1024u) {
-        phys = 0x1c00u;
-        ub = (uint32_t *)(uintptr_t)(0xffffff9000000000ull + phys);   /* the kernel's map of physical RAM */
-        for (uint32_t i = 0; i < bytes / 4u; i++) ub[i] = b[i];
-    }
-    uint32_t addr = (uint32_t)(phys & ~0xFu);
-    uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
-    uint64_t end = mbox_now() + f / 10 * tenths;
-    arm_flush_cache((uintptr_t)ub, bytes);
-    while (LE32(MBOX_STATUS) & MBOX_FULL) if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); goto out; }
-    MBOX_WRITE = LE32(addr | 8);
-    for (;;) {
-        while (LE32(MBOX_STATUS) & MBOX_EMPTY)
-            if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); mbox_why = 1; goto out; }
-        uint32_t r = LE32(MBOX_READ);
-        if ((r & 0xF) == 8 && (r & ~0xFu) == addr) break;
-        mbox_foreign = r;
-        aga_diag_inc(AGA_D_MBOX_FOREIGN);
-    }
-    arm_dcache_invalidate((uintptr_t)ub, bytes);
-    if (ub != b) for (uint32_t i = 0; i < bytes / 4u; i++) b[i] = ub[i];
-    rc = (LE32(b[1]) == 0x80000000u) ? 0 : -1;
-out:
-    if (ub != b && (mbox_bounce_logged < 4 || LE32(b[2]) == 0x30058u)) {
+    /* Pi4000: through Emu68's own mailbox path (support_rpi.c), the one the
+       firmware has always answered: its buffer page at phys 0x1000, its
+       lock for every core. Mine lived in the kernel - near 3.7 GB on a
+       Pi 4, where the firmware never answered. */
+    extern int frf_mbox_property(uint32_t *buf, uint32_t bytes, int wait, uint32_t timeout_ms);
+    uint64_t t0 = mbox_now();
+    int rc = frf_mbox_property(b, bytes, wait, 100u * tenths);
+    if (rc == -2) aga_diag_inc(AGA_D_MBOX_TIMEOUTS);
+    if (mbox_bounce_logged < 4 || LE32(b[2]) == 0x30058u) {
         mbox_bounce_logged++;
-        kprintf("[MBOX] via %08x (from %p): tag %08x, answer %08x, %s, other mail %08x\n", addr, (void *)b,
-                LE32(b[2]), LE32(ub[1]), rc ? (mbox_why ? "timeout" : "refused") : "ok", mbox_foreign);
+        uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+        kprintf("[MBOX] tag %08x: %s, answer %08x, %u ms\n", LE32(b[2]),
+                rc == 0 ? "ok" : rc == -2 ? "timeout" : "refused", LE32(b[1]),
+                (unsigned)((mbox_now() - t0) * 1000u / f));
     }
-    __atomic_clear(&mbox_busy, __ATOMIC_RELEASE);
     return rc;
 }
 

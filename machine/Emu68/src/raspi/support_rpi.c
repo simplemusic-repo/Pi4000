@@ -643,3 +643,48 @@ void get_vc_memory(void **base, uint32_t *size) { mbox_lock(); get_vc_memory_nl(
 struct Size get_display_size(void) { mbox_lock(); struct Size r = get_display_size_nl(); mbox_unlock(); return r; }
 uint32_t enable_unicam_domain(void) { mbox_lock(); uint32_t r = enable_unicam_domain_nl(); mbox_unlock(); return r; }
 void init_display(struct Size dimensions, void **framebuffer, uint32_t *pitch) { mbox_lock(); init_display_nl(dimensions, framebuffer, pitch); mbox_unlock(); }
+
+/* Pi4000: a whole property request through the proven path above - Emu68's
+   own FBReq page (phys 0x1000, which the firmware answers on every Pi),
+   under the one lock, with a timeout instead of waiting for ever.
+   buf: the request (little-endian words), copied in and the answer back.
+   Returns 0 when the firmware answered with success, -1 when not, -2 on
+   timeout. wait 0: give up at once when another user holds the mailbox. */
+int frf_mbox_property(uint32_t *buf, uint32_t bytes, int wait, uint32_t timeout_ms)
+{
+    if (bytes > 128 * 4 || (bytes & 3)) return -1;
+    if (wait) mbox_lock();
+    else if (__atomic_test_and_set(&bm_mbox_busy, __ATOMIC_ACQUIRE)) return -1;
+    volatile uint32_t *mbox_read = (uint32_t*)(ARM_PERIIOBASE + 0xB880);
+    volatile uint32_t *mbox_status = (uint32_t*)(ARM_PERIIOBASE + 0xB898);
+    int rc = -2;
+    for (uint32_t i = 0; i < bytes / 4; i++) FBReq[i] = buf[i];
+    arm_flush_cache((intptr_t)FBReq, bytes);
+    uint32_t addr = (uint32_t)mmu_virt2phys((intptr_t)FBReq);
+    /* stale answers (a request that timed out earlier) out of the way */
+    for (int n = 0; n < 8 && !(LE32(*mbox_status) & MBOX_RX_EMPTY); n++) { dmb(); (void)LE32(*mbox_read); dmb(); }
+    uint64_t f, t0, t;
+    __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
+    __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t0));
+    uint64_t end = t0 + f * timeout_ms / 1000;
+    mbox_send(8, addr);
+    for (;;) {
+        uint32_t st;
+        do {
+            st = LE32(*mbox_status); dsb();
+            __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+            if (t > end) goto out;
+        } while (st & MBOX_RX_EMPTY);
+        dmb();
+        uint32_t r = LE32(*mbox_read);
+        dmb();
+        if ((r & MBOX_CHANMASK) == 8 && (r & ~MBOX_CHANMASK) == (addr & ~MBOX_CHANMASK)) break;
+    }
+    arm_dcache_invalidate((intptr_t)FBReq, bytes);
+    for (uint32_t i = 0; i < bytes / 4; i++) buf[i] = FBReq[i];
+    rc = (LE32(buf[1]) == 0x80000000u) ? 0 : -1;
+out:
+    mbox_unlock();
+    return rc;
+}
+
