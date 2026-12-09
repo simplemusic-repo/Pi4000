@@ -47,5 +47,7 @@ static const struct { const char *name; const char *text; } bm_default_cfgs[] = 
 "\n"
 "; AROS als Startsystem: der Ordner amiga/hdd/AROS ist DH0\n"
 "filesystem2=rw,DH0:AROS:amiga/hdd/AROS,0\n"
+"; Spiele: der Ordner amiga/hdd/Spiele ist DH1 (Startprioritaet -1, AROS startet von DH0)\n"
+"filesystem2=rw,DH1:Spiele:amiga/hdd/Spiele,-1\n"
 "" },
 };

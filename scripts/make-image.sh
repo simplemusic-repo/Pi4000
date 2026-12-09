@@ -285,6 +285,24 @@ if true; then
         warn "AROS-System fehlt ($AROS_SYS) - Image ohne amiga/hdd/AROS"
     fi
 
+    # Spiele: leeres Ordner-Laufwerk amiga/hdd/Spiele (DH1:, Datentraeger
+    # Spiele:) - der Nutzer legt seine eigenen Spiele hinein
+    mmd -i "$D" "$R/amiga/hdd/Spiele" 2>/dev/null || true
+    TSP=$(mktemp -d)
+    printf '%s\r\n' \
+        "Spiele - das zweite Laufwerk des Pi4000" \
+        "" \
+        "Alles, was in diesem Ordner (amiga/hdd/Spiele) liegt, sieht der Amiga" \
+        "als Laufwerk DH1: mit dem Namen Spiele:." \
+        "" \
+        "Eigene Amiga-Spiele (ausgepackt, z. B. WHDLoad-Installationen oder" \
+        "Programme mit .info-Symbol) einfach am PC hierher kopieren." \
+        "Das Laufwerk erscheint nach dem naechsten Start auf der Workbench." \
+        > "$TSP/LIESMICH.txt"
+    mcopy -o -i "$D" "$TSP/LIESMICH.txt" "$R/amiga/hdd/Spiele/"
+    rm -rf "$TSP"
+    info "  Spiele: leeres Laufwerk amiga/hdd/Spiele (DH1:)"
+
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
 
