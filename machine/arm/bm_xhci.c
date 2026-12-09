@@ -667,7 +667,7 @@ void bm_xhci_main(void)
     while (!__atomic_load_n(&bm_m68k_start_tick, __ATOMIC_ACQUIRE)) mdelay(10);   /* boot done, mailbox quiet */
     mdelay(200);
     dma_next = aga_chip_base + aga_chip_size + AGA_FB_RESERVE;
-    dma_end = dma_next + BM_XHCI_DMA_SIZE;
+    dma_end = dma_next + BM_XHCI_DMA_SIZE - 4096u;                  /* last 4 KB: the mailbox bounce (aga_hvs.c) */
     rc = find_rc();
     uintptr_t win = find_win();
     kprintf("[XHCI] Pi 4 USB: root complex at %p, window at %p, DMA %p\n", (void *)rc, (void *)win, (void *)dma_next);

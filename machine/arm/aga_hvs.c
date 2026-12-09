@@ -404,6 +404,8 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
    pozivi idu naizmjence: svaki bi odgovor onoga drugog odbacio kao foreign.
    wait 0: odustani odmah kad je neki moj u tijeku. */
 static volatile int mbox_busy;
+extern uintptr_t aga_chip_base;
+extern uint32_t aga_chip_size;
 
 static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths);
 static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait) { return mbox_call_to(b, bytes, wait, 1); }
@@ -414,11 +416,21 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
         __asm__ volatile("yield");
     }
     int rc = -1;
+    uint32_t *ub = b;
     uintptr_t phys = mmu_virt2phys((uintptr_t)b);
+    /* Pi4000: the VideoCore sees only the first GB. On a Pi 4 the kernel
+       (and every buffer in it) sits near 3.7 GB, so the firmware read some
+       other memory and never answered. Bounce through the last 4 KB of
+       the uncached, identity-mapped block after chip RAM (low memory). */
+    if (phys >= 0x40000000u && aga_chip_base && bytes <= 4096u) {
+        ub = (uint32_t *)(uintptr_t)(aga_chip_base + aga_chip_size + AGA_FB_RESERVE + BM_XHCI_DMA_SIZE - 4096u);
+        for (uint32_t i = 0; i < bytes / 4u; i++) ub[i] = b[i];
+        phys = (uintptr_t)ub;
+    }
     uint32_t addr = (uint32_t)(phys & ~0xFu);
     uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
     uint64_t end = mbox_now() + f / 10 * tenths;
-    arm_flush_cache((uintptr_t)b, bytes);
+    arm_flush_cache((uintptr_t)ub, bytes);
     while (LE32(MBOX_STATUS) & MBOX_FULL) if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); goto out; }
     MBOX_WRITE = LE32(addr | 8);
     for (;;) {
@@ -428,7 +440,8 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
         if ((r & 0xF) == 8 && (r & ~0xFu) == addr) break;
         aga_diag_inc(AGA_D_MBOX_FOREIGN);
     }
-    arm_dcache_invalidate((uintptr_t)b, bytes);
+    arm_dcache_invalidate((uintptr_t)ub, bytes);
+    if (ub != b) for (uint32_t i = 0; i < bytes / 4u; i++) b[i] = ub[i];
     rc = (LE32(b[1]) == 0x80000000u) ? 0 : -1;
 out:
     __atomic_clear(&mbox_busy, __ATOMIC_RELEASE);

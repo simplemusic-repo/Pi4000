@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.97
+
+- **Pi 4 / Pi 400: Aufrufe an die Firmware (Mailbox).** Die Grafikeinheit des Pi (VideoCore) kann nur das erste GB des Arbeitsspeichers lesen. Auf dem Pi 4 liegen die Aufrufe von Pi4000 aber bei etwa 3,7 GB. Die Firmware hat sie deshalb nie gesehen und nie geantwortet. Deshalb lud sie auch nie den Code des USB-Chips VL805: Der USB-Controller kam nicht hoch, und Tastatur und Maus funktionierten nicht. Die Aufrufe laufen jetzt über einen Puffer im unteren Speicher. Das betrifft auch das Einschalten von Bluetooth.
+
 ## v0.96
 
 - **Pi 4 / Pi 400 USB:** PCIe-Verbindung und USB-Chip VL805 werden jetzt erkannt. Die Firmware lädt beim Start den Code des VL805 und setzt den Chip dabei zurück. Der Treiber hat darauf nicht lange genug gewartet und den Chip zu früh eingerichtet. Jetzt wartet er auf die Antwort der Firmware und richtet den Chip erst danach ein.
