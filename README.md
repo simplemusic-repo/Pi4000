@@ -92,12 +92,18 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 
 | Taste | Funktion |
 |---|---|
-| **F11** | Einstellungen |
-| **F12** | Diskettenmenü (Tasten 1–4 = DF0–DF3) |
+| **F11** oder **Strg + Esc** | Einstellungen |
+| **Shift + F11** oder **Strg + Shift + Esc** | Amiga anhalten / weiter |
+| **F12** oder **Strg + Tab** | Diskettenmenü (Tasten 1–4 = DF0–DF3) |
 | **Esc** | im Menü einen Schritt zurück |
-| **Ctrl + linke Alt + F11** | Amiga-Reset |
-| **Ctrl + linke Shift + F11** | Pi komplett neu starten |
+| **Strg + beide Amiga-Tasten** | Amiga-Reset |
+| **Strg + linke Alt + F11** | Amiga-Reset |
+| **Strg + linke Shift + F11** oder **Strg + linke Shift + Rücktaste** | Pi komplett neu starten |
+| **Strg + Shift + F12** (beim Start) | Early-Startup-Menü |
 | **Druck** | Bildschirmfoto (PNG) nach `amiga/scr` |
+
+Tastaturen ohne F11/F12 (z. B. **Raspberry Pi 400**) nehmen die Kürzel mit **Strg + Esc** und **Strg + Tab**.
+Alle Tasten stehen auch im F11-Menü unter **Hilfe > Tasten**.
 
 In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
 **Enter** öffnen/ausführen, **Rücktaste** zurück, **Esc** schließen.

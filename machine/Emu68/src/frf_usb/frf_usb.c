@@ -272,7 +272,7 @@ static void key_raw(unsigned char mod, const unsigned char keys[6])
         }
                 /* Host-only hard reboot. This is deliberately NOT an Amiga raw key
            and does not change guest RESET semantics. */
-        if (k == 0x44 &&
+        if ((k == 0x44 || k == 0x2A) &&              /* F11, or Backspace (Pi 400) */
             (mod & ((1u << 0) | (1u << 4))) &&
             (mod & ((1u << 1) | (1u << 5)))) {
             host_reboot_pending = 1;

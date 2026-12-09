@@ -3034,7 +3034,10 @@ int aga_osd_key(int code, int up)
     if (code == 0x65) return 0;                   /* Right Alt is not a shortcut modifier */
     if (code == 0x60) { lshift = !up; return 0; }
     if (code == 0x61) { rshift = !up; return 0; } /* Right Shift */
-    if (code == 0x7f && (lshift || rshift) && !lctrl) {   /* Shift+F11: the Amiga stops / goes on */
+    /* v0.90: keyboards without F11/F12 (Pi 400): Ctrl+Esc = F11, Ctrl+Tab = F12 */
+    if (lctrl && code == 0x45) code = 0x7f;
+    else if (lctrl && code == 0x42) code = 0x7e;
+    if (code == 0x7f && (lshift || rshift) && !lalt) {   /* Shift+F11 / Ctrl+Shift+Esc: the Amiga stops / goes on */
         if (!up) {
             osd_paused = !osd_paused;
             frf_osd_set_cpu_pause(osd_paused || osd_open);
@@ -3652,15 +3655,15 @@ static void welcome_draw(const struct osd_fb *f)
 
     if (help && help_page) {
         static const char *const kde[] = {
-            "  F11                Einstellungen",
-            "  Shift+F11          Amiga anhalten / weiter",
-            "  F12                Disketten (1-4 = DF0-DF3)",
-            "  Strg+Amiga+Amiga   Amiga-Reset (Strg und beide",
-            "                     Windows-Tasten)",
-            "  Strg+li.Alt+F11    Amiga-Reset",
-            "  Strg+li.Shift+F11  Pi neu starten",
-            "  Strg+Shift+F12     beim Start: Early-Startup-Menue",
-            "  Druck              Bildschirmfoto nach amiga/scr",
+            "  F11, Strg+Esc              Einstellungen",
+            "  Shift+F11, Strg+Shift+Esc  Amiga anhalten / weiter",
+            "  F12, Strg+Tab              Disketten (1-4 = DF0-DF3)",
+            "  Strg+Amiga+Amiga           Amiga-Reset",
+            "  Strg+li.Alt+F11            Amiga-Reset",
+            "  Strg+li.Shift+F11          Pi neu starten",
+            "  Strg+li.Shift+Ruecktaste   Pi neu starten",
+            "  Strg+Shift+F12             beim Start: Early Startup",
+            "  Druck                      Bildschirmfoto nach amiga/scr",
             "",
             "In den Menues: Hoch/Runter waehlen, Links/Rechts",
             "aendern, Enter ausfuehren, Esc zurueck.",
@@ -3669,15 +3672,15 @@ static void welcome_draw(const struct osd_fb *f)
             "  Pfeile + Strg, Ziffernblock + 0 oder WASD + Alt",
         };
         static const char *const ken[] = {
-            "  F11                settings",
-            "  Shift+F11          pause / resume the Amiga",
-            "  F12                floppies (1-4 = DF0-DF3)",
-            "  Ctrl+Amiga+Amiga   Amiga reset (Ctrl and both",
-            "                     Windows keys)",
-            "  Ctrl+l.Alt+F11     Amiga reset",
-            "  Ctrl+l.Shift+F11   restart the Pi",
-            "  Ctrl+Shift+F12     while starting: Early Startup menu",
-            "  Print              screenshot into amiga/scr",
+            "  F11, Ctrl+Esc              settings",
+            "  Shift+F11, Ctrl+Shift+Esc  pause / resume the Amiga",
+            "  F12, Ctrl+Tab              floppies (1-4 = DF0-DF3)",
+            "  Ctrl+Amiga+Amiga           Amiga reset",
+            "  Ctrl+l.Alt+F11             Amiga reset",
+            "  Ctrl+l.Shift+F11           restart the Pi",
+            "  Ctrl+l.Shift+Backspace     restart the Pi",
+            "  Ctrl+Shift+F12             while starting: Early Startup",
+            "  Print                      screenshot into amiga/scr",
             "",
             "In the menus: Up/Down choose, Left/Right change,",
             "Enter does it, Esc goes back.",
@@ -3746,7 +3749,7 @@ static void welcome_draw(const struct osd_fb *f)
         "Ohne eigenes ROM startet das freie AROS-ROM.",
         "RTG mit Picasso96 funktioniert nicht mit AROS,",
         "nur mit eigenem Kickstart 3.x (Karte uaegfx).",
-        "F11 Einstellungen und Laufwerke, F12 Disketten.",
+        "F11/Strg+Esc Einstellungen, F12/Strg+Tab Disketten.",
     };
     static const char *const enl[] = {
         "The data partition PI4000 was grown to",
@@ -3763,7 +3766,7 @@ static void welcome_draw(const struct osd_fb *f)
         "Without your own ROM the free AROS ROM starts.",
         "RTG with Picasso96 does not work with AROS,",
         "only with your own Kickstart 3.x (card uaegfx).",
-        "F11 settings and drives, F12 floppies.",
+        "F11/Ctrl+Esc settings, F12/Ctrl+Tab floppies.",
     };
     const char *const *l = en ? enl : de;
     static const char *const hde[2] = { "Die Datenpartition PI4000 auf der", "SD-Karte ist" };
@@ -4563,7 +4566,8 @@ static uint32_t rtg_said;            /* what the log last heard, to say it once 
 static int rtg_format(uint32_t f, uint32_t *ctl, uint32_t *bpp)
 {
     switch (f) {
-    case 6:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES); *bpp = 4; return 1; /* A8R8G8B8 */
+    case 6:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(hvs_gen == 4 ? ORDER_VC4_ARGB_BYTES : ORDER_BGRA);
+             *bpp = 4; return 1;   /* A8R8G8B8: bytes A,R,G,B - as the AGA frame, so its order on either HVS */
     case 4:  *ctl = CTL_FORMAT(FMT_RGB565) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G6B5PC */
     case 5:  *ctl = CTL_FORMAT(FMT_RGB555) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G5B5PC */
     case 1:  *ctl = CTL_FORMAT(13) | CTL_PIXEL_ORDER(3); *bpp = 1; return 1;     /* CLUT: palette, order 3 = 8 bpp */
@@ -4600,9 +4604,16 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     uint32_t dx = (disp_w - dw) / 2u, dy = (disp_h - dh) / 2u;
     uint32_t sx = (uint32_t)((0x10000ull * w) / dw), sy = (uint32_t)((0x10000ull * h) / dh);
     uint32_t o = block + 1;
-    dl_wr(o++, VC4_POS0(dx, dy));
-    dl_wr(o++, VC4_POS1(dw, dh));
-    dl_wr(o++, (w & 0xfff) | ((h & 0xfff) << 16) | (1UL << 30));   /* POS2: alpha FIXED - P96 leaves A at 0 */
+    if (hvs_gen == 4) {
+        dl_wr(o++, VC4_POS0(dx, dy));
+        dl_wr(o++, VC4_POS1(dw, dh));
+        dl_wr(o++, (w & 0xfff) | ((h & 0xfff) << 16) | (1UL << 30));   /* POS2: alpha FIXED - P96 leaves A at 0 */
+    } else {   /* v0.90: the Pi 4's HVS (as build_list) */
+        dl_wr(o++, POS0_X(dx) | POS0_Y(dy));
+        dl_wr(o++, POS2_ALPHA_FIXED | POS2_ALPHA(0xfff));                /* alpha FIXED - P96 leaves A at 0 */
+        dl_wr(o++, POS1_H(dh) | POS1_W(dw));
+        dl_wr(o++, POS2_H(h) | POS2_W(w));
+    }
     dl_wr(o++, 0xdeadbeefUL);                                       /* POS3 ctx (HVS) */
     dl_wr(o++, 0xc0000000UL | phys);                                /* PTR0 */
     dl_wr(o++, 0xdeadbeefUL);                                       /* PTRCTX0 (HVS) */
@@ -4617,7 +4628,7 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     dl_wr(o++, KERNEL_WORD);
     dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
     dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | ctlf);
-    if (osd_pl_on) o = osd_plane(o);                                /* the menu, on top */
+    if (hvs_gen == 4 && osd_pl_on) o = osd_plane(o);                /* the menu, on top */
     dl_wr(o++, LIST_END);
     hvs_rebuilds++;
 }
@@ -4681,7 +4692,7 @@ int aga_shot_grab(uint8_t **out, int *ow, int *oh)
 /* core 3, aga_video_present: 1 = the RTG screen is on HDMI this frame */
 static int rtg_present(void)
 {
-    if (hvs_gen != 4 || !disp_w || !disp_h) return 0;
+    if (!disp_w || !disp_h) return 0;          /* v0.90: Pi 4 / 400 too */
     volatile struct bmhd_rtg *r = bm_hd_rtg();
     if (!r || r->magic != BMHD_RTG_MAGIC) return 0;
     if (r->disp_w != disp_w || r->disp_h != disp_h) { r->disp_w = disp_w; r->disp_h = disp_h; }

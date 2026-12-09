@@ -2,6 +2,16 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.90
+
+- **Raspberry Pi 4 / Pi 400: RTG-Bild auf HDMI.** Bisher erschien es nur auf dem Pi 3. Auf dem Pi 400 blieb deshalb das Startbild mit den Punkten stehen, weil das AROS-ROM seinen Bildschirm auf der RTG-Karte öffnet.
+- **Tasten für Tastaturen ohne F11/F12** (z. B. Pi 400). F11 und F12 funktionieren weiter:
+  - **Strg + Esc** = F11 (Einstellungen)
+  - **Strg + Shift + Esc** = Shift+F11 (Amiga anhalten / weiter)
+  - **Strg + Tab** = F12 (Disketten)
+  - **Strg + linke Shift + Rücktaste** = Pi neu starten
+- Die Seite F11 > Hilfe > Tasten, das Willkommensfenster und die README sind entsprechend angepasst.
+
 ## v0.89
 
 - **Bildschirmfotos mit der Taste Druck:** Pi4000 speichert das Bild, das gerade auf HDMI zu sehen ist (Amiga oder RTG), als `ShotNNN.png` im Ordner `amiga/scr`. Menüs und Meldungen sind nicht mit im Bild.

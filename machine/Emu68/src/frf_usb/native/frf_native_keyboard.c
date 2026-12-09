@@ -118,7 +118,7 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     const uint8_t chord=(uint8_t)(((modifiers & 0x11u)!=0u) &&
                            ((modifiers & 0x02u)!=0u) &&
                            ((modifiers & 0x04u)==0u) &&
-                           contains(keys,0x44u));
+                           (contains(keys,0x44u) || contains(keys,0x2Au)));   /* F11, or Backspace (Pi 400) */
     if(chord && !s->host_reboot_held) s->host_reboot_pending=1u;
     s->host_reboot_held=chord;
     /* Detect chord directly from the REAL TinyUSB HID boot report.
@@ -166,6 +166,7 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
             if(k==0x45 && (s->modifiers & 0x01u) && (s->modifiers & 0x06u)) continue;
             if(k==0x44 && ((s->modifiers & 0x11u)!=0u) &&
                  ((s->modifiers & 0x06u)!=0u)) continue;
+            if(k==0x2A && ((s->modifiers & 0x11u)!=0u) && (s->modifiers & 0x02u)) continue;   /* Pi restart chord */
             output(s,emit,ctx,usage_to_amiga(k),1);
         }
     }
@@ -182,6 +183,7 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
             if(k==0x45 && osd_chord)continue;
             if(k==0x44 && ((modifiers & 0x11u)!=0u) &&
                  ((modifiers & 0x06u)!=0u))continue;
+            if(k==0x2A && ((modifiers & 0x11u)!=0u) && (modifiers & 0x02u))continue;   /* Pi restart chord */
             /* a key with the fire modifier held that is not a direction:
                now the Amiga gets the modifier, first */
             if (fire_mod && (modifiers & fire_mod) && !(fire_mod_sent & fire_mod)) {
