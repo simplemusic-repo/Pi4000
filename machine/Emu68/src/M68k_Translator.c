@@ -195,7 +195,79 @@ static inline uint32_t EmitINSN(struct TranslatorContext *ctx)
         }
     }
 
+    /* Pi4000 v0.81 diagnosis: AROS's task frames. Where the ROM's scheduler
+       (nightly 7.12.2026) builds a frame (Switch, Wait's switch) and where
+       its dispatcher picks one up, a probe notes task, frame, stacks and the
+       frame's PC/SR - read back when a dispatch RTE goes into the weeds. */
+    {
+        uint32_t pc = (uint32_t)(uintptr_t)ctx->tc_M68kCodePtr;
+        int id = pc == 0x00f82fd0 ? 1 : pc == 0x00f82ff8 ? 2 : pc == 0x00f82844 ? 3 : pc == 0x00f82f74 ? 4 : 0;
+        if (id) {
+            extern void pi4k_probe(uint32_t id, uint32_t a3, uint32_t a5, uint32_t a7, uint32_t usp, uint32_t a0);
+            union { uint64_t u64; uint16_t u16[4]; } fn;
+            fn.u64 = (uintptr_t)pi4k_probe;
+            EMIT(ctx, stp64_preindex(31, 0, 1, -256));
+            for (int i = 2; i < 30; i += 2)
+                EMIT(ctx, stp64(31, i, i + 1, i * 8));
+            EMIT(ctx,
+                str64_offset(31, 30, 240),
+                mov_reg(1, REG_A3),
+                mov_reg(2, REG_A5),
+                mov_reg(3, REG_A7),
+                mov_simd_to_reg(4, REG_USP),
+                mov_reg(5, REG_A0),
+                mov_immed_u16(0, id, 0),
+                mov64_immed_u16(16, fn.u16[3], 0),
+                movk64_immed_u16(16, fn.u16[2], 1),
+                movk64_immed_u16(16, fn.u16[1], 2),
+                movk64_immed_u16(16, fn.u16[0], 3),
+                blr(16)
+            );
+            for (int i = 2; i < 30; i += 2)
+                EMIT(ctx, ldp64(31, i, i + 1, i * 8));
+            EMIT(ctx,
+                ldr64_offset(31, 30, 240),
+                ldp64_postindex(31, 0, 1, 256)
+            );
+        }
+    }
+
     return line_array[group](ctx);
+}
+
+/* ---- Pi4000 v0.81: frame probes, read back by pi4k_rte_bad ---- */
+struct pi4k_ev { uint32_t id, task, a5, a7, usp, a0, fpc; uint16_t fsr; uint16_t seq; };
+static struct pi4k_ev pi4k_ring[256];
+static uint32_t pi4k_n;
+static int pi4k_ram(uint32_t a)
+{
+    return (a >= 0x1000 && a < 0x1fff00) || (a >= 0x01000000 && a < 0x2d7fff00) || (a >= 0x48000000 && a < 0x4fffff00);
+}
+void pi4k_probe(uint32_t id, uint32_t a3, uint32_t a5, uint32_t a7, uint32_t usp, uint32_t a0)
+{
+    struct pi4k_ev *e = &pi4k_ring[pi4k_n++ & 255];
+    uint32_t sb = cache_read_32(DCACHE, 4);
+    e->id = id;
+    e->task = id == 3 ? a3 : (pi4k_ram(sb) ? cache_read_32(DCACHE, sb + 276) : 0);
+    e->a5 = a5; e->a7 = a7; e->usp = usp; e->a0 = a0;
+    if (id == 4) {   /* Supervisor() entered in supervisor mode: SR and return PC on the stack */
+        e->fpc = 0; e->fsr = 0;
+    } else if (pi4k_ram(a5)) {
+        e->fpc = cache_read_32(DCACHE, a5);
+        e->fsr = (uint16_t)(cache_read_32(DCACHE, a5 + 4) >> 16);
+    } else { e->fpc = 0xffffffff; e->fsr = 0xffff; }
+    e->seq = (uint16_t)pi4k_n;
+}
+void pi4k_probe_dump(void)
+{
+    static const char *nm[] = { "?", "Switch baut", "Wait baut", "Dispatch nimmt", "Supervisor in Supervisor" };
+    uint32_t n = pi4k_n, from = n > 64 ? n - 64 : 0;
+    kprintf("[PI4000] letzte %u Rahmen-Ereignisse (Task, Rahmen A5, A7, USP, A0, Rahmen-PC/SR):\n", n - from);
+    for (uint32_t i = from; i < n; i++) {
+        struct pi4k_ev *e = &pi4k_ring[i & 255];
+        kprintf("[PI4000]  %-24s T %08x F %08x SP %08x USP %08x A0 %08x -> %08x/%04x\n", nm[e->id & 7] ? nm[e->id & 7] : "?",
+                e->task, e->a5, e->a7, e->usp, e->a0, e->fpc, e->fsr);
+    }
 }
 
 void __clear_cache(void *begin, void *end)

@@ -3360,6 +3360,7 @@ void pi4k_rte_bad(uint32_t pc, uint32_t sp, uint32_t sr, uint32_t at)
             kprintf("\n");
         }
     }
+    { extern void pi4k_probe_dump(void); if (told == 1) pi4k_probe_dump(); }
     extern struct M68KState *__m68k_state;
     struct M68KState *c = __m68k_state;
     if (c) {
