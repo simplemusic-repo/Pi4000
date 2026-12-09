@@ -492,6 +492,14 @@ void secondary_boot(void)
 #endif
 #endif
 
+#if defined(FRF_VIRTUAL_AGA) && !defined(FRF_USB_HOST)
+    /* Pi4000: the Pi 4 / Pi 400 - USB through PCIe and the VL805 (bm_xhci.c) */
+    if (cpu_id == 1) {                       /* it waits for the 68k's start itself */
+        extern void bm_xhci_main(void);
+        bm_xhci_main();
+    }
+#endif
+
 #ifdef AGA_PISTORM
     if (cpu_id == 3 && aga_chip_base) {
         aga_chipset_main();     /* nikad se ne vraća; parkiran dok se ne uključi */
@@ -1735,6 +1743,9 @@ void boot(void *dtree)
                and on a Pi 3 900 KB a frame through the shared L2 evicted
                everything the core itself needed (PMU, 2026-09-14) */
             mmu_map(aga_chip_base + aga_chip_size, aga_chip_base + aga_chip_size, AGA_FB_RESERVE, MMU_ACCESS | MMU_ISHARE | MMU_ATTR_UNCACHED, 0);
+            /* Pi4000: the Pi 4's USB controller's rings and contexts (bm_xhci.c) */
+            mmu_map(aga_chip_base + aga_chip_size + AGA_FB_RESERVE, aga_chip_base + aga_chip_size + AGA_FB_RESERVE,
+                    BM_XHCI_DMA_SIZE, MMU_ACCESS | MMU_ISHARE | MMU_ATTR_UNCACHED, 0);
             /* the 2 MB guard mmu.c leaves below chip RAM is nobody's. Its top
                64 KB carries the diagnostics across a soft reset - on a classic
                PiStorm that reboots the Pi. Reached through the kernel's own

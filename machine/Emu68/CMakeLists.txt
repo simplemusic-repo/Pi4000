@@ -601,6 +601,15 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_shot.c
             ${AGA_PISTORM}/arm/bm_bt.c
             PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
+        # Pi4000: the Pi 4 / Pi 400 has no DWC2 USB stack - its own xHCI (VL805)
+        if(NOT FRF_USB_HOST)
+            target_sources(Emu68.elf PRIVATE
+                ${AGA_PISTORM}/arm/bm_xhci.c
+                ${CMAKE_SOURCE_DIR}/src/frf_usb/native/frf_native_keyboard.c)
+            target_include_directories(Emu68.elf PRIVATE ${CMAKE_SOURCE_DIR}/src/frf_usb/native ${CMAKE_SOURCE_DIR}/src/frf_usb)
+            set_source_files_properties(${AGA_PISTORM}/arm/bm_xhci.c
+                PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
+        endif()
         # stb_image inside: third-party code, its warnings are not ours
         set_source_files_properties(${AGA_PISTORM}/arm/bm_splash.c
             PROPERTIES COMPILE_FLAGS "-Wno-error -w -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")

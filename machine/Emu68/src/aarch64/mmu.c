@@ -319,7 +319,7 @@ void mmu_init()
             /* AGA-STORM: rezerviraj virtualni chip RAM (poravnat na 2 MB) */
             if (aga_chip_size != 0 && aga_chip_base == 0) {
                 if (addr + size <= 0x40000000) {
-                    size -= (aga_chip_size + (12 << 20) + 0x1fffff) & ~0x1fffff;   /* + AGA_FB_RESERVE (aga_glue.h) */
+                    size -= (aga_chip_size + (14 << 20) + 0x1fffff) & ~0x1fffff;   /* + AGA_FB_RESERVE + BM_XHCI_DMA_SIZE (aga_glue.h) */
                     size -= 2 << 20;
                     aga_chip_base = addr + size + (2 << 20);
                     update_needed = 1;

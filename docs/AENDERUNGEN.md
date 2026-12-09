@@ -2,6 +2,13 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.92
+
+- **Erster Versuch: USB auf dem Raspberry Pi 4 und Pi 400.** Tastatur und Maus hängen dort am USB-3-Chip VL805, der über PCIe angebunden ist. Bisher gab es dafür keinen Treiber, deshalb hat auf dem Pi 400 auch die eingebaute Tastatur nicht funktioniert. Pi4000 bringt jetzt selbst die PCIe-Verbindung hoch, weckt den VL805 und steuert ihn als xHCI-Controller:
+  - USB-Tastaturen und -Mäuse direkt am Pi oder hinter dem USB-2-Hub des Pi 4 bzw. Pi 400
+  - Geräte, die nach dem Start eingesteckt werden, werden bisher nur an freien Buchsen direkt am Controller erkannt
+- **Pi 4:** Menüs und Fenster erscheinen jetzt auch über einem RTG-Bild, auf einer eigenen Bildebene wie auf dem Pi 3.
+
 ## v0.91
 
 - **Erster Start mit Fortschrittsanzeige:** Pi4000 legt die Datenpartition jetzt erst an, wenn das Startbild schon zu sehen ist. Ganz oben steht ein blau-weißer Kasten im Stil der Menüs. Er zeigt, was gerade passiert (Karte prüfen, Partition anlegen, formatieren, Startdateien kopieren), und einen Balken mit Prozentangabe.

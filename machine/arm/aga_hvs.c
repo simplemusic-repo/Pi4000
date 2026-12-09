@@ -434,6 +434,9 @@ out:
 }
 
 static int mbox_call(void) { return mbox_call_on(req, MBOX_BUF_BYTES, 1); }
+/* Pi4000: a property call for others (bm_xhci.c), through the same lock;
+   b 16-byte aligned, in cached memory */
+int aga_mbox_property(uint32_t *b, uint32_t bytes) { return mbox_call_on(b, bytes, 1); }
 
 /* Pi4000: everything about the ARM clock in one property call, through the
    same lock as every other mailbox user here. bm_clock_service (core 2) used
