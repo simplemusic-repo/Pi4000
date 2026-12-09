@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.93
+
+- **Protokoll beim ersten Start:** `amiga/sys/log.txt` blieb nach dem ersten Start leer. Das Protokoll wollte schreiben, bevor die Datenpartition fertig war, und schaltete sich dann ganz ab. Jetzt wartet es auf die Datenpartition.
+- **Pi 4 / Pi 400 USB:** Ein Fehler beim Ansprechen von PCIe kann den USB-Kern nicht mehr mitsamt Protokoll lahmlegen.
+
 ## v0.92
 
 - **Erster Versuch: USB auf dem Raspberry Pi 4 und Pi 400.** Tastatur und Maus hängen dort am USB-3-Chip VL805, der über PCIe angebunden ist. Bisher gab es dafür keinen Treiber, deshalb hat auf dem Pi 400 auch die eingebaute Tastatur nicht funktioniert. Pi4000 bringt jetzt selbst die PCIe-Verbindung hoch, weckt den VL805 und steuert ihn als xHCI-Controller:

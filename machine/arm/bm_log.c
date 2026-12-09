@@ -367,7 +367,11 @@ void bm_log_service(void)
         extern int bm_osd_sd_ok(void);
         if (!t0) t0 = t;
         if (t - t0 < hz * 2u) return;                /* let the boot settle */
-        if (!bm_osd_sd_ok() || bm_fat_find("amiga/sys/log.txt", &f) || f.is_dir) { state = -1; return; }
+        /* v0.93: the first start makes the data partition only once the
+           start picture is up (bm_cfg_boot_late) - wait for it (a minute
+           at most) instead of switching the log off for good */
+        if (!bm_osd_sd_ok()) { if (t - t0 > hz * 60u) state = -1; return; }
+        if (bm_fat_find("amiga/sys/log.txt", &f) || f.is_dir) { state = -1; return; }
         txt = tlsf_malloc(tlsf, TXT_CAP);
         if (!txt) { state = -1; return; }
         txt_len = 0;

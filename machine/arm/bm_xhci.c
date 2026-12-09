@@ -645,6 +645,9 @@ static void scan_ports(void)
 
 void bm_xhci_main(void)
 {
+    /* a PCIe access that goes wrong raises an SError: on this core it stays
+       pending instead of taking the core (and the log with it) down */
+    __asm__ volatile("msr daifset, #4" ::: "memory");
     extern volatile uint64_t bm_m68k_start_tick;
     while (!__atomic_load_n(&bm_m68k_start_tick, __ATOMIC_ACQUIRE)) mdelay(10);   /* boot done, mailbox quiet */
     mdelay(200);

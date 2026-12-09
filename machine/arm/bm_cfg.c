@@ -550,7 +550,7 @@ static int sync_hdmi(int ntsc)
     return changed;
 }
 
-static int first_start_pending;   /* v0.91: no data partition - made in bm_cfg_boot_late, on screen */
+static volatile int first_start_pending;   /* v0.91: no data partition - made in bm_cfg_boot_late, on screen */
 
 /* v0.91: Pi4000's own files live in amiga/sys - amiga/ holds only folders */
 int bm_sys_dir(void)
@@ -1255,11 +1255,11 @@ void bm_cfg_boot_late(void)
 {
     if (first_start_pending) {   /* v0.91: the first start, with the box on the start picture */
         extern int bm_mkfs_first_start(void);
-        first_start_pending = 0;
         kprintf("[BM-CFG] first start: making the data partition\n");
         int rc = bm_mkfs_first_start();
         if (!rc) { sd_err = 0; card_load(); }
         else sd_err = -100 + rc;
+        first_start_pending = 0;                  /* now core 2 may use the card */
         {   extern void frf_boot_task(const char *text, unsigned pct) __attribute__((weak));
             uint64_t t0, t, f;
             __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
@@ -1381,7 +1381,7 @@ void bm_osd_z3_step(int dir)
 }
 int  bm_osd_lang_en(void) { return lang_en; }
 void bm_osd_lang_set(int en) { lang_en = !!en; }
-int  bm_osd_sd_ok(void) { return sd_ok; }
+int  bm_osd_sd_ok(void) { return sd_ok && !first_start_pending; }   /* v0.93: not while the first start makes the card */
 int  bm_osd_sd_err(void) { return sd_err; }
 int  bm_osd_pause(void) { return pause_on; }
 /* core 1 (frf_tinyusb_pad.c): a pad's buttons -> Amiga. Returns the logical
