@@ -379,7 +379,7 @@ struct FH { ULONG key, pos, size; };
 struct FS {
     struct BMHDDev *d; ULONG unit;
     APTR port; struct Library *dos;
-    struct DosListV *vol; ULONG rootkey, rootdays, rootmins, ntrace;
+    struct DosListV *vol, *newvol; ULONG rootkey, rootdays, rootmins, ntrace;
     struct bmhd_fsinfo fi;
 };
 
@@ -509,7 +509,11 @@ static void reply_pkt(struct FS *fs, struct DosPacket *pk, LONG r1, LONG r2)
     PutMsg(rp, m);
 }
 
-/* dos.library and the volume, once DOS is there (first real packet) */
+/* dos.library and the volume, once DOS is there.
+   v0.86: the volume list is only tried, never waited for. Whoever sends us a
+   packet may hold that list (Wanderer looking at every drive, for one):
+   waiting here for it then holds them both forever. Not there yet - the
+   main loop tries again a moment later. */
 static void fs_dos(struct FS *fs)
 {
     if (!fs->dos) {
@@ -521,19 +525,22 @@ static void fs_dos(struct FS *fs)
     }
     if (fs->vol) return;
     struct BMHDDev *d = fs->d;
-    dbg("[BMHD] Ordner-Treiber: Datentraeger anlegen\n");
-    struct DosListV *vol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[fs->unit].volname, 2, 0);
-    dbg("[BMHD] Ordner-Treiber: MakeDosEntry "); dbg_hex((ULONG)vol); dbg("\n");
-    if (!vol) return;
-    vol->dol_Task = fs->port;
-    vol->dol_DiskType = 0x444F5300;
-    vol->dol_VolumeDate[0] = (LONG)fs->rootdays;
-    vol->dol_VolumeDate[1] = (LONG)fs->rootmins;
-    DOS3(fs->dos, LVO_LockDosList, 8 | 2, 0, 0);     /* LDF_VOLUMES | LDF_WRITE */
-    DOS3(fs->dos, LVO_AddDosEntry, vol, 0, 0);
+    if (!fs->newvol) {
+        dbg("[BMHD] Ordner-Treiber: Datentraeger anlegen\n");
+        fs->newvol = (struct DosListV *)DOS3(fs->dos, LVO_MakeDosEntry, d->mb->unit_info[fs->unit].volname, 2, 0);
+        dbg("[BMHD] Ordner-Treiber: MakeDosEntry "); dbg_hex((ULONG)fs->newvol); dbg("\n");
+        if (!fs->newvol) return;
+        fs->newvol->dol_Task = fs->port;
+        fs->newvol->dol_DiskType = 0x444F5300;
+        fs->newvol->dol_VolumeDate[0] = (LONG)fs->rootdays;
+        fs->newvol->dol_VolumeDate[1] = (LONG)fs->rootmins;
+    }
+    if (!DOS3(fs->dos, LVO_AttemptLockDosList, 8 | 2, 0, 0))      /* LDF_VOLUMES | LDF_WRITE */
+        return;
+    DOS3(fs->dos, LVO_AddDosEntry, fs->newvol, 0, 0);
     DOS3(fs->dos, LVO_UnLockDosList, 8 | 2, 0, 0);
-    fs->vol = vol;
-    dbg("[BMHD] Ordner-Treiber: Datentraeger angemeldet\n");
+    fs->vol = fs->newvol;
+    dbg("[BMHD] Ordner-Treiber "); dbg_char((char)('0' + fs->unit)); dbg(": Datentraeger angemeldet\n");
 }
 
 void fs_main(struct BMHDDev *d, ULONG unit)
@@ -562,13 +569,26 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     dn->dn_Task = fs->port;
     reply_pkt(fs, pk, DOSTRUE, 0);
     dbg("[BMHD] folder handler up\n");
+    /* v0.86: a drive that is not booted from starts once DOS runs, and may
+       hear nothing until someone opens it - so it makes its volume now */
+    if (d->mb->unit_info[unit].bootpri < 0) fs_dos(fs);
     /* the volume only once the first packet comes: while DOS is still
        starting up, MakeDosEntry/AddDosEntry from here broke the boot
        (alert 0100000F, then a reset) */
 
     ULONG npk = 0;
     for (;;) {
-        WaitPort(fs->port);
+        /* no volume yet (v0.86): once DOS is there it is tried every 0.1 s,
+           whether packets come or not */
+        if (!fs->vol && fs->dos && fs->newvol) {
+            fs_dos(fs);
+            struct List *ml = (struct List *)((UBYTE *)fs->port + 20);     /* mp_MsgList */
+            if (!fs->vol && !ml->lh_Head->ln_Succ) {
+                DOS3(fs->dos, LVO_Delay, 5, 0, 0);
+                continue;
+            }
+        } else
+            WaitPort(fs->port);
         while ((msg = GetMsg(fs->port))) {
             pk = (struct DosPacket *)msg->mn_Node.ln_Name;
             LONG r1 = 0, r2 = 0;

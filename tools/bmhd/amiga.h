@@ -261,6 +261,8 @@ static inline void AddResource(APTR res)
 #define LVO_ReplyPkt      (-258)
 #define LVO_LockDosList   (-654)
 #define LVO_UnLockDosList (-660)
+#define LVO_AttemptLockDosList (-666)
+#define LVO_Delay         (-198)
 #define LVO_AddDosEntry   (-678)
 #define LVO_MakeDosEntry  (-696)   /* -702 is FreeDosEntry! */
 
