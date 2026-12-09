@@ -13,8 +13,8 @@
   (wie bei Emu68 üblich). Einen SD-Karten-Treiber hat der Amiga nicht mehr,
   ein Programm, das die Register gezielt anspricht, käme aber noch an die
   Karte.
-- **Raspberry Pi 4 / Pi 400:** USB (Tastatur, Maus) läuft seit v0.92 über einen
-  eigenen Treiber für den VL805 (xHCI über PCIe) – noch neu und ungetestet:
+- **Raspberry Pi 4 / Pi 400:** USB (Tastatur, Maus) läuft seit v1.00 über einen
+  eigenen Treiber für den VL805 (xHCI über PCIe) – auf dem Pi 400 getestet:
   Hubs nur USB 2, Gamepads und USB-Sticks noch nicht, später eingesteckte
   Geräte hinter einem Hub werden erst nach einem Neustart erkannt.
 - **Disketten:** was der Amiga schreibt, kommt in die `.adf`-Datei, sobald

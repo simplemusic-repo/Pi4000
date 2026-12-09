@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.00
+
+- **Pi 4 / Pi 400: USB-Tastatur und -Maus funktionieren.** Pi4000 hat einen eigenen Treiber für den USB-Chip VL805 des Pi 4 und Pi 400. Damit funktionieren auch die eingebaute Tastatur des Pi 400, die Menüs und das Willkommensfenster.
+- **Ausschalten per Taste:** **Fn+F10** auf dem Pi 400 (dieselbe Taste schaltet ihn auch ein), **Strg+F10** auf anderen Tastaturen. Wie „Ausschalten“ im F11-Menü: Die Laufwerke werden erst gesichert, das Menü zeigt, wann man den Strom abziehen kann. Steht auch in F11 > Hilfe > Tasten.
+
 ## v0.99
 
 - **Pi 4 / Pi 400: Mailbox, dritter Anlauf.** Pi4000 übergibt den Puffer jetzt mit der Busadresse im ungecachten Bereich der VideoCore (0xC0000000 + Adresse), so wie Linux es macht. Über die einfache Adresse blieb die Antwort der Firmware vermutlich in ihrem eigenen Cache hängen und kam nie im Speicher an. Das Protokoll zeigt jetzt bei `[MBOX]` auch, ob die Firmware gar nicht geantwortet (timeout) oder abgelehnt hat (refused).

@@ -3015,8 +3015,23 @@ static uint64_t osd_now(void) { uint64_t t; __asm__ volatile("mrs %0, cntvct_el0
 static uint64_t osd_hz(void)  { uint64_t f; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f)); return f; }
 /* from the chipset loop (core 3), with the keyboard service */
 int aga_kbd_allowed(void);
+/* Pi4000: Fn+F10 (Pi 400) / Ctrl+F10 - the keyboard (USB core) only asks */
+static volatile int power_key_req;
+void bm_power_key_request(void) { power_key_req = 1; }
+
 void aga_osd_tick(void)
 {
+    if (power_key_req) {                          /* as the menu's Ausschalten, and the menu shows how far */
+        power_key_req = 0;
+        extern int bm_osd_off_state(void);
+        extern void bm_osd_shutdown(void);
+        if (!bm_osd_off_state() && aga_kbd_allowed()) {
+            kprintf("[PI4000] Ausschalten per Taste\n");
+            bm_osd_shutdown();
+            frf_osd_set_cpu_pause(0);
+            if (!osd_open) { osd_direct = 0; osd_set_open(1); }
+        }
+    }
     /* the first start: once the Amiga is up, its window opens (once) */
     if (bm_first_start_mb && !osd_open && osd_mode >= 1 && aga_kbd_allowed()) {
         welcome_mb = bm_first_start_mb;
@@ -3698,6 +3713,7 @@ static void welcome_draw(const struct osd_fb *f)
             "  Strg+li.Alt+F11            Amiga-Reset",
             "  Strg+li.Shift+F11          Pi neu starten",
             "  Strg+li.Shift+Ruecktaste   Pi neu starten",
+            "  Fn+F10 (Pi 400), Strg+F10  Pi ausschalten",
             "  Strg+Shift+F12             beim Start: Early Startup",
             "  Druck                      Bildschirmfoto nach amiga/scr",
             "",
@@ -3715,6 +3731,7 @@ static void welcome_draw(const struct osd_fb *f)
             "  Ctrl+l.Alt+F11             Amiga reset",
             "  Ctrl+l.Shift+F11           restart the Pi",
             "  Ctrl+l.Shift+Backspace     restart the Pi",
+            "  Fn+F10 (Pi 400), Ctrl+F10  switch the Pi off",
             "  Ctrl+Shift+F12             while starting: Early Startup",
             "  Print                      screenshot into amiga/scr",
             "",

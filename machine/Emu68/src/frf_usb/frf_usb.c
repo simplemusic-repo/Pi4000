@@ -255,6 +255,7 @@ static void key_raw(unsigned char mod, const unsigned char keys[6])
         /* USB Num/Scroll Lock are host keyboard concepts; classic Amiga has no
            corresponding raw keys. Caps Lock is a real Amiga key ($62). */
         if (k == 0x53 || k == 0x47) continue;
+        if (k == 0x66 || (k == 0x43 && (mod & ((1u << 0) | (1u << 4))))) continue;   /* switch-off keys */
         emit_key(hid_to_amiga(k), 1);
     }
 
@@ -268,6 +269,12 @@ static void key_raw(unsigned char mod, const unsigned char keys[6])
             (mod & ((1u << 0) | (1u << 4))) &&
             (mod & ((1u << 1) | (1u << 5)))) {
             frf_early_requested = 1u;
+            continue;
+        }
+        /* Pi4000: switch off - Fn+F10 (Pi 400 power key, HID 0x66) or Ctrl+F10 */
+        if (k == 0x66 || (k == 0x43 && (mod & ((1u << 0) | (1u << 4))))) {
+            extern void bm_power_key_request(void) __attribute__((weak));
+            if (bm_power_key_request) bm_power_key_request();
             continue;
         }
                 /* Host-only hard reboot. This is deliberately NOT an Amiga raw key
