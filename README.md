@@ -61,6 +61,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
    Willkommensfenster: wie gross die Datenpartition jetzt ist und welche
    Dateien in welchen Ordner gehoeren. **Weiter** schliesst es fuer immer
    (`willkommen=aus` in `amiga/sys/bm-amiga.ini`), **Ausschalten** faehrt herunter.
+
+   ![Willkommensfenster](docs/bilder/willkommen.png)
 3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
    eigene Dateien ablegen:
    - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
@@ -106,6 +108,8 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 
 Tastaturen ohne F11/F12 (z. B. **Raspberry Pi 400**) nehmen die Kürzel mit **Strg + Esc** und **Strg + Tab**.
 Alle Tasten stehen auch im F11-Menü unter **Hilfe > Tasten**.
+
+![F11 > Hilfe > Tasten](docs/bilder/hilfe-tasten.png)
 
 In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
 **Enter** öffnen/ausführen, **Rücktaste** zurück, **Esc** schließen.
