@@ -3639,6 +3639,8 @@ static void welcome_draw(const struct osd_fb *f)
         "  amiga/adf     Disketten-Images (.adf)",
         "",
         "Ohne eigenes ROM startet das freie AROS-ROM.",
+        "RTG mit Picasso96 geht nicht mit AROS, nur mit",
+        "eigenem Kickstart 3.x (amiga/hdd/RTG).",
         "F11 Einstellungen und Laufwerke, F12 Disketten.",
     };
     static const char *const enl[] = {
@@ -3654,6 +3656,8 @@ static void welcome_draw(const struct osd_fb *f)
         "  amiga/adf     floppy images (.adf)",
         "",
         "Without your own ROM the free AROS ROM starts.",
+        "RTG with Picasso96 does not work with AROS, only",
+        "with your own Kickstart 3.x (amiga/hdd/RTG).",
         "F11 settings and drives, F12 floppies.",
     };
     const char *const *l = en ? enl : de;
