@@ -108,3 +108,67 @@ rtgs_setcolorarray:
 rtgs_setdac:
 rtgs_nop:
         rts
+
+/* ---- drawing (v0.84): rtgc_* return 1 = done, 0 = let the default do it.
+ * The default sits in the slot after the hook (P96: its software routine,
+ * AROS: a stub that tells p96gfx to draw itself) and gets the registers
+ * exactly as they came. movem to registers leaves the flags alone. */
+        .globl  rtgs_fillrect, rtgs_invertrect, rtgs_blitrect, rtgs_blitrectnmc
+        .globl  rtgs_blittemplate, rtgs_blitpattern
+
+        .macro  FALLBACK off
+        movem.l (%sp)+,%d0-%d1/%a0-%a1
+        bne.s   1f
+        move.l  \off+4(%a0),-(%sp)
+1:      rts
+        .endm
+
+| FillRect(bi a0, ri a1, x d0, y d1, w d2, h d3, pen d4, mask d5, fmt d7)
+rtgs_fillrect:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d5/%d7/%a0-%a1,-(%sp)
+        jsr     rtgc_fillrect
+        lea     36(%sp),%sp
+        tst.l   %d0
+        FALLBACK 382
+| InvertRect(bi a0, ri a1, x d0, y d1, w d2, h d3, mask d4, fmt d7)
+rtgs_invertrect:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d4/%d7/%a0-%a1,-(%sp)
+        jsr     rtgc_invertrect
+        lea     32(%sp),%sp
+        tst.l   %d0
+        FALLBACK 390
+| BlitRect(bi a0, ri a1, sx d0, sy d1, dx d2, dy d3, w d4, h d5, mask d6, fmt d7)
+rtgs_blitrect:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d7/%a0-%a1,-(%sp)
+        jsr     rtgc_blitrect
+        lea     40(%sp),%sp
+        tst.l   %d0
+        FALLBACK 398
+| BlitRectNoMaskComplete(bi a0, src a1, dst a2, sx d0, sy d1, dx d2, dy d3,
+|                        w d4, h d5, opcode d6, fmt d7)
+rtgs_blitrectnmc:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d7/%a0-%a2,-(%sp)
+        jsr     rtgc_blitrectnmc
+        lea     44(%sp),%sp
+        tst.l   %d0
+        FALLBACK 430
+| BlitTemplate(bi a0, ri a1, template a2, x d0, y d1, w d2, h d3, mask d4, fmt d7)
+rtgs_blittemplate:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d4/%d7/%a0-%a2,-(%sp)
+        jsr     rtgc_blittemplate
+        lea     36(%sp),%sp
+        tst.l   %d0
+        FALLBACK 406
+| BlitPattern(bi a0, ri a1, pattern a2, x d0, y d1, w d2, h d3, mask d4, fmt d7)
+rtgs_blitpattern:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        movem.l %d0-%d4/%d7/%a0-%a2,-(%sp)
+        jsr     rtgc_blitpattern
+        lea     36(%sp),%sp
+        tst.l   %d0
+        FALLBACK 414

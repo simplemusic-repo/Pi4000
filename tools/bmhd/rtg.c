@@ -217,6 +217,271 @@ static void name_mode(char *d, ULONG w, ULONG h)
     d[n] = 0;
 }
 
+
+/* ---- drawing (v0.84) ------------------------------------------------------
+ * Without these AROS's p96gfx draws through its generic bitmap code, which
+ * for a copy inside the card memory (moving a window, scrolling) goes pixel
+ * by pixel. Plain CPU loops here, but whole rows of longwords; the JIT turns
+ * them into ARM loads and stores. Anything unusual (a plane mask on 8 bit,
+ * 24-bit pixels) goes to the default in the next slot (rtg_stubs.S). */
+
+#define BI_FillRect      382
+#define BI_InvertRect    390
+#define BI_BlitRect      398
+#define BI_BlitTemplate  406
+#define BI_BlitPattern   414
+#define BI_BlitRectNMC   430
+#define BI_AROSFlag      1608     /* AROS p96gfx: 1 = the card drew it */
+
+/* RenderInfo */
+#define RI_Memory      0
+#define RI_BytesPerRow 4
+/* Template */
+#define TM_Memory      0
+#define TM_BytesPerRow 4
+#define TM_XOffset     6
+#define TM_DrawMode    7
+#define TM_FgPen       8
+#define TM_BgPen       12
+/* Pattern */
+#define PT_Memory      0
+#define PT_XOffset     4
+#define PT_YOffset     6
+#define PT_FgPen       8
+#define PT_BgPen       12
+#define PT_Size        16
+#define PT_DrawMode    17
+
+#define JAM2       1
+#define COMPLEMENT 2
+#define INVERSVID  4
+
+static ULONG on_aros;            /* InitCard: AROS put one stub in every default slot */
+
+static ULONG done(APTR bi)
+{
+    if (on_aros) W(bi, BI_AROSFlag) = 1;
+    return 1;
+}
+
+/* a pen as a longword pattern, starting on a pixel */
+static ULONG pen_pattern(ULONG pen, ULONG bpp)
+{
+    if (bpp == 1) return (pen & 0xffu) * 0x01010101u;
+    if (bpp == 2) return (pen & 0xffffu) * 0x00010001u;
+    return pen;
+}
+
+static void put_px(UBYTE *p, ULONG v, ULONG bpp)
+{
+    if (bpp == 4) *(ULONG *)p = v;
+    else if (bpp == 2) *(UWORD *)p = (UWORD)v;
+    else *p = (UBYTE)v;
+}
+static ULONG get_px(const UBYTE *p, ULONG bpp)
+{
+    if (bpp == 4) return *(const ULONG *)p;
+    if (bpp == 2) return *(const UWORD *)p;
+    return *p;
+}
+
+static void fill_row(UBYTE *d, ULONG n, ULONG pat)
+{
+    ULONG *l = (ULONG *)d;
+    while (n >= 16) { l[0] = pat; l[1] = pat; l[2] = pat; l[3] = pat; l += 4; n -= 16; }
+    while (n >= 4) { *l++ = pat; n -= 4; }
+    d = (UBYTE *)l;
+    if (n >= 2) { *(UWORD *)d = (UWORD)(pat >> 16); d += 2; n -= 2; }
+    if (n) *d = (UBYTE)(pat >> 24);
+}
+
+static void copy_fwd(UBYTE *d, const UBYTE *s, ULONG n)
+{
+    ULONG *ld = (ULONG *)d; const ULONG *ls = (const ULONG *)s;
+    while (n >= 16) { ULONG a = ls[0], b = ls[1], c = ls[2], e = ls[3];
+                      ld[0] = a; ld[1] = b; ld[2] = c; ld[3] = e; ld += 4; ls += 4; n -= 16; }
+    while (n >= 4) { *ld++ = *ls++; n -= 4; }
+    d = (UBYTE *)ld; s = (const UBYTE *)ls;
+    while (n--) *d++ = *s++;
+}
+static void copy_bwd(UBYTE *d, const UBYTE *s, ULONG n)
+{
+    d += n; s += n;
+    while (n >= 4) { d -= 4; s -= 4; *(ULONG *)d = *(const ULONG *)s; n -= 4; }
+    while (n--) *--d = *--s;
+}
+
+static ULONG rop(ULONG op, ULONG s, ULONG d)
+{
+    ULONG r = 0;
+    if (op & 8) r |= s & d;
+    if (op & 4) r |= s & ~d;
+    if (op & 2) r |= ~s & d;
+    if (op & 1) r |= ~s & ~d;
+    return r;
+}
+
+/* the copy behind BlitRect and BlitRectNoMaskComplete; op 12 = source */
+static void blit(UBYTE *sm, LONG sbpr, UBYTE *dm, LONG dbpr, LONG sx, LONG sy, LONG dx, LONG dy,
+                 LONG w, LONG h, ULONG bpp, ULONG op)
+{
+    ULONG n = (ULONG)w * bpp;
+    UBYTE *s = sm + sy * sbpr + sx * (LONG)bpp, *d = dm + dy * dbpr + dx * (LONG)bpp;
+    LONG ss = sbpr, ds = dbpr;
+    int back = 0;
+    if (sm == dm && sbpr == dbpr && d > s && d < s + h * sbpr) {    /* overlap, going down */
+        s += (h - 1) * sbpr; d += (h - 1) * dbpr; ss = -sbpr; ds = -dbpr;
+    }
+    if (sm == dm && dy == sy && dx > sx) back = 1;                    /* same rows, going right */
+    for (LONG y = 0; y < h; y++, s += ss, d += ds) {
+        if (op == 12) { if (back) copy_bwd(d, s, n); else copy_fwd(d, s, n); continue; }
+        if (back) {
+            for (LONG i = (LONG)n - 1; i >= 0; i--) d[i] = (UBYTE)rop(op, s[i], d[i]);
+        } else {
+            for (ULONG i = 0; i < n; i++) d[i] = (UBYTE)rop(op, s[i], d[i]);
+        }
+    }
+}
+
+static int usable(ULONG fmt, ULONG mask, ULONG *bpp)
+{
+    *bpp = bpp_of(fmt);
+    if (*bpp == 3 || fmt == RGBFB_NONE) return 0;
+    if (*bpp == 1 && (mask & 0xff) != 0xff) return 0;
+    return 1;
+}
+
+ULONG rtgc_fillrect(ULONG x, ULONG y, ULONG w, ULONG h, ULONG pen, ULONG mask, ULONG fmt,
+                    APTR bi, UBYTE *ri)
+{
+    ULONG bpp; LONG X = (WORD)x, Y = (WORD)y, Wd = (WORD)w, Ht = (WORD)h;
+    if (!ri || !usable(fmt, mask, &bpp)) return 0;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    LONG bpr = (WORD)W(ri, RI_BytesPerRow);
+    UBYTE *d = (UBYTE *)L(ri, RI_Memory) + Y * bpr + X * (LONG)bpp;
+    ULONG pat = pen_pattern(pen, bpp), n = (ULONG)Wd * bpp;
+    for (LONG i = 0; i < Ht; i++, d += bpr) fill_row(d, n, pat);
+    return done(bi);
+}
+
+ULONG rtgc_invertrect(ULONG x, ULONG y, ULONG w, ULONG h, ULONG mask, ULONG fmt, APTR bi, UBYTE *ri)
+{
+    ULONG bpp; LONG X = (WORD)x, Y = (WORD)y, Wd = (WORD)w, Ht = (WORD)h;
+    if (!ri) return 0;
+    bpp = bpp_of(fmt);
+    if (bpp == 3 || fmt == RGBFB_NONE) return 0;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    ULONG m = (bpp == 1) ? (mask & 0xffu) * 0x01010101u : 0xffffffffu;
+    LONG bpr = (WORD)W(ri, RI_BytesPerRow);
+    UBYTE *d = (UBYTE *)L(ri, RI_Memory) + Y * bpr + X * (LONG)bpp;
+    ULONG n = (ULONG)Wd * bpp;
+    for (LONG i = 0; i < Ht; i++, d += bpr) {
+        ULONG *l = (ULONG *)d, k = n;
+        while (k >= 4) { *l ^= m; l++; k -= 4; }
+        UBYTE *b = (UBYTE *)l;
+        while (k--) *b++ ^= (UBYTE)m;
+    }
+    return done(bi);
+}
+
+ULONG rtgc_blitrect(ULONG sx, ULONG sy, ULONG dx, ULONG dy, ULONG w, ULONG h, ULONG mask, ULONG fmt,
+                    APTR bi, UBYTE *ri)
+{
+    ULONG bpp;
+    if (!ri || !usable(fmt, mask, &bpp)) return 0;
+    LONG Wd = (WORD)w, Ht = (WORD)h;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    LONG bpr = (WORD)W(ri, RI_BytesPerRow);
+    UBYTE *mem = (UBYTE *)L(ri, RI_Memory);
+    blit(mem, bpr, mem, bpr, (WORD)sx, (WORD)sy, (WORD)dx, (WORD)dy, Wd, Ht, bpp, 12);
+    return done(bi);
+}
+
+ULONG rtgc_blitrectnmc(ULONG sx, ULONG sy, ULONG dx, ULONG dy, ULONG w, ULONG h, ULONG op, ULONG fmt,
+                       APTR bi, UBYTE *src, UBYTE *dst)
+{
+    ULONG bpp;
+    if (!src || !dst || !usable(fmt, 0xff, &bpp)) return 0;
+    LONG Wd = (WORD)w, Ht = (WORD)h;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    blit((UBYTE *)L(src, RI_Memory), (WORD)W(src, RI_BytesPerRow),
+         (UBYTE *)L(dst, RI_Memory), (WORD)W(dst, RI_BytesPerRow),
+         (WORD)sx, (WORD)sy, (WORD)dx, (WORD)dy, Wd, Ht, bpp, op & 15u);
+    return done(bi);
+}
+
+/* one pixel by the JAM1/JAM2/COMPLEMENT rules; bit = the template's bit */
+static void draw_bit(UBYTE *p, ULONG bit, ULONG mode, ULONG fg, ULONG bg, ULONG bpp)
+{
+    if (mode & INVERSVID) bit = !bit;
+    if (mode & COMPLEMENT) {
+        if (bit) put_px(p, ~get_px(p, bpp), bpp);
+    } else if (bit) put_px(p, fg, bpp);
+    else if (mode & JAM2) put_px(p, bg, bpp);
+}
+
+ULONG rtgc_blittemplate(ULONG x, ULONG y, ULONG w, ULONG h, ULONG mask, ULONG fmt,
+                        APTR bi, UBYTE *ri, UBYTE *tm)
+{
+    ULONG bpp;
+    if (!ri || !tm || !usable(fmt, mask, &bpp)) return 0;
+    LONG X = (WORD)x, Y = (WORD)y, Wd = (WORD)w, Ht = (WORD)h;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    LONG bpr = (WORD)W(ri, RI_BytesPerRow), tbpr = (WORD)W(tm, TM_BytesPerRow);
+    const UBYTE *t = (const UBYTE *)L(tm, TM_Memory);
+    ULONG xo = B(tm, TM_XOffset), mode = B(tm, TM_DrawMode) & 7u;
+    ULONG fg = L(tm, TM_FgPen), bg = L(tm, TM_BgPen);
+    UBYTE *d = (UBYTE *)L(ri, RI_Memory) + Y * bpr + X * (LONG)bpp;
+    for (LONG j = 0; j < Ht; j++, d += bpr, t += tbpr) {
+        UBYTE *p = d;
+        for (LONG i = 0; i < Wd; i++, p += bpp) {
+            ULONG b = xo + (ULONG)i;
+            draw_bit(p, (t[b >> 3] >> (7 - (b & 7))) & 1u, mode, fg, bg, bpp);
+        }
+    }
+    return done(bi);
+}
+
+ULONG rtgc_blitpattern(ULONG x, ULONG y, ULONG w, ULONG h, ULONG mask, ULONG fmt,
+                       APTR bi, UBYTE *ri, UBYTE *pt)
+{
+    ULONG bpp;
+    if (!ri || !pt || !usable(fmt, mask, &bpp)) return 0;
+    LONG X = (WORD)x, Y = (WORD)y, Wd = (WORD)w, Ht = (WORD)h;
+    if (Wd <= 0 || Ht <= 0) return done(bi);
+    LONG bpr = (WORD)W(ri, RI_BytesPerRow);
+    const UWORD *pm = (const UWORD *)L(pt, PT_Memory);
+    ULONG xo = W(pt, PT_XOffset), yo = W(pt, PT_YOffset), lines = 1u << (B(pt, PT_Size) & 15u);
+    ULONG mode = B(pt, PT_DrawMode) & 7u, fg = L(pt, PT_FgPen), bg = L(pt, PT_BgPen);
+    UBYTE *d = (UBYTE *)L(ri, RI_Memory) + Y * bpr + X * (LONG)bpp;
+    for (LONG j = 0; j < Ht; j++, d += bpr) {
+        ULONG row = pm[((ULONG)j + yo) & (lines - 1u)];
+        UBYTE *p = d;
+        for (LONG i = 0; i < Wd; i++, p += bpp)
+            draw_bit(p, (row >> (15 - (((ULONG)i + xo) & 15u))) & 1u, mode, fg, bg, bpp);
+    }
+    return done(bi);
+}
+
+extern char rtgs_fillrect[], rtgs_invertrect[], rtgs_blitrect[], rtgs_blitrectnmc[],
+            rtgs_blittemplate[], rtgs_blitpattern[];
+
+static void drawing_hooks(APTR bi)
+{
+    /* AROS (p96gfx_rtg.c) fills every default slot with one and the same stub
+       that clears AROSFlag; Picasso96 puts its own routine in each */
+    ULONG a = L(bi, BI_FillRect + 4);
+    on_aros = a && a == L(bi, BI_InvertRect + 4) && a == L(bi, BI_BlitTemplate + 4)
+                 && a == L(bi, BI_BlitRectNMC + 4);
+    L(bi, BI_FillRect) = (ULONG)rtgs_fillrect;
+    L(bi, BI_InvertRect) = (ULONG)rtgs_invertrect;
+    L(bi, BI_BlitRect) = (ULONG)rtgs_blitrect;
+    L(bi, BI_BlitRectNMC) = (ULONG)rtgs_blitrectnmc;
+    L(bi, BI_BlitTemplate) = (ULONG)rtgs_blittemplate;
+    L(bi, BI_BlitPattern) = (ULONG)rtgs_blitpattern;
+    dbg(on_aros ? "[UAEGFX] Zeichnen: eigene Routinen (AROS)\n" : "[UAEGFX] Zeichnen: eigene Routinen\n");
+}
+
 /* hooks (rtg_stubs.S) */
 extern char rtgs_setswitch[], rtgs_setcolorarray[], rtgs_setdac[], rtgs_setgc[], rtgs_setpanning[],
             rtgs_bytesperrow[], rtgs_calcmemory[], rtgs_compatformats[], rtgs_setdisplay[],
@@ -264,6 +529,7 @@ LONG rtgc_initcard(APTR bi)
     L(bi, BI_SetClearMask) = (ULONG)rtgs_nop;
     L(bi, BI_SetReadPlane) = (ULONG)rtgs_nop;
     L(bi, BI_WaitVerticalSync) = (ULONG)rtgs_nop;
+    drawing_hooks(bi);
 
     /* the resolutions, each with a 16-bit and a 32-bit mode */
     ULONG vram = m->rtg.vram_size, n = 0, maxw = 0, maxh = 0;
