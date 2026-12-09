@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.06
+
+- **Willkommensfenster nur beim allerersten Start:** Es erscheint nur noch bei dem Start, der die Datenpartition anlegt. Bei jedem späteren Start bleibt es weg, auch wenn man es mit Ausschalten statt Weiter geschlossen hat.
+
 ## v1.05
 
 - **Firmware-Aufrufe direkt nach dem Start:** Die Firmware ist in den ersten Sekunden kurz beschäftigt. Abfragen wie Taktrate oder das Einschalten von Bluetooth bekommen jetzt bis zu einer Sekunde Zeit statt 100 ms. Bluetooth startet damit gleich beim ersten Versuch. Das Protokoll meldet nur noch Aufrufe, die wirklich ohne Antwort bleiben.

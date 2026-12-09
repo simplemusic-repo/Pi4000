@@ -628,7 +628,8 @@ static void card_load(void)
             if (v >= 60 && v <= 100) { pi_clock_pct = v - v % 10; if (pi_clock_pct != 100) pi_clock_req = 1; }
         }
     }
-    {   /* v0.87: the welcome window, until its "Weiter" (willkommen=aus) */
+    {   /* v0.87: the welcome window - v1.06: only on the very first start,
+           the one that made the data partition (willkommen=aus still wins) */
         char c[16];
         extern volatile uint32_t bm_first_start_mb, bm_data_mb;
         extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
@@ -637,7 +638,7 @@ static void card_load(void)
         uint32_t mb = (uint32_t)(tot >> 20);
         bm_data_mb = mb ? mb : 1u;
         kv_get(ini_text ? ini_text : "", "willkommen", c, sizeof c);
-        if (ieq(c, "an")) bm_first_start_mb = bm_data_mb;
+        if (first_start_pending && !ieq(c, "aus")) bm_first_start_mb = bm_data_mb;
     }
     /* files on the card replace the built-in texts of the same name */
     bm_fat_list("amiga/config", cfg_cb, NULL);

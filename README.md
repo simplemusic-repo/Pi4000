@@ -59,8 +59,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
    Startdateien hinein – je nach Kartengröße dauert das einige Sekunden.
    Danach startet der Amiga mit dem freien AROS-Kickstart und zeigt ein
    Willkommensfenster: wie gross die Datenpartition jetzt ist und welche
-   Dateien in welchen Ordner gehoeren. **Weiter** schliesst es fuer immer
-   (`willkommen=aus` in `amiga/sys/bm-amiga.ini`), **Ausschalten** faehrt herunter.
+   Dateien in welchen Ordner gehoeren. Es erscheint nur bei diesem allerersten
+   Start. **Weiter** schliesst es, **Ausschalten** faehrt herunter.
 
    ![Willkommensfenster](docs/bilder/willkommen.png)
 3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
