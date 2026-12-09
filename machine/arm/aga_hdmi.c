@@ -860,23 +860,29 @@ int aga_hdmi_retime(int ntsc)
     if (!hw) { pi3 = p3; hw = p3 ? &hw_pi3 : &hw_pi4; }
     lock_regs();
     if (!guard_now()) { unlock_regs(); kprintf("[HDMI] 50/60 Hz: no HDMI picture\n"); return -2; }
-    uint32_t pvb = rd(pv + 0x10), hb = rd(horzb);
+    uint32_t pvb = rd(pv + 0x10), hb = rd(horzb), ha = p3 ? 0u : rd(horzb - 4u);
     uint32_t hact = pvb & 0xffffu, pfp = pvb >> 16;
     uint32_t ppc = (hact == 1920u || hact == 1280u) ? 1u : (hact == 960u || hact == 640u) ? 2u : 0u;
     uint32_t w = hact * ppc, f60 = w == 1920u ? 88u : 110u, f50 = w == 1920u ? 528u : 440u;
-    uint32_t hfp = hb & 0x3ffu, hsp = (hb >> 10) & 0x3ffu, hbp = (hb >> 20) & 0x3ffu;
     uint32_t want_hsp = w == 1920u ? 44u : 40u, want_hbp = w == 1920u ? 148u : 220u;
-    int ok = ppc && (w == 1920u || w == 1280u) && (pfp == f60 / ppc || pfp == f50 / ppc)
+    /* Pi 3 (VC4): HORZB = HBP 29:20 | HSP 19:10 | HFP 9:0. Pi 4 (VC5, seen
+       on a Pi 400: HORZB 0094002c = 148/44): HORZB = HBP 27:16 | HSP 11:0,
+       the HFP in HORZA 28:16 next to the active width 12:0 */
+    uint32_t hfp, hsp, hbp, hap;
+    if (p3) { hfp = hb & 0x3ffu; hsp = (hb >> 10) & 0x3ffu; hbp = (hb >> 20) & 0x3ffu; hap = w; }
+    else    { hfp = (ha >> 16) & 0x1fffu; hap = ha & 0x1fffu; hsp = hb & 0xfffu; hbp = (hb >> 16) & 0xfffu; }
+    int ok = ppc && (w == 1920u || w == 1280u) && (pfp == f60 / ppc || pfp == f50 / ppc) && hap == w
              && (hfp == f60 || hfp == f50) && hsp == want_hsp && hbp == want_hbp;
     if (!ok) {
         unlock_regs();
-        kprintf("[HDMI] 50/60 Hz: not a CEA 1080p/720p mode (PV %08x, HORZB %08x) - restart needed\n", pvb, hb);
+        kprintf("[HDMI] 50/60 Hz: not a CEA 1080p/720p mode (PV %08x, HORZA %08x, HORZB %08x) - restart needed\n", pvb, ha, hb);
         return -1;
     }
     uint32_t nf = ntsc ? f60 : f50;
     if (hfp != nf) {
         wr(pv + 0x10, ((nf / ppc) << 16) | hact);
-        wr(horzb, (hb & ~0x3ffu) | nf);
+        if (p3) wr(horzb, (hb & ~0x3ffu) | nf);
+        else    wr(horzb - 4u, (ha & ~(0x1fffu << 16)) | (nf << 16));
     }
     /* AVI infoframe: type 0x82 in the header, PB0 checksum low byte of word
        1, PB4 = VIC low byte of word 2 (vc4_hdmi_write_infoframe's packing) */

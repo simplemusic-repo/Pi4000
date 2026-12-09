@@ -1185,7 +1185,7 @@ static void bt_step(void)
         go(ST_PWR_ON);
         break;
     case ST_PWR_ON:
-        if (t - st_t < (retries ? 1000u : 200u)) return;   /* after a power cycle the radio boots first */
+        if (t - st_t < 250u) return;
         pins_to_bt();
         uart_baud(115200);
         drain_on = 1;
@@ -1202,7 +1202,7 @@ static void bt_step(void)
             if (++retries < 4) {
                 if (retries == 2) use_flow = 1;                 /* Pi 3+ / Pi 4: with RTS/CTS */
                 if (retries == 3) { use_flow = 0; uint32_t c = aga_fw_clock(2); kprintf("[BT] UART clock from the firmware: %u Hz\n", c); if (c) uart_clk = c; }
-                aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] again (%d)\n", retries);
+                go(ST_PWR_ON);   /* v1.10: radio stays on - a power cut left it without a version */ kprintf("[BT] again (%d)\n", retries);
             }
             else fail("no answer from the radio");
         }
@@ -1210,7 +1210,7 @@ static void bt_step(void)
     case ST_VERSION:
         if (!cmd_done) {
             if (t - st_t > 1500) {
-                if (++retries < 4) { aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] no version - again (%d)\n", retries); }
+                if (++retries < 4) { go(ST_PWR_ON);   /* v1.10: radio stays on - a power cut left it without a version */ kprintf("[BT] no version - again (%d)\n", retries); }
                 else fail("no version");
             }
             return;

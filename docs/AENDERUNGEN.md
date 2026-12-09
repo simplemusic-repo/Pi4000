@@ -2,6 +2,12 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.10
+
+- **Menü:** Werte, die man nicht ändern kann, sind ausgegraut und haben keine Pfeile `< >`. Das betrifft Temperatur, gemessenen Takt, CPU, Fast-RAM, Controller-Info, Treiber- und Tastatur-Info sowie den Bluetooth-Status.
+- **PAL/NTSC ohne Neustart auf dem Pi 4 / Pi 400:** Der HDMI-Encoder des Pi 4 legt die Austastung in anderen Registern ab als der des Pi 3. Pi4000 liest sie jetzt dort. Bisher meldete es „restart needed“.
+- **Bluetooth „no version“:** Bei einem neuen Versuch schaltet Pi4000 das Funkmodul nicht mehr aus. Nach so einem Stromschnitt antwortete es nicht mehr auf die Versionsabfrage. Wie früher werden nur die Leitungen neu eingerichtet und der Reset wird erneut geschickt.
+
 ## v1.09
 
 - **PAL/NTSC sofort umschalten:** Im F11-Menü (System → Videonorm) wechselt das HDMI-Bild jetzt ohne Neustart zwischen 50 Hz (PAL) und 60 Hz (NTSC). 1080p50 und 1080p60 (ebenso 720p) laufen mit demselben Pixeltakt. Pi4000 ändert nur die horizontale Austastung im Videoausgang und die Bildnummer, die der Monitor mitgeteilt bekommt. Der Amiga startet danach in der neuen Norm neu. Vor dem Schreiben prüft Pi4000 jeden Wert gegen die Norm. Passt etwas nicht, etwa bei „Monitor-Aufloesung“, gilt der Wechsel erst nach einem Neustart.

@@ -3959,12 +3959,19 @@ static void osd_draw(const struct osd_fb *f)
             char v[48], vv[56];
             osd_value_text(it, v);
             if (v[0]) {
+                /* v1.10: values the menu only shows (temperature, clock, CPU,
+                   Fast RAM, ...) greyed and without the < > */
+                int ro = it == OI_CPU || it == OI_FASTRAM || it == OI_HDINFO || it == OI_KBINFO ||
+                         it == OI_KBTIME || it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP ||
+                         it == OI_PI_MHZ || it == OI_BT_STATE;
                 int k = 0, maxv = rcols - lab - 4;
                 if (maxv < 4) maxv = 4;
-                vv[k++] = '<'; vv[k++] = ' ';
+                if (!ro) { vv[k++] = '<'; vv[k++] = ' '; }
                 for (int i = 0; v[i] && i < maxv && k < 52; i++) vv[k++] = v[i];
-                vv[k++] = ' '; vv[k++] = '>'; vv[k] = 0;
-                osd_text(f, xr + lab * cw, ly, vv, sel ? sel_fg : white);
+                if (!ro) { vv[k++] = ' '; vv[k++] = '>'; }
+                vv[k] = 0;
+                const uint32_t grey = sel ? 0xFF8090A8u : 0xFF90A8C8u;
+                osd_text(f, xr + lab * cw + (ro ? 2 * cw : 0), ly, vv, ro ? grey : (sel ? sel_fg : white));
             }
         }
     }
