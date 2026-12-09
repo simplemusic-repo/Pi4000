@@ -673,9 +673,13 @@ void bm_xhci_main(void)
     kprintf("[XHCI] Pi 4 USB: root complex at %p, window at %p, DMA %p\n", (void *)rc, (void *)win, (void *)dma_next);
     if (!rc || !win || !aga_chip_base) { kprintf("[XHCI] no PCIe - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     if (pcie_up()) { kprintf("[XHCI] PCIe link down - no USB\n"); for (;;) __asm__ volatile("wfe"); }
-    vl805_notify();
-    mdelay(100);
-    if (pcie_bar()) { kprintf("[XHCI] VL805 BAR0 does not stick - no USB\n"); for (;;) __asm__ volatile("wfe"); }
+    for (int t = 0; ; t++) {                                        /* the chip's code: up to three tries */
+        vl805_notify();
+        mdelay(100);
+        if (pcie_bar()) { kprintf("[XHCI] VL805 BAR0 does not stick - no USB\n"); for (;;) __asm__ volatile("wfe"); }
+        if (cfg_rd(1, 0x50) || t == 2) break;
+        mdelay(200);
+    }
     xhci = win;                                                      /* BAR0 = the window's start */
     if (xhci_start()) { kprintf("[XHCI] controller did not start - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     scratch = dma_alloc(1024, 64);

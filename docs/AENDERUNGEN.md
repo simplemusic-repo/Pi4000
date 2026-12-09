@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.03
+
+- **Pi 4 / Pi 400: Tastatur zuverlässig.** In v0.99 funktionierte die Tastatur nur durch Glück. Mehrere Teile von Pi4000 fragten die Firmware gleichzeitig über die Mailbox, ein Teil sogar ohne Absprache, und lasen dabei die Antworten der anderen mit. So ging die Meldung an den USB-Chip manchmal verloren, und er bekam seinen Code nicht. Jetzt gibt es eine gemeinsame Sperre für alle Mailbox-Aufrufe. Die Puffer liegen im untersten Speicher, wo die Firmware sie sicher sieht. Lädt der USB-Chip seinen Code trotzdem nicht, versucht Pi4000 es bis zu dreimal.
+
 ## v1.02
 
 - **Ausschalten, sicherer:** Der Amiga läuft nach dem Ausschalt-Befehl noch kurz weiter und schreibt seine letzten Daten auf die Festplatten. Tastatur, Maus und Joysticks kommen ab sofort aber nicht mehr bei ihm an. Das Fenster in der Bildmitte meldet zuerst „Laufwerke werden gesichert – bitte warten“, dann „Jetzt kann der Strom aus“. Erst wenn die Laufwerke still sind, hält der Amiga an.

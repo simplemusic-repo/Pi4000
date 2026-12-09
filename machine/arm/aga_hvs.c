@@ -403,7 +403,8 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
 /* Od 1.121 pita i core 3 (OSD monitor line, vlastiti buffer), pa moji
    pozivi idu naizmjence: svaki bi odgovor onoga drugog odbacio kao foreign.
    wait 0: odustani odmah kad je neki moj u tijeku. */
-static volatile int mbox_busy;
+extern volatile int bm_mbox_busy;     /* support_rpi.c: one lock for every mailbox user */
+#define mbox_busy bm_mbox_busy
 static int mbox_bounce_logged;
 static uint32_t mbox_foreign;
 static int mbox_why;
@@ -423,20 +424,16 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
     uint32_t *ub = b;
     uintptr_t phys = mmu_virt2phys((uintptr_t)b);
     /* Pi4000: the VideoCore sees only the first GB. On a Pi 4 the kernel
-       (and every buffer in it) sits near 3.7 GB, so the firmware read some
-       other memory and never answered. Bounce through the last 4 KB of
-       the uncached, identity-mapped block after chip RAM (low memory). */
-    if (phys >= 0x40000000u && aga_chip_base && bytes <= 4096u) {
-        phys = aga_chip_base + aga_chip_size + AGA_FB_RESERVE + BM_XHCI_DMA_SIZE - 4096u;
+       (and every buffer in it) sits near 3.7 GB, so the firmware never saw
+       these. Bounce through phys 0x1c00-0x1fff, the page Emu68's own FBReq
+       (0x1000) lives in and that works - under the one lock, so no other
+       user is in it. */
+    if (phys >= 0x40000000u && bytes <= 1024u) {
+        phys = 0x1c00u;
         ub = (uint32_t *)(uintptr_t)(0xffffff9000000000ull + phys);   /* the kernel's map of physical RAM */
         for (uint32_t i = 0; i < bytes / 4u; i++) ub[i] = b[i];
     }
     uint32_t addr = (uint32_t)(phys & ~0xFu);
-    /* Pi4000: the bounce goes by its bus address in the VideoCore's
-       uncached alias (0xC0000000 + phys, as Linux's dma-ranges): through
-       the plain alias the firmware's answer stays in its L2 cache and
-       never reaches RAM - "answer 00000000" */
-    if (ub != b) addr |= 0xC0000000u;
     uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
     uint64_t end = mbox_now() + f / 10 * tenths;
     arm_flush_cache((uintptr_t)ub, bytes);

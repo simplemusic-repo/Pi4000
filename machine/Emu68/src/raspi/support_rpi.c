@@ -251,7 +251,7 @@ uint32_t *FBReq = (uint32_t *)0xffffff9000001000;
 /* Report physical Pi model, not the optional fallback device-tree model.
  * Firmware property tag 0x00010002 (GET_BOARD_REVISION). Only queried during
  * single-core early boot, before the USB thread is allowed to use mailbox. */
-uint32_t frf_get_board_revision(void)
+static uint32_t frf_get_board_revision_nl(void)
 {
     FBReq[0] = LE32(7u * 4u);
     FBReq[1] = 0;
@@ -270,7 +270,7 @@ uint32_t frf_get_board_revision(void)
     return LE32(FBReq[5]);
 }
 
-uint32_t get_clock_rate(uint32_t clock_id)
+static uint32_t get_clock_rate_nl(uint32_t clock_id)
 {
     FBReq[0] = LE32(4*8);       // Length
     FBReq[1] = 0;               // Request
@@ -294,7 +294,7 @@ uint32_t get_clock_rate(uint32_t clock_id)
    GET_CLOCK_RATE odgovara brzinom koju je ARM zatražio, pa sat koji je
    firmware sam postavio - HDMI state machine pod Emu68 - čita 0
    tamo dok radi (aga_hdmi.c). */
-uint32_t get_clock_rate_measured(uint32_t clock_id)
+static uint32_t get_clock_rate_measured_nl(uint32_t clock_id)
 {
     FBReq[0] = LE32(4*8);       // Duljina
     FBReq[1] = 0;               // Zahtjev
@@ -316,7 +316,7 @@ uint32_t get_clock_rate_measured(uint32_t clock_id)
 /* AGA-STORM: jedan blok EDID-a ekrana od 128 bajtova kako ga je firmware pročitao
    (GET_EDID_BLOCK), za sample rateove koje ekran prihvaća (aga_hdmi.c).
    0 kad je stigao, -1 kad ga nema. */
-int get_edid_block(uint32_t block, uint8_t *out)
+static int get_edid_block_nl(uint32_t block, uint8_t *out)
 {
     FBReq[0] = LE32(4*40);      // Duljina
     FBReq[1] = 0;               // Zahtjev
@@ -338,7 +338,7 @@ int get_edid_block(uint32_t block, uint8_t *out)
     return 0;
 }
 
-uint32_t get_max_clock_rate(uint32_t clock_id)
+static uint32_t get_max_clock_rate_nl(uint32_t clock_id)
 {
     FBReq[0] = LE32(4*8);       // Length
     FBReq[1] = 0;               // Request
@@ -358,7 +358,7 @@ uint32_t get_max_clock_rate(uint32_t clock_id)
     return LE32(FBReq[6]);
 }
 
-uint32_t get_min_clock_rate(uint32_t clock_id)
+static uint32_t get_min_clock_rate_nl(uint32_t clock_id)
 {
     FBReq[0] = LE32(4*8);       // Length
     FBReq[1] = 0;               // Request
@@ -378,7 +378,7 @@ uint32_t get_min_clock_rate(uint32_t clock_id)
     return LE32(FBReq[6]);
 }
 
-uint32_t set_clock_rate(uint32_t clock_id, uint32_t speed)
+static uint32_t set_clock_rate_nl(uint32_t clock_id, uint32_t speed)
 {
     FBReq[0] = LE32(4*9);       // Length
     FBReq[1] = 0;               // Request
@@ -399,7 +399,7 @@ uint32_t set_clock_rate(uint32_t clock_id, uint32_t speed)
     return LE32(FBReq[6]);
 }
 
-void get_vc_memory(void **base, uint32_t *size)
+static void get_vc_memory_nl(void **base, uint32_t *size)
 {
     FBReq[0] = LE32(4*8);
     FBReq[1] = 0;
@@ -423,7 +423,7 @@ void get_vc_memory(void **base, uint32_t *size)
     }
 }
 
-struct Size get_display_size()
+static struct Size get_display_size_nl()
 {
     struct Size sz;
 
@@ -446,7 +446,7 @@ struct Size get_display_size()
     return sz;
 }
 
-uint32_t enable_unicam_domain()
+static uint32_t enable_unicam_domain_nl()
 {
     FBReq[0] = LE32(4 * 8);      // Length
     FBReq[1] = 0;                // Request
@@ -464,7 +464,7 @@ uint32_t enable_unicam_domain()
     return LE32(FBReq[6]);
 }
 
-void init_display(struct Size dimensions, void **framebuffer, uint32_t *pitch)
+static void init_display_nl(struct Size dimensions, void **framebuffer, uint32_t *pitch)
 {
     int c = 1;
     int pos_buffer_base = 0;
@@ -624,3 +624,22 @@ void setup_serial()
 }
 
 #endif
+
+/* Pi4000: one mailbox user at a time, on every core - aga_hvs.c takes the
+   same lock. mbox_recv takes any answer on channel 8, so two cores asking
+   at once read each other's answers (Pi 4: the USB chip's firmware call
+   timed out, the VL805 stayed without its code). */
+volatile int bm_mbox_busy;
+static void mbox_lock(void) { while (__atomic_test_and_set(&bm_mbox_busy, __ATOMIC_ACQUIRE)) __asm__ volatile("yield"); }
+static void mbox_unlock(void) { __atomic_clear(&bm_mbox_busy, __ATOMIC_RELEASE); }
+uint32_t frf_get_board_revision(void) { mbox_lock(); uint32_t r = frf_get_board_revision_nl(); mbox_unlock(); return r; }
+uint32_t get_clock_rate(uint32_t clock_id) { mbox_lock(); uint32_t r = get_clock_rate_nl(clock_id); mbox_unlock(); return r; }
+uint32_t get_clock_rate_measured(uint32_t clock_id) { mbox_lock(); uint32_t r = get_clock_rate_measured_nl(clock_id); mbox_unlock(); return r; }
+int get_edid_block(uint32_t block, uint8_t *out) { mbox_lock(); int r = get_edid_block_nl(block, out); mbox_unlock(); return r; }
+uint32_t get_max_clock_rate(uint32_t clock_id) { mbox_lock(); uint32_t r = get_max_clock_rate_nl(clock_id); mbox_unlock(); return r; }
+uint32_t get_min_clock_rate(uint32_t clock_id) { mbox_lock(); uint32_t r = get_min_clock_rate_nl(clock_id); mbox_unlock(); return r; }
+uint32_t set_clock_rate(uint32_t clock_id, uint32_t speed) { mbox_lock(); uint32_t r = set_clock_rate_nl(clock_id, speed); mbox_unlock(); return r; }
+void get_vc_memory(void **base, uint32_t *size) { mbox_lock(); get_vc_memory_nl(base, size); mbox_unlock(); }
+struct Size get_display_size(void) { mbox_lock(); struct Size r = get_display_size_nl(); mbox_unlock(); return r; }
+uint32_t enable_unicam_domain(void) { mbox_lock(); uint32_t r = enable_unicam_domain_nl(); mbox_unlock(); return r; }
+void init_display(struct Size dimensions, void **framebuffer, uint32_t *pitch) { mbox_lock(); init_display_nl(dimensions, framebuffer, pitch); mbox_unlock(); }
