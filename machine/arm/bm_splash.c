@@ -27,6 +27,7 @@
 #include <support.h>
 #include <tlsf.h>
 #include "bm_fat.h"
+extern int bm_sys_dir(void);
 #define sp_malloc(n)        tlsf_malloc(tlsf, (n))
 #define sp_free(p)          do { if (p) tlsf_free(tlsf, (p)); } while (0)
 #define sp_realloc(p, n)    tlsf_realloc(tlsf, (p), (n))
@@ -283,7 +284,7 @@ int bm_splash_user(uint16_t *fb, uint32_t W, uint32_t H, uint32_t pitch,
    P190S wakes up for seconds), and a restart finds it at once. Without it
    the picture comes out in the signal's shape: too tall on a 5:4 screen fed
    1080p. So the last size the monitor did tell (cm, EDID bytes 21/22) is
-   kept in amiga/monitor.txt ("38x30") and used when it stays silent. The
+   kept in amiga/sys/monitor.txt ("38x30") and used when it stays silent. The
    file is written only when the size changes. */
 static uint32_t scr_cm_w, scr_cm_h;
 
@@ -301,7 +302,7 @@ int bm_screen_cm_boot(int edid_ok, uint32_t ew, uint32_t eh)
     bm_file_t f;
     int have_file = 0;
     char t[24];
-    if (bm_osd_sd_ok() && bm_fat_find("amiga/monitor.txt", &f) == 0) {
+    if (bm_osd_sd_ok() && bm_fat_find("amiga/sys/monitor.txt", &f) == 0) {
         have_file = 1;
         int n = bm_fat_read(&f, t, sizeof t - 1);
         if (n > 0) {
@@ -321,7 +322,7 @@ int bm_screen_cm_boot(int edid_ok, uint32_t ew, uint32_t eh)
             *q++ = 'x';
             v = eh; k = 0; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v); while (k) *q++ = d[--k];
             *q++ = '\n';
-            if (have_file || bm_fat_create("amiga", "monitor.txt", 0, &f) == 0)
+            if (have_file || (bm_sys_dir(), bm_fat_create("amiga/sys", "monitor.txt", 0, &f)) == 0)
                 if (bm_fat_rewrite(&f, t, (uint32_t)(q - t)) == 0)
                     kprintf("[SPLASH] Bildschirm %ux%u cm gemerkt (amiga/monitor.txt)\n", ew, eh);
         }

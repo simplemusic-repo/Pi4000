@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.91
+
+- **Erster Start mit Fortschrittsanzeige:** Pi4000 legt die Datenpartition jetzt erst an, wenn das Startbild schon zu sehen ist. Ganz oben steht ein blau-weißer Kasten im Stil der Menüs. Er zeigt, was gerade passiert (Karte prüfen, Partition anlegen, formatieren, Startdateien kopieren), und einen Balken mit Prozentangabe.
+- **In `amiga/` liegen nur noch Ordner.** Pi4000s eigene Dateien (`bm-amiga.ini`, `uhr.txt`, `log.txt`, `monitor.txt`, `bluetooth.txt`) liegen jetzt in `amiga/sys`. Auf Karten von älteren Versionen verschiebt Pi4000 sie beim nächsten Start selbst dorthin.
+
 ## v0.90
 
 - **Raspberry Pi 4 / Pi 400: RTG-Bild auf HDMI.** Bisher erschien es nur auf dem Pi 3. Auf dem Pi 400 blieb deshalb das Startbild mit den Punkten stehen, weil das AROS-ROM seinen Bildschirm auf der RTG-Karte öffnet.

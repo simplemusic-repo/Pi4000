@@ -24,6 +24,7 @@
 #include <string.h>
 #include <support.h>
 #include "bm_fat.h"
+extern int bm_sys_dir(void);
 
 #define PERI        0xf2000000ul            /* Emu68 mapping of the peripherals */
 #define GPIO_BASE   (PERI + 0x200000ul)
@@ -380,7 +381,7 @@ static void keys_load(void)
     keys_loaded = 1;
     bm_file_t f;
     static char t[2048];
-    if (bm_fat_find("amiga/bluetooth.txt", &f) || f.is_dir || f.size >= sizeof t) return;
+    if (bm_fat_find("amiga/sys/bluetooth.txt", &f) || f.is_dir || f.size >= sizeof t) return;
     int n = bm_fat_read(&f, t, (uint32_t)f.size);
     if (n <= 0) return;
     t[n] = 0;
@@ -433,7 +434,7 @@ static void keys_save(void)
         t[n++] = '\r'; t[n++] = '\n';
     }
     bm_file_t f;
-    if (bm_fat_find("amiga/bluetooth.txt", &f) && bm_fat_create("amiga", "bluetooth.txt", 0, &f)) {
+    if (bm_fat_find("amiga/sys/bluetooth.txt", &f) && (bm_sys_dir(), bm_fat_create("amiga/sys", "bluetooth.txt", 0, &f))) {
         kprintf("[BT] amiga/bluetooth.txt: cannot create\n");
         return;
     }

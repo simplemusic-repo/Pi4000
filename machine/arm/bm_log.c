@@ -1,10 +1,10 @@
-/* bm_log.c — Pi4000: keyboard timing log on the card (amiga/log.txt).
+/* bm_log.c — Pi4000: keyboard timing log on the card (amiga/sys/log.txt).
  *
  * Diagnosis for "the menu sticks / keys get lost". Every core drops small
  * binary events into a lock-free ring (bm_log_ev); core 2 turns them into
  * text once a second, adds that second's worst timings, and every 5 s
- * rewrites amiga/log.txt with everything since boot. Off unless the file
- * exists: create an empty amiga/log.txt on the card to switch it on.
+ * rewrites amiga/sys/log.txt with everything since boot. Off unless the file
+ * exists: create an empty amiga/sys/log.txt on the card to switch it on.
  *
  * Times are ms since boot, with three decimals.
  */
@@ -367,7 +367,7 @@ void bm_log_service(void)
         extern int bm_osd_sd_ok(void);
         if (!t0) t0 = t;
         if (t - t0 < hz * 2u) return;                /* let the boot settle */
-        if (!bm_osd_sd_ok() || bm_fat_find("amiga/log.txt", &f) || f.is_dir) { state = -1; return; }
+        if (!bm_osd_sd_ok() || bm_fat_find("amiga/sys/log.txt", &f) || f.is_dir) { state = -1; return; }
         txt = tlsf_malloc(tlsf, TXT_CAP);
         if (!txt) { state = -1; return; }
         txt_len = 0;

@@ -30,7 +30,7 @@ SIZE_MB=${SIZE_MB:-256}   # nur die Boot-Partition: die Datenpartition (exFAT) l
 
 IMG="$OUT/Pi4000v${VERSION}.img"
 # Testphase: gleich eine exFAT-Datenpartition (PI4000) mit allen Ordnern und
-# amiga/log.txt ins Image. EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
+# amiga/sys/log.txt ins Image. EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
 # ersten Start selbst an (aus pi4000/daten).
 EXFAT_MB=${EXFAT_MB:-0}
 
@@ -257,10 +257,12 @@ if true; then
         info "  ROM: $(basename "$rom")"
     done
 
-    # Protokoll an (Testphase): amiga/log.txt, leer - der Kernel schreibt hinein
+    # Pi4000s eigene Dateien in amiga/sys (in amiga/ nur Ordner).
+    # Protokoll an (Testphase): amiga/sys/log.txt, leer - der Kernel schreibt hinein
+    mmd -i "$D" "$R/amiga/sys" 2>/dev/null || true
     TLG=$(mktemp)
     : > "$TLG"
-    mcopy -o -i "$D" "$TLG" "$R/amiga/log.txt"
+    mcopy -o -i "$D" "$TLG" "$R/amiga/sys/log.txt"
     rm -f "$TLG"
 
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
@@ -270,7 +272,7 @@ if true; then
     for cfg in "$REPO_ROOT/image/config/"*.uae; do
         [[ -f "$cfg" ]] && mcopy -i "$D" "$cfg" "$R/amiga/config/"
     done
-    mcopy -i "$D" "$REPO_ROOT/image/bm-amiga.ini" "$R/amiga/bm-amiga.ini"
+    mcopy -i "$D" "$REPO_ROOT/image/bm-amiga.ini" "$R/amiga/sys/bm-amiga.ini"
 
     # Bluetooth: Patch-Firmware fuer den Funkchip des Pi (Cypress/Broadcom,
     # Lizenz liegt daneben), aus RPi-Distro/bluez-firmware
@@ -292,13 +294,13 @@ if [[ $EXFAT_MB -gt 0 ]]; then
     mkfs.exfat -q -L PI4000 "$TX/p2.img" >/dev/null
     dd if="$TX/p2.img" of="$IMG" bs=1M seek=260 conv=notrunc,sparse status=none
     mcopy -s -i "$P1" ::pi4000/daten/amiga "$TX/"
-    : > "$TX/amiga/log.txt"                           # Protokoll an
+    : > "$TX/amiga/sys/log.txt"                           # Protokoll an
     gcc -O1 -w -DBM_FAT_HOST_TEST -o "$TX/exfat_put" "$REPO_ROOT/tools/exfat_put.c" \
         "$REPO_ROOT/tools/tests/sd_file.c" "$REPO_ROOT/machine/arm/bm_fat.c"
     mkdir "$TX/root"; mv "$TX/amiga" "$TX/root/"
     "$TX/exfat_put" "$IMG" 2 "$TX/root" >/dev/null || error "exFAT füllen fehlgeschlagen"
     rm -rf "$TX"
-    info "  exFAT PI4000: amiga/... und amiga/log.txt"
+    info "  exFAT PI4000: amiga/... und amiga/sys/log.txt"
 fi
 
 # --- Partition-3-Info (AmigaOS HDD) ---

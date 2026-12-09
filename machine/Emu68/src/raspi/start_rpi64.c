@@ -578,6 +578,82 @@ void frf_boot_dots_tick(void)
     __atomic_store_n(&post_lock, 0u, __ATOMIC_RELEASE);
 }
 
+/* Pi4000 (v0.91): what the first start does, at the top of the start picture -
+   a blue and white box like the menus, a line of text and a bar with the
+   percentage. text NULL: the box goes, the picture under it comes back. */
+static uint16_t *bt_bg;
+static uint32_t bt_x, bt_y, bt_w, bt_h;
+static void bt_char(uint32_t x, uint32_t y, uint8_t c, uint16_t fg, uint32_t sc)
+{
+    if (c < 32 || c >= 127 || x + 8 * sc > fb_width || y + 16 * sc > fb_height) return;
+    uint32_t loc = (topaz8_charloc[c - 32] >> 16) >> 3;
+    const uint8_t *data = &topaz8_chardata[loc];
+    uint16_t color = LE16(fg);
+    for (unsigned yy = 0; yy < 16; yy++) {
+        uint8_t bits = *data;
+        for (uint32_t r = 0; r < sc; r++) {
+            uint16_t *p = (uint16_t *)((uintptr_t)framebuffer + pitch * (y + yy * sc + r)) + x;
+            for (unsigned xx = 0; xx < 8; xx++)
+                if (bits & (0x80u >> xx)) for (uint32_t k = 0; k < sc; k++) p[xx * sc + k] = color;
+        }
+        if (yy & 1u) data += 192;
+    }
+}
+static void bt_text(uint32_t x, uint32_t y, const char *t, uint16_t fg, uint32_t sc)
+{
+    while (*t) { bt_char(x, y, (uint8_t)*t++, fg, sc); x += 8 * sc; }
+}
+void frf_boot_task(const char *text, unsigned pct)
+{
+    if (!framebuffer || !fb_width || !fb_height || __atomic_load_n(&pb_stop, __ATOMIC_ACQUIRE)) return;
+    const uint32_t sc = fb_height >= 900u ? 2u : 1u, cw = 8u * sc, ch = 16u * sc;
+    const uint16_t blue = 0x02B5u, white = 0xFFFFu, dim = 0xB59Du;   /* $0055AA, $B0C8E8 */
+    while (__atomic_exchange_n(&post_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
+    if (!bt_w) {   /* the first call: where the box goes, and what is under it */
+        bt_w = 58u * cw;
+        if (bt_w > fb_width - 16u) bt_w = fb_width - 16u;
+        bt_h = 4u * ch + 2u * ch / 2u + 4u * sc;
+        bt_x = (fb_width - bt_w) / 2u;
+        bt_y = fb_height * 3u / 100u;
+        bt_bg = tlsf_malloc(tlsf, (size_t)bt_w * bt_h * 2u);
+        if (bt_bg)
+            for (uint32_t y = 0; y < bt_h; y++)
+                memcpy(bt_bg + y * bt_w, (uint16_t *)((uintptr_t)framebuffer + pitch * (bt_y + y)) + bt_x, bt_w * 2u);
+    }
+    if (!text) {
+        if (bt_bg) {
+            for (uint32_t y = 0; y < bt_h; y++)
+                memcpy((uint16_t *)((uintptr_t)framebuffer + pitch * (bt_y + y)) + bt_x, bt_bg + y * bt_w, bt_w * 2u);
+            tlsf_free(tlsf, bt_bg);
+            bt_bg = NULL;
+        }
+        bt_w = 0;
+    } else {
+        if (pct > 100u) pct = 100u;
+        uint32_t x = bt_x, y = bt_y, w = bt_w, h = bt_h, b = 2u * sc;
+        post_rect(x, y, w, h, white);
+        post_rect(x + b, y + b, w - 2u * b, h - 2u * b, blue);
+        bt_text(x + cw, y + ch / 2u, "Pi4000 - erster Start", white, sc);
+        post_rect(x + cw, y + ch / 2u + ch + 2u * sc, w - 2u * cw, sc, 0xFC40u);   /* orange line */
+        char t[57]; uint32_t n = 0;
+        while (text[n] && n < 56u) { t[n] = text[n]; n++; }
+        t[n] = 0;
+        bt_text(x + cw, y + 2u * ch, t, dim, sc);
+        uint32_t bx = x + cw, by = y + 3u * ch + ch / 2u, bw = w - 2u * cw - 6u * cw, bh = ch;
+        post_rect(bx, by, bw, bh, white);
+        post_rect(bx + sc, by + sc, bw - 2u * sc, bh - 2u * sc, blue);
+        uint32_t fw = (bw - 4u * sc) * pct / 100u;
+        if (fw) post_rect(bx + 2u * sc, by + 2u * sc, fw, bh - 4u * sc, white);
+        char pc[6]; uint32_t k = 0;
+        if (pct >= 100u) pc[k++] = '1';
+        if (pct >= 10u) pc[k++] = (char)('0' + pct / 10u % 10u);
+        pc[k++] = (char)('0' + pct % 10u); pc[k++] = ' '; pc[k++] = '%'; pc[k] = 0;
+        bt_text(bx + bw + cw, by, pc, white, sc);
+    }
+    __asm__ volatile("dsb ishst" ::: "memory");
+    __atomic_store_n(&post_lock, 0u, __ATOMIC_RELEASE);
+}
+
 /* The Amiga's own picture replaced the splash: no more drawing into it. */
 void frf_boot_splash_done(void)
 {

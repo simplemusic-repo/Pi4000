@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "bm_fat.h"
+extern int bm_sys_dir(void);
 #include <support.h>
 
 static uint64_t base_secs;           /* seconds since 1978-01-01 at base_tick */
@@ -200,7 +201,7 @@ void bm_rtc_boot(void)
     struct tm6 t = { 2026, 12, 6, 12, 0, 0, 0 };    /* no file yet: the build's date */
     bm_file_t f;
     char b[40];
-    if (bm_fat_find("amiga/uhr.txt", &f) == 0 && !f.is_dir && f.size >= 19) {
+    if (bm_fat_find("amiga/sys/uhr.txt", &f) == 0 && !f.is_dir && f.size >= 19) {
         int n = bm_fat_read(&f, b, sizeof b - 1);
         if (n >= 19) {
             int y = num(b, 4), mo = num(b + 5, 2), d = num(b + 8, 2);
@@ -234,8 +235,8 @@ int bm_rtc_save(void)
     const char *tail = "; Pi4000: die Uhr des Amiga, beim letzten Ausschalten (ungefaehr)\r\n";
     while (*tail && k < (int)sizeof b - 1) b[k++] = *tail++;
     bm_file_t f;
-    if (bm_fat_find("amiga/uhr.txt", &f)) {
-        if (bm_fat_create("amiga", "uhr.txt", 0, &f)) return -1;
+    if (bm_fat_find("amiga/sys/uhr.txt", &f)) {
+        if ((bm_sys_dir(), bm_fat_create("amiga/sys", "uhr.txt", 0, &f))) return -1;
     }
     return bm_fat_rewrite(&f, b, (uint32_t)k);
 }

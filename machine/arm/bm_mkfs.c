@@ -211,6 +211,10 @@ static int cp_cb(const bm_file_t *f, void *v)
 
 #define SEED "pi4000/daten"
 
+/* v0.91: the box at the top of the start picture (start_rpi64.c) */
+extern void frf_boot_task(const char *text, unsigned pct) __attribute__((weak));
+static void prog(const char *t, unsigned pct) { if (frf_boot_task) frf_boot_task(t, pct); }
+
 static int copy_seed(void)
 {
     cp = mk_alloc(CP_MAX * sizeof *cp);
@@ -224,6 +228,8 @@ static int copy_seed(void)
         if (cp[i].dir) { strcpy(cp_base, cp[i].path); bm_fat_list(cp[i].path, cp_cb, NULL); }
     uint32_t big = 0;
     for (int i = 0; i < ncp; i++) if (cp[i].size > big) big = cp[i].size;
+    uint64_t all = 0, done = 0;
+    for (int i = 0; i < ncp; i++) all += cp[i].size;
     uint8_t *buf = big ? mk_alloc(big) : NULL;
     if (big && !buf) { mk_free(cp); return -2; }
     int rc = 0, files = 0;
@@ -241,6 +247,13 @@ static int copy_seed(void)
             if (bm_fat_mount(2) || bm_fat_create(dir, name, 1, &f)) rc = -3;
             continue;
         }
+        {   char t[64] = "Kopiere die Startdateien: ";
+            size_t l = strlen(t), nl = strlen(name);
+            if (nl > sizeof t - 1 - l) nl = sizeof t - 1 - l;
+            memcpy(t + l, name, nl); t[l + nl] = 0;
+            prog(t, 20u + (unsigned)(all ? 78u * done / all : 0u));
+        }
+        done += cp[i].size;
         if (bm_fat_mount(1) || bm_fat_find(cp[i].path, &f) || bm_fat_read(&f, buf, cp[i].size) != (int)cp[i].size) { rc = -4; continue; }
         if (bm_fat_mount(2) || bm_fat_create(dir, name, 0, &f) ||
             (cp[i].size && bm_fat_write_at(&f, 0, buf, cp[i].size))) { rc = -5; continue; }
@@ -255,6 +268,7 @@ static int copy_seed(void)
 int bm_mkfs_first_start(void)
 {
     uint32_t card = bm_sd_sectors(), start = 0, len = 0;
+    prog("Pruefe die SD-Karte", 1);
     if (!card) { kprintf("[BM-MKFS] card size unknown\n"); return -1; }
     /* the card must really be that big: its last sector reads */
     uint8_t *t = mk_alloc(512);
@@ -262,6 +276,7 @@ int bm_mkfs_first_start(void)
     int ok = bm_sd_read(card - 1, 1, t) == 0;
     mk_free(t);
     if (!ok) { kprintf("[BM-MKFS] last sector %u unreadable\n", card - 1); return -1; }
+    prog("Lege die Datenpartition PI4000 an (ganze Karte)", 5);
     int rc = add_partition(card, &start, &len);
     if (rc) { kprintf("[BM-MKFS] no room for the data partition (%d)\n", rc); return rc; }
     uint64_t cnt;
@@ -270,11 +285,14 @@ int bm_mkfs_first_start(void)
 #else
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(cnt));
 #endif
+    prog("Formatiere die Datenpartition PI4000 (exFAT)", 10);
     rc = bm_mkfs_exfat(start, len, "PI4000", (uint32_t)(cnt ^ (cnt >> 32)));
     if (rc) { kprintf("[BM-MKFS] formatting failed (%d)\n", rc); return rc; }
     bm_fat_invalidate();
     if (bm_fat_mount(2)) { kprintf("[BM-MKFS] new partition does not mount\n"); return -12; }
+    prog("Kopiere die Startdateien", 20);
     copy_seed();
     rc = bm_fat_mount(2);
+    prog(rc ? "Fehler beim Anlegen der Datenpartition" : "Fertig - der Amiga startet", 100);
     return rc;
 }

@@ -46,7 +46,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit
 - Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (1080p oder Monitor-Auflösung) im Menü
 - solange ein Menü offen ist, steht der Amiga still
-- Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/uhr.txt` gemerkt
+- Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
 - F11 → **AUSSCHALTEN**: wartet, bis der Amiga seine Laufwerke in Ruhe lässt,
   sichert Disketten und Uhr und meldet dann „JETZT AUSSCHALTEN“
 
@@ -60,7 +60,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
    Danach startet der Amiga mit dem freien AROS-Kickstart und zeigt ein
    Willkommensfenster: wie gross die Datenpartition jetzt ist und welche
    Dateien in welchen Ordner gehoeren. **Weiter** schliesst es fuer immer
-   (`willkommen=aus` in `amiga/bm-amiga.ini`), **Ausschalten** faehrt herunter.
+   (`willkommen=aus` in `amiga/sys/bm-amiga.ini`), **Ausschalten** faehrt herunter.
 3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
    eigene Dateien ablegen:
    - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
@@ -81,9 +81,11 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/scr` | Bildschirmfotos: die Taste **Druck** speichert das HDMI-Bild als `ShotNNN.png` hierher (ohne Menü und Meldungen) |
-| `amiga/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo und Pi-Takt |
-| `amiga/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
-| `amiga/log.txt` | Nur zur Fehlersuche: eine leere Datei dieses Namens anlegen, dann schreibt Pi4000 alle 5 s ein Tastatur-Protokoll hinein |
+| `amiga/sys` | Pi4000s eigene Dateien (in `amiga/` liegen nur Ordner): |
+| `amiga/sys/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo, Pi-Takt, Willkommensfenster |
+| `amiga/sys/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
+| `amiga/sys/log.txt` | Zur Fehlersuche: solange es diese Datei gibt, schreibt Pi4000 alle 5 s ein Protokoll hinein |
+| `amiga/sys/monitor.txt`, `bluetooth.txt` | Bildschirmgröße und gekoppelte Controller – legt Pi4000 selbst an |
 
 Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten
 Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.

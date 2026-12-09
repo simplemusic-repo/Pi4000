@@ -550,6 +550,109 @@ static int sync_hdmi(int ntsc)
     return changed;
 }
 
+static int first_start_pending;   /* v0.91: no data partition - made in bm_cfg_boot_late, on screen */
+
+/* v0.91: Pi4000's own files live in amiga/sys - amiga/ holds only folders */
+int bm_sys_dir(void)
+{
+    bm_file_t d;
+    if (!bm_fat_find("amiga/sys", &d)) return 0;
+    return bm_fat_create("amiga", "sys", 1, &d);
+}
+/* a card from before v0.91: its files from amiga/ into amiga/sys */
+static void sys_migrate(void)
+{
+    static const char *const nm[] = { "bm-amiga.ini", "uhr.txt", "log.txt", "monitor.txt", "bluetooth.txt" };
+    for (unsigned i = 0; i < sizeof nm / sizeof nm[0]; i++) {
+        char from[48] = "amiga/", to[48] = "amiga/sys/";
+        bm_file_t f;
+        strcat(from, nm[i]); strcat(to, nm[i]);
+        if (bm_fat_find(from, &f) || !bm_fat_find(to, &f)) continue;
+        if (bm_sys_dir() || bm_fat_rename(from, "amiga/sys", nm[i])) kprintf("[BM-CFG] %s: not moved to amiga/sys\n", from);
+        else kprintf("[BM-CFG] %s -> amiga/sys\n", from);
+    }
+}
+
+/* the data partition is there: clock, bm-amiga.ini, configs, ROMs */
+static void card_load(void)
+{
+    sd_ok = 1;
+    sys_migrate();
+    { extern void bm_rtc_boot(void); bm_rtc_boot(); }   /* the Amiga's clock goes on */
+    uint32_t n = 0;
+    uint8_t *ini = load_file("amiga/sys/bm-amiga.ini", &n);
+    if (ini) {
+        ini_text = bm_alloc(4096);
+        if (ini_text) {
+            if (n > 3000) n = 3000;
+            memcpy(ini_text, ini, n);
+            ini_text[n] = 0;
+            ini_len = n;
+        }
+        bm_free(ini);
+        char c[64];
+        kv_get(ini_text, "lang", c, sizeof c);
+        lang_en = ieq(c, "en");
+        kv_get(ini_text, "pause", c, sizeof c);
+        if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
+        kv_get(ini_text, "audio", c, sizeof c);
+        if (c[0]) audio_jack = !ieq(c, "hdmi");
+        {   static const char *const k[7] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate", "pad_port", "kb_auto" };
+            volatile int *v[7] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate, &bm_pad_port1, &bm_kb_auto };
+            for (int i = 0; i < 7; i++) {
+                kv_get(ini_text, k[i], c, sizeof c);
+                if (!c[0]) continue;
+                int n = 0;
+                for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) n = n * 10 + (c[j] - '0');
+                if (i == 5) n = ieq(c, "1") || ieq(c, "port1");
+                if (i == 6) n = ieq(c, "on") || ieq(c, "1");
+                *v[i] = n > 32 ? 0 : n;
+            }
+            if (bm_pad_rate > 2) bm_pad_rate = 1;
+        }
+        kv_get(ini_text, "filter", c, sizeof c);
+        afilter = ieq(c, "a500") ? 1 : ieq(c, "a1200") || ieq(c, "led") ? 2 : 0;
+        kv_get(ini_text, "stereo", c, sizeof c);
+        if (c[0] >= '0' && c[0] <= '4') stereo_i = c[0] - '0';
+        kv_get(ini_text, "maus", c, sizeof c);
+        if (c[0]) { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) v = v * 10 + (c[j] - '0');
+                    if (v >= 25 && v <= 300) bm_mouse_pct = v; }
+        kv_get(ini_text, "turbo", c, sizeof c);
+        if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
+        kv_get(ini_text, "bluetooth", c, sizeof c);   /* Pi4000: off = radio and UART0 left alone */
+        if (c[0]) { extern volatile int bm_bt_enable; bm_bt_enable = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false")); }
+        kv_get(ini_text, "takt", c, sizeof c);
+        if (c[0]) {
+            int v = 0;
+            for (int i = 0; c[i] >= '0' && c[i] <= '9'; i++) v = v * 10 + (c[i] - '0');
+            if (v >= 60 && v <= 100) { pi_clock_pct = v - v % 10; if (pi_clock_pct != 100) pi_clock_req = 1; }
+        }
+    }
+    {   /* v0.87: the welcome window, until its "Weiter" (willkommen=aus) */
+        char c[16];
+        extern volatile uint32_t bm_first_start_mb, bm_data_mb;
+        extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
+        uint64_t tot = 0, fr = 0;
+        bm_fat_space(&tot, &fr);
+        uint32_t mb = (uint32_t)(tot >> 20);
+        bm_data_mb = mb ? mb : 1u;
+        kv_get(ini_text ? ini_text : "", "willkommen", c, sizeof c);
+        if (ieq(c, "an")) bm_first_start_mb = bm_data_mb;
+    }
+    /* files on the card replace the built-in texts of the same name */
+    bm_fat_list("amiga/config", cfg_cb, NULL);
+    bm_fat_list("amiga/rom", rom_cb, NULL);
+    for (int i = 0; i < nrom; i++) {
+        if (!roms[i].aros) continue;
+        char st[64];
+        stem_of(roms[i].file, st, sizeof st);
+        if (strstr(st, "ext")) { if (aros_pair_ext < 0) aros_pair_ext = i; }
+        else if (aros_idx < 0) aros_idx = i;
+    }
+    if (aros_pair_ext >= 0 && (aros_idx < 0 || roms[aros_idx].size != 524288u)) aros_pair_ext = -1;
+    kprintf("[BM-CFG] %d ROM(s) on the card\n", nrom);
+}
+
 void bm_cfg_boot(void)
 {
     /* the built-in models are always there */
@@ -561,86 +664,14 @@ void bm_cfg_boot(void)
     frf_boot_progress(10);
     int rc_sd = bm_sd_init(), rc_fat = rc_sd ? 0 : bm_fat_mount(2);
     if (!rc_sd && rc_fat == -2) {                /* first start: no data partition yet */
-        extern int bm_mkfs_first_start(void);
-        kprintf("[BM-CFG] first start: making the data partition\n");
-        rc_fat = bm_mkfs_first_start();
+        /* v0.91: made later (bm_cfg_boot_late), once the start picture is
+           up and can show it; until then the built-in A4000 and its ROM */
+        kprintf("[BM-CFG] first start: the data partition comes once the picture is up\n");
+        first_start_pending = 1;
     }
     sd_err = rc_sd ? rc_sd : rc_fat ? -100 + rc_fat : 0;
     if (!rc_sd && !rc_fat) {
-        sd_ok = 1;
-        { extern void bm_rtc_boot(void); bm_rtc_boot(); }   /* the Amiga's clock goes on */
-        uint32_t n = 0;
-        uint8_t *ini = load_file("amiga/bm-amiga.ini", &n);
-        if (ini) {
-            ini_text = bm_alloc(4096);
-            if (ini_text) {
-                if (n > 3000) n = 3000;
-                memcpy(ini_text, ini, n);
-                ini_text[n] = 0;
-                ini_len = n;
-            }
-            bm_free(ini);
-            char c[64];
-            kv_get(ini_text, "lang", c, sizeof c);
-            lang_en = ieq(c, "en");
-            kv_get(ini_text, "pause", c, sizeof c);
-            if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
-            kv_get(ini_text, "audio", c, sizeof c);
-            if (c[0]) audio_jack = !ieq(c, "hdmi");
-            {   static const char *const k[7] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate", "pad_port", "kb_auto" };
-                volatile int *v[7] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate, &bm_pad_port1, &bm_kb_auto };
-                for (int i = 0; i < 7; i++) {
-                    kv_get(ini_text, k[i], c, sizeof c);
-                    if (!c[0]) continue;
-                    int n = 0;
-                    for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) n = n * 10 + (c[j] - '0');
-                    if (i == 5) n = ieq(c, "1") || ieq(c, "port1");
-                    if (i == 6) n = ieq(c, "on") || ieq(c, "1");
-                    *v[i] = n > 32 ? 0 : n;
-                }
-                if (bm_pad_rate > 2) bm_pad_rate = 1;
-            }
-            kv_get(ini_text, "filter", c, sizeof c);
-            afilter = ieq(c, "a500") ? 1 : ieq(c, "a1200") || ieq(c, "led") ? 2 : 0;
-            kv_get(ini_text, "stereo", c, sizeof c);
-            if (c[0] >= '0' && c[0] <= '4') stereo_i = c[0] - '0';
-            kv_get(ini_text, "maus", c, sizeof c);
-            if (c[0]) { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9'; j++) v = v * 10 + (c[j] - '0');
-                        if (v >= 25 && v <= 300) bm_mouse_pct = v; }
-            kv_get(ini_text, "turbo", c, sizeof c);
-            if (c[0]) floppy_turbo = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
-            kv_get(ini_text, "bluetooth", c, sizeof c);   /* Pi4000: off = radio and UART0 left alone */
-            if (c[0]) { extern volatile int bm_bt_enable; bm_bt_enable = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false")); }
-            kv_get(ini_text, "takt", c, sizeof c);
-            if (c[0]) {
-                int v = 0;
-                for (int i = 0; c[i] >= '0' && c[i] <= '9'; i++) v = v * 10 + (c[i] - '0');
-                if (v >= 60 && v <= 100) { pi_clock_pct = v - v % 10; if (pi_clock_pct != 100) pi_clock_req = 1; }
-            }
-        }
-        {   /* v0.87: the welcome window, until its "Weiter" (willkommen=aus) */
-            char c[16];
-            extern volatile uint32_t bm_first_start_mb, bm_data_mb;
-            extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
-            uint64_t tot = 0, fr = 0;
-            bm_fat_space(&tot, &fr);
-            uint32_t mb = (uint32_t)(tot >> 20);
-            bm_data_mb = mb ? mb : 1u;
-            kv_get(ini_text ? ini_text : "", "willkommen", c, sizeof c);
-            if (ieq(c, "an")) bm_first_start_mb = bm_data_mb;
-        }
-        /* files on the card replace the built-in texts of the same name */
-        bm_fat_list("amiga/config", cfg_cb, NULL);
-        bm_fat_list("amiga/rom", rom_cb, NULL);
-        for (int i = 0; i < nrom; i++) {
-            if (!roms[i].aros) continue;
-            char st[64];
-            stem_of(roms[i].file, st, sizeof st);
-            if (strstr(st, "ext")) { if (aros_pair_ext < 0) aros_pair_ext = i; }
-            else if (aros_idx < 0) aros_idx = i;
-        }
-        if (aros_pair_ext >= 0 && (aros_idx < 0 || roms[aros_idx].size != 524288u)) aros_pair_ext = -1;
-        kprintf("[BM-CFG] %d ROM(s) on the card\n", nrom);
+        card_load();
     } else {
         kprintf("[BM-CFG] no SD access (%d) - built-in A4000 settings\n", sd_err);
     }
@@ -1222,6 +1253,20 @@ void bm_osd_stereo_set(int i);
 void bm_osd_afilter_set(int m);
 void bm_cfg_boot_late(void)
 {
+    if (first_start_pending) {   /* v0.91: the first start, with the box on the start picture */
+        extern int bm_mkfs_first_start(void);
+        first_start_pending = 0;
+        kprintf("[BM-CFG] first start: making the data partition\n");
+        int rc = bm_mkfs_first_start();
+        if (!rc) { sd_err = 0; card_load(); }
+        else sd_err = -100 + rc;
+        {   extern void frf_boot_task(const char *text, unsigned pct) __attribute__((weak));
+            uint64_t t0, t, f;
+            __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0)); __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+            do __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t)); while (t - t0 < f);   /* "Fertig" a second on screen */
+            if (frf_boot_task) frf_boot_task(0, 0);
+        }
+    }
     extern void aga_chipset_ecs(int mode);
     if (bm_boot_ecs) aga_chipset_ecs(3);
     {
@@ -1530,7 +1575,7 @@ int bm_osd_welcome_done(void)
     kv_set(ini_text, &ini_len, 4096, "willkommen", "aus");
     bm_fat_invalidate();
     bm_file_t f;
-    if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -2;
+    if (bm_fat_find("amiga/sys/bm-amiga.ini", &f)) return -2;
     if (bm_fat_rewrite(&f, ini_text, ini_len)) return -3;
     kprintf("[BM-CFG] Willkommensfenster: aus\n");
     return 0;
@@ -1597,7 +1642,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     path2(p, sizeof p, "amiga/config/", c->file);
     if (bm_fat_find(p, &f)) return -4;          /* built-in only, no file */
     if (bm_fat_rewrite(&f, c->text, c->len)) return -5;
-    if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -6;
+    if (bm_fat_find("amiga/sys/bm-amiga.ini", &f)) return -6;
     if (bm_fat_rewrite(&f, ini_text, ini_len)) return -7;
     sync_hdmi(msys.ntsc);                       /* 50 Hz PAL / 60 Hz NTSC */
     if (!bm_osd_needs_restart()) {
