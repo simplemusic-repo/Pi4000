@@ -1169,20 +1169,23 @@ static void bt_step(void)
         kprintf("[BT] starting: UART clock %u Hz, messages leave the serial port\n", uart_clk);
         emu68_serial_off();
         spin_us(2000);
-        {
-            int rc = aga_fw_gpio_out(BT_ON_GPIO, 0);
-            kprintf("[BT] BT_ON as output: %s\n", rc ? "firmware said no" : "ok");
+        {   /* v1.08: the firmware leaves the radio on - keep it on (output, high)
+               and only switch it off and on again when it does not answer.
+               Since the mailbox works on the Pi 4 the old off-50-ms-on cut it
+               mid-boot: "no version" */
+            int rc = aga_fw_gpio_out(BT_ON_GPIO, 1);
+            kprintf("[BT] BT_ON as output (on): %s\n", rc ? "firmware said no" : "ok");
         }
-        go(ST_PWR_OFF);
+        go(ST_PWR_ON);
         break;
     }
     case ST_PWR_OFF:
-        if (t - st_t < 50) return;
+        if (t - st_t < 500) return;                /* really off */
         { int rc = aga_fw_gpio_set(BT_ON_GPIO, 1); kprintf("[BT] radio on%s\n", rc ? " - the firmware said no" : ""); }
         go(ST_PWR_ON);
         break;
     case ST_PWR_ON:
-        if (t - st_t < 200) return;
+        if (t - st_t < (retries ? 1000u : 200u)) return;   /* after a power cycle the radio boots first */
         pins_to_bt();
         uart_baud(115200);
         drain_on = 1;
@@ -1205,7 +1208,13 @@ static void bt_step(void)
         }
         break;
     case ST_VERSION:
-        if (!cmd_done) { if (t - st_t > 1500) fail("no version"); return; }
+        if (!cmd_done) {
+            if (t - st_t > 1500) {
+                if (++retries < 4) { aga_fw_gpio_set(BT_ON_GPIO, 0); go(ST_PWR_OFF); kprintf("[BT] no version - again (%d)\n", retries); }
+                else fail("no version");
+            }
+            return;
+        }
         cmd_done = 0;
         {
             uint16_t sub = cmd_retn >= 8 ? (uint16_t)(cmd_ret[6] | cmd_ret[7] << 8) : 0;
