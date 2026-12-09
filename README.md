@@ -72,6 +72,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
 | `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
+| `amiga/scr` | Bildschirmfotos: die Taste **Druck** speichert das HDMI-Bild als `ShotNNN.png` hierher (ohne Menü und Meldungen) |
 | `amiga/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo und Pi-Takt |
 | `amiga/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
 | `amiga/log.txt` | Nur zur Fehlersuche: eine leere Datei dieses Namens anlegen, dann schreibt Pi4000 alle 5 s ein Tastatur-Protokoll hinein |
@@ -88,6 +89,7 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 | **Esc** | im Menü einen Schritt zurück |
 | **Ctrl + linke Alt + F11** | Amiga-Reset |
 | **Ctrl + linke Shift + F11** | Pi komplett neu starten |
+| **Druck** | Bildschirmfoto (PNG) nach `amiga/scr` |
 
 In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
 **Enter** öffnen/ausführen, **Rücktaste** zurück, **Esc** schließen.

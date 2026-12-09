@@ -1,7 +1,7 @@
 /* bm_shot.c — Pi4000: screenshots. The Print key (Druck) takes the picture
  * that is on HDMI - the Amiga's (AGA, each line twice, so it keeps its
  * shape) or Picasso96's - and core 2 writes it as a PNG to
- * amiga/screenshots/ShotNNN.png. The menu and messages are not in it.
+ * amiga/scr/ShotNNN.png. The menu and messages are not in it.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -77,13 +77,13 @@ void bm_shot_service(void)                 /* core 2 */
         put32be(o, libdeflate_crc32(0, ch + 4, 4 + idat_n)); o += 4;
         o = chunk(o, "IEND", 0, 0);
         bm_file_t f, d;
-        if (bm_fat_find("amiga/screenshots", &d)) bm_fat_create("amiga", "screenshots", 1, &d);
+        if (bm_fat_find("amiga/scr", &d)) bm_fat_create("amiga", "scr", 1, &d);
         for (int n = 1; n < 1000; n++) {
             name[4] = (char)('0' + n / 100); name[5] = (char)('0' + n / 10 % 10); name[6] = (char)('0' + n % 10);
-            char p[48] = "amiga/screenshots/";
-            memcpy(p + 18, name, 12);
+            char p[48] = "amiga/scr/";
+            memcpy(p + 10, name, 12);
             if (!bm_fat_find(p, &f)) continue;
-            if (!bm_fat_create("amiga/screenshots", name, 0, &f) &&
+            if (!bm_fat_create("amiga/scr", name, 0, &f) &&
                 !bm_fat_write_at(&f, 0, png, (uint32_t)(o - png))) ok = 1;
             break;
         }

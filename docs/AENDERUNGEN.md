@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.89
+
+- **Bildschirmfotos mit der Taste Druck:** Pi4000 speichert das Bild, das gerade auf HDMI zu sehen ist (Amiga oder RTG), als `ShotNNN.png` im Ordner `amiga/scr`. Menüs und Meldungen sind nicht mit im Bild.
+- Die Taste steht auch in F11 > Hilfe > Tasten.
+
 ## v0.88
 
 - **F11-Menü: neuer Punkt „Hilfe“ (ganz unten)** mit drei Seiten, die man mit Links/Rechts wechselt:

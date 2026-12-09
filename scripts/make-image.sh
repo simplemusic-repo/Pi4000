@@ -233,7 +233,7 @@ if true; then
         mmd -i "$D" ::pi4000 ::pi4000/daten
     fi
     mmd -i "$D" "$R/amiga" 2>/dev/null || true
-    for subdir in rom adf config hdf hdd startbild; do
+    for subdir in rom adf config hdf hdd startbild scr; do
         mmd -i "$D" "$R/amiga/$subdir" 2>/dev/null || true
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
@@ -244,7 +244,8 @@ if true; then
     printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
     printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
     printf 'Eigenes Startbild: start.png oder start.jpg hier ablegen.\r\nEs ersetzt beim Start das eingebaute Bild und wird passend\r\nauf den Bildschirm skaliert (ohne Verzerren). Bild loeschen = wieder\r\ndas eingebaute Startbild. Hoechstens 16 Megapixel.\r\n' > "$TMPI/startbild.txt"
-    for subdir in rom adf config hdf hdd startbild; do
+    printf 'Bildschirmfotos: die Taste Druck speichert das Bild auf HDMI\r\nals ShotNNN.png hierher (ohne Menue und Meldungen).\r\n' > "$TMPI/scr.txt"
+    for subdir in rom adf config hdf hdd startbild scr; do
         mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"
