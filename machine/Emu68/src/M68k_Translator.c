@@ -268,6 +268,28 @@ void pi4k_probe_dump(void)
         kprintf("[PI4000]  %-24s T %08x F %08x SP %08x USP %08x A0 %08x -> %08x/%04x\n", nm[e->id & 7] ? nm[e->id & 7] : "?",
                 e->task, e->a5, e->a7, e->usp, e->a0, e->fpc, e->fsr);
     }
+    /* v0.82: the tasks seen - name and stack bounds (do two stacks overlap?) */
+    uint32_t seen[24]; int ns = 0;
+    for (uint32_t i = from; i < n && ns < 24; i++) {
+        uint32_t t = pi4k_ring[i & 255].task;
+        int k = 0;
+        while (k < ns && seen[k] != t) k++;
+        if (k == ns && pi4k_ram(t)) seen[ns++] = t;
+    }
+    for (int k = 0; k < ns; k++) {
+        uint32_t t = seen[k], np = cache_read_32(DCACHE, t + 10);
+        char name[33]; int j = 0;
+        if (pi4k_ram(np) || (np >= 0x00e00000 && np < 0x01000000))
+            for (; j < 32; j++) {
+                uint32_t w = cache_read_32(DCACHE, (np + j) & ~3u);
+                char ch = (char)(w >> (24 - 8 * ((np + j) & 3)));
+                if (!ch) break;
+                name[j] = (ch >= 32 && ch < 127) ? ch : '?';
+            }
+        name[j] = 0;
+        kprintf("[PI4000]  Task %08x \"%s\": Stapel %08x-%08x, Rahmen %08x\n", t, name,
+                cache_read_32(DCACHE, t + 58), cache_read_32(DCACHE, t + 62), cache_read_32(DCACHE, t + 54));
+    }
 }
 
 void __clear_cache(void *begin, void *end)
