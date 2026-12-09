@@ -107,6 +107,24 @@ uint32_t EMIT_lineA(struct TranslatorContext *ctx)
     uint16_t opcode = cache_read_16(ICACHE, (uintptr_t)ctx->tc_M68kCodePtr++);
 
     EMIT_FlushPC(ctx);
+    /* Pi4000 v0.78: AROS's Wanderer meets a Line-A word in its code after
+       the RTG screen opens. The code around it, to match against the files
+       on the drive: whose code it is, and whether it was overwritten */
+    {
+        static int told;
+        uint32_t pc = (uint32_t)(uintptr_t)(ctx->tc_M68kCodePtr - 1);
+        if (told < 3 && ((pc >= 0x1000 && pc < 0x1fff00) || (pc >= 0x01000100 && pc < 0x2d7fff00)
+                         || (pc >= 0x48000100 && pc < 0x4fffff00))) {
+            told++;
+            kprintf("[PI4000] Line-A %04x bei %08x, Code ab %08x:\n", opcode, pc, (pc & ~3u) - 0x80);
+            for (int r = 0; r < 8; r++) {
+                uint32_t a = (pc & ~3u) - 0x80 + 32u * (uint32_t)r;
+                kprintf("[PI4000]  %08x:", a);
+                for (int i = 0; i < 8; i++) kprintf(" %08x", cache_read_32(DCACHE, a + 4u * (uint32_t)i));
+                kprintf("\n");
+            }
+        }
+    }
     if (debug)
         EMIT_InjectDebugString(ctx, "[JIT] LINE A exception (opcode %04x) at %08x not implemented\n", opcode, ctx->tc_M68kCodePtr - 1);
 
