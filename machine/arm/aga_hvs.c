@@ -405,7 +405,9 @@ static inline uint64_t mbox_now(void) { uint64_t t; __asm__ volatile("mrs %0, CN
    wait 0: odustani odmah kad je neki moj u tijeku. */
 static volatile int mbox_busy;
 
-static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait)
+static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths);
+static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait) { return mbox_call_to(b, bytes, wait, 1); }
+static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
 {
     while (__atomic_test_and_set(&mbox_busy, __ATOMIC_ACQUIRE)) {
         if (!wait) return -1;
@@ -415,7 +417,7 @@ static int mbox_call_on(uint32_t *b, uint32_t bytes, int wait)
     uintptr_t phys = mmu_virt2phys((uintptr_t)b);
     uint32_t addr = (uint32_t)(phys & ~0xFu);
     uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
-    uint64_t end = mbox_now() + f / 10;
+    uint64_t end = mbox_now() + f / 10 * tenths;
     arm_flush_cache((uintptr_t)b, bytes);
     while (LE32(MBOX_STATUS) & MBOX_FULL) if (mbox_now() > end) { aga_diag_inc(AGA_D_MBOX_TIMEOUTS); goto out; }
     MBOX_WRITE = LE32(addr | 8);
@@ -437,6 +439,9 @@ static int mbox_call(void) { return mbox_call_on(req, MBOX_BUF_BYTES, 1); }
 /* Pi4000: a property call for others (bm_xhci.c), through the same lock;
    b 16-byte aligned, in cached memory */
 int aga_mbox_property(uint32_t *b, uint32_t bytes) { return mbox_call_on(b, bytes, 1); }
+/* the same with a longer wait: the VL805 notify loads the USB chip's code
+   (hundreds of ms) before the firmware answers */
+int aga_mbox_property_slow(uint32_t *b, uint32_t bytes) { return mbox_call_to(b, bytes, 1, 30); }
 
 /* Pi4000: everything about the ARM clock in one property call, through the
    same lock as every other mailbox user here. bm_clock_service (core 2) used

@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.96
+
+- **Pi 4 / Pi 400 USB:** PCIe-Verbindung und USB-Chip VL805 werden jetzt erkannt. Die Firmware lädt beim Start den Code des VL805 und setzt den Chip dabei zurück. Der Treiber hat darauf nicht lange genug gewartet und den Chip zu früh eingerichtet. Jetzt wartet er auf die Antwort der Firmware und richtet den Chip erst danach ein.
+
 ## v0.95
 
 - **Fortschrittsanzeige beim ersten Start:** jetzt ein schmaler Streifen ganz oben mit kleiner Schrift und einem dünnen Balken. Das Startbild bleibt frei.

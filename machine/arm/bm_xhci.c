@@ -178,14 +178,26 @@ static int pcie_up(void)
     uint32_t id = cfg_rd(1, 0x00);
     LOG("[XHCI] PCIe: bus 1 device %04x:%04x, class %08x\n", id & 0xffff, id >> 16, cfg_rd(1, 0x08));
     if ((id & 0xffff) == 0xffff || !id) return -2;
-    cfg_wr(1, 0x10, PCI_WIN_PCI);                                    /* BAR0 (64 bit) */
-    cfg_wr(1, 0x14, 0);
-    cfg_wr(1, 0x04, cfg_rd(1, 0x04) | 0x6u);
     return 0;
 }
 
+/* BAR0 and memory/master on - only after the VL805 notify: the firmware
+   resets the chip to load its code, which clears its config space */
+static int pcie_bar(void)
+{
+    uint64_t end = now() + hz();
+    uint32_t id;
+    while ((((id = cfg_rd(1, 0x00)) & 0xffff) == 0xffff || !id) && now() < end) mdelay(5);
+    cfg_wr(1, 0x10, PCI_WIN_PCI);                                    /* BAR0 (64 bit) */
+    cfg_wr(1, 0x14, 0);
+    cfg_wr(1, 0x04, cfg_rd(1, 0x04) | 0x6u);
+    uint32_t bar = cfg_rd(1, 0x10), cmdr = cfg_rd(1, 0x04);
+    LOG("[XHCI] VL805: id %08x, BAR0 %08x, command %08x, code version %08x\n", id, bar, cmdr, cfg_rd(1, 0x50));
+    return ((bar & ~0xfu) == PCI_WIN_PCI) ? 0 : -1;
+}
+
 /* the firmware puts the VL805's code in (Pi 4 boards without its EEPROM) */
-extern int aga_mbox_property(uint32_t *buf, uint32_t bytes);
+extern int aga_mbox_property_slow(uint32_t *buf, uint32_t bytes);
 static uint32_t mb[8] __attribute__((aligned(16)));
 static void vl805_notify(void)
 {
@@ -194,8 +206,8 @@ static void vl805_notify(void)
     mb[3] = __builtin_bswap32(4u); mb[4] = 0;
     mb[5] = __builtin_bswap32(1u << 20);                            /* bus 1, device 0, function 0 */
     mb[6] = 0;
-    int rc2 = aga_mbox_property(mb, sizeof mb);
-    LOG("[XHCI] VL805: firmware notified (%d)\n", rc2);
+    int rc2 = aga_mbox_property_slow(mb, sizeof mb);
+    LOG("[XHCI] VL805: firmware notified (%d, answer %08x/%08x)\n", rc2, __builtin_bswap32(mb[1]), __builtin_bswap32(mb[4]));
 }
 
 /* ---- xHCI ------------------------------------------------------------- */
@@ -591,7 +603,10 @@ static int xhci_start(void)
     end = now() + hz();
     while (now() < end && (rd(op) & 2u)) mdelay(1);
     while (now() < end && (rd(op + 4) & (1u << 11))) mdelay(1);
-    if (rd(op + 4) & (1u << 11)) { LOG("[XHCI] controller does not come out of reset\n"); return -2; }
+    if (rd(op + 4) & (1u << 11)) {
+        LOG("[XHCI] controller does not come out of reset: USBCMD %08x USBSTS %08x, BAR0 %08x\n", rd(op), rd(op + 4), cfg_rd(1, 0x10));
+        return -2;
+    }
     if (maxslots > 16) maxslots = 16;
     wr(op + 0x38, maxslots);
     /* device context pointers, scratchpad */
@@ -659,7 +674,8 @@ void bm_xhci_main(void)
     if (!rc || !win || !aga_chip_base) { kprintf("[XHCI] no PCIe - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     if (pcie_up()) { kprintf("[XHCI] PCIe link down - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     vl805_notify();
-    mdelay(50);
+    mdelay(100);
+    if (pcie_bar()) { kprintf("[XHCI] VL805 BAR0 does not stick - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     xhci = win;                                                      /* BAR0 = the window's start */
     if (xhci_start()) { kprintf("[XHCI] controller did not start - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     scratch = dma_alloc(1024, 64);
