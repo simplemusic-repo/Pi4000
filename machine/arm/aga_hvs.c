@@ -419,9 +419,12 @@ static int mbox_call_to(uint32_t *b, uint32_t bytes, int wait, unsigned tenths)
        Pi 4, where the firmware never answered. */
     extern int frf_mbox_property(uint32_t *buf, uint32_t bytes, int wait, uint32_t timeout_ms);
     uint64_t t0 = mbox_now();
+    /* a caller that may wait gets a whole second: right after the start the
+       firmware is busy for a while (clock and Bluetooth calls ran into 100 ms) */
+    if (wait && tenths < 10) tenths = 10;
     int rc = frf_mbox_property(b, bytes, wait, 100u * tenths);
     if (rc == -2) aga_diag_inc(AGA_D_MBOX_TIMEOUTS);
-    if (mbox_bounce_logged < 4 || LE32(b[2]) == 0x30058u) {
+    if ((rc == -2 && mbox_bounce_logged < 8) || LE32(b[2]) == 0x30058u) {   /* timeouts and the USB chip call */
         mbox_bounce_logged++;
         uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f));
         kprintf("[MBOX] tag %08x: %s, answer %08x, %u ms\n", LE32(b[2]),

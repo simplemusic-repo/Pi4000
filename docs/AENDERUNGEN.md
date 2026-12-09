@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.05
+
+- **Firmware-Aufrufe direkt nach dem Start:** Die Firmware ist in den ersten Sekunden kurz beschäftigt. Abfragen wie Taktrate oder das Einschalten von Bluetooth bekommen jetzt bis zu einer Sekunde Zeit statt 100 ms. Bluetooth startet damit gleich beim ersten Versuch. Das Protokoll meldet nur noch Aufrufe, die wirklich ohne Antwort bleiben.
+- Auf dem Pi 400 getestet: USB-Tastatur und -Maus, Strg+Esc, Fn+F10 zum Ausschalten.
+
 ## v1.04
 
 - **Pi 4 / Pi 400: Mailbox über den bewährten Weg von Emu68.** Alle Anfragen von Pi4000 an die Firmware laufen jetzt über denselben Puffer und denselben Ablauf wie die eingebauten Anfragen von Emu68. Auf die hat die Firmware auch auf dem Pi 4 immer geantwortet. Liegengebliebene alte Antworten werden vorher verworfen. Im Protokoll steht bei `[MBOX]`, wie lange die Firmware gebraucht hat.
