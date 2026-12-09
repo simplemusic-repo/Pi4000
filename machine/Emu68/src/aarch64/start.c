@@ -2438,6 +2438,12 @@ void boot(void *dtree)
         { extern volatile uint64_t bm_m68k_start_tick; uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
           __atomic_store_n(&bm_m68k_start_tick, t, __ATOMIC_RELEASE); }   /* Pi4000: F11 a second later */
     }
+#elif defined(FRF_VIRTUAL_AGA)
+    /* v0.94: the Pi 4 build too - without it the keyboard never counted as
+       ready (aga_kbd_allowed), the welcome window never came and the USB
+       core (bm_xhci.c) waited for ever */
+    { extern volatile uint64_t bm_m68k_start_tick; uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t));
+      __atomic_store_n(&bm_m68k_start_tick, t, __ATOMIC_RELEASE); }
 #endif
     M68K_StartEmu(0, NULL);
 

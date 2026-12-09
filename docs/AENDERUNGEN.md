@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v0.94
+
+- **Pi 4 / Pi 400: Tastatur, Menüs und Willkommensfenster.** Auf dem Pi 4 fehlte eine Startmarke: Der Amiga galt nie als „bereit“. Deshalb wurden Tasten nie angenommen, das Willkommensfenster ging nie auf, und der neue USB-Treiber wartete endlos auf seinen Start.
+
 ## v0.93
 
 - **Protokoll beim ersten Start:** `amiga/sys/log.txt` blieb nach dem ersten Start leer. Das Protokoll wollte schreiben, bevor die Datenpartition fertig war, und schaltete sich dann ganz ab. Jetzt wartet es auf die Datenpartition.
