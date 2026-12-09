@@ -502,7 +502,45 @@ static int load_rom(int k)
    runs, so the line is rewritten there. Only CEA modes the image uses:
    1080p 31 <-> 16, 720p 19 <-> 4. Returns 1 when config.txt was changed.
    Leaves partition 2 mounted again. */
-static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 1 = the monitor's own mode (hdmi_group=0) */
+static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 1 = the monitor's own resolution */
+
+/* v1.07: the monitor's own resolution, but at most 1920x1200 - Pi4000 (and
+   gpu_mem=32) does not drive a 4K picture: with hdmi_group=0 the firmware
+   took the 4K monitor's 3840x2160 and the Pi did not start. The EDID's
+   preferred mode when it fits, else the biggest that fits, 50-76 Hz, not
+   interlaced. Returns 0 with w/h/hz, -1 when nothing fits (then 1080p). */
+static void edid_dtd(const uint8_t *d, int *bw, int *bh, int *bhz, int *first)
+{
+    uint32_t pclk = (uint32_t)(d[0] | (d[1] << 8)) * 10000u;
+    if (!pclk) return;
+    int w = d[2] | ((d[4] & 0xF0) << 4), hb = d[3] | ((d[4] & 0x0F) << 8);
+    int h = d[5] | ((d[7] & 0xF0) << 4), vb = d[6] | ((d[7] & 0x0F) << 8);
+    if (d[17] & 0x80) return;                                   /* interlaced */
+    uint32_t tot = (uint32_t)(w + hb) * (uint32_t)(h + vb);
+    int hz = tot ? (int)((pclk + tot / 2) / tot) : 0;
+    if (w < 640 || h < 400 || w > 1920 || h > 1200 || hz < 49 || hz > 76) { *first = 0; return; }
+    if (*first || w * h > *bw * *bh) { *bw = w; *bh = h; *bhz = hz; }
+    if (*first) *first = 2;                                     /* the preferred one fits: keep it */
+}
+static int edid_pick(int *w, int *h, int *hz)
+{
+    extern int get_edid_block(uint32_t block, uint8_t *out);
+    static uint8_t e[256];
+    if (get_edid_block(0, e) || e[0] != 0 || e[1] != 0xff) return -1;
+    int bw = 0, bh = 0, bhz = 0, first = 1;
+    for (int i = 0; i < 4; i++) {
+        edid_dtd(e + 54 + 18 * i, &bw, &bh, &bhz, &first);
+        if (first == 2) break;
+        first = 0;
+    }
+    if (first != 2 && e[126] && get_edid_block(1, e + 128) == 0 && e[128] == 0x02) {   /* CTA extension */
+        for (int o = e[130]; o >= 4 && o + 18 <= 127; o += 18) edid_dtd(e + 128 + o, &bw, &bh, &bhz, &first);
+    }
+    if (!bw) return -1;
+    *w = bw; *h = bh; *hz = bhz;
+    return 0;
+}
+
 static int sync_hdmi(int ntsc)
 {
     int changed = 0;
@@ -512,35 +550,43 @@ static int sync_hdmi(int ntsc)
         char *t = bm_alloc(cap);
         if (t && bm_fat_read(&f, t, f.size) == (int)f.size) {
             t[len] = 0;
-            int grp = kv_int(t, "hdmi_group", 0), mode = kv_int(t, "hdmi_mode", 0), want = mode;
-            /* Pi4000: "Monitor in its own resolution" (hdmi_group=0, the
-               firmware takes the EDID's mode) or 1080p 50/60 Hz (group 1) */
-            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = grp == 0;
-            int want_grp = hdmi_native ? 0 : 1;
-            if (want_grp != grp && (grp == 0 || grp == 1)) {
-                kv_set(t, &len, cap, "hdmi_group", want_grp ? "1" : "0");
-                if (want_grp == 1 && mode != 31 && mode != 16 && mode != 19 && mode != 4) {
-                    kv_set(t, &len, cap, "hdmi_mode", ntsc ? "16" : "31");
-                    mode = want = ntsc ? 16 : 31;
+            int grp = kv_int(t, "hdmi_group", 0), mode = kv_int(t, "hdmi_mode", 0);
+            char cvt[40] = "", want_cvt[40] = "";
+            kv_get(t, "hdmi_cvt", cvt, sizeof cvt);
+            /* native: the old hdmi_group=0, or group 2 mode 87 with hdmi_cvt (v1.07) */
+            int is_native = grp == 0 || (grp == 2 && mode == 87);
+            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = is_native;
+            int want_grp = 1, want_mode;
+            if (hdmi_native) {
+                int w = 0, h = 0, hz = 0;
+                if (edid_pick(&w, &h, &hz) == 0 && !((w == 1920 && h == 1080) || (w == 1280 && h == 720))) {
+                    char *q = want_cvt;
+                    itoa_s(q, w); q += strlen(q); *q++ = ' ';
+                    itoa_s(q, h); q += strlen(q); *q++ = ' ';
+                    itoa_s(q, hz); q += strlen(q);
+                    const char *tail = w >= 1600 ? " 0 0 0 1" : " 0 0 0 0";   /* reduced blanking for the big ones */
+                    while (*tail) *q++ = *tail++;
+                    *q = 0;
+                    want_grp = 2;
+                    kprintf("[BM-CFG] Monitor-Aufloesung: %dx%d %d Hz\n", w, h, hz);
+                } else {
+                    kprintf("[BM-CFG] Monitor-Aufloesung: %s - 1080p\n", w ? "1080p/720p oder mehr als 1920x1200" : "kein EDID");
                 }
-                if (bm_fat_rewrite(&f, t, len) == 0) {
-                    changed = 1;
-                    kprintf("[BM-CFG] config.txt: hdmi_group %d -> %d (%s)\n", grp, want_grp,
-                            want_grp ? "1080p" : "Monitor-Aufloesung");
-                }
-                grp = want_grp;
             }
-            if (grp == 1) {
-                if (ntsc)  want = mode == 31 ? 16 : mode == 19 ? 4 : mode;
-                else       want = mode == 16 ? 31 : mode == 4 ? 19 : mode;
-            }
-            if (want != mode) {
+            if (want_grp == 2) want_mode = 87;
+            else if (grp == 1 && (mode == 31 || mode == 16 || mode == 19 || mode == 4))
+                want_mode = ntsc ? (mode == 31 ? 16 : mode == 19 ? 4 : mode) : (mode == 16 ? 31 : mode == 4 ? 19 : mode);
+            else want_mode = ntsc ? 16 : 31;
+            int cvt_bad = want_grp == 2 && strcmp(cvt, want_cvt) != 0;
+            if (want_grp != grp || want_mode != mode || cvt_bad) {
                 char b[12];
-                itoa_s(b, want);
-                kv_set(t, &len, cap, "hdmi_mode", b);
+                itoa_s(b, want_grp); kv_set(t, &len, cap, "hdmi_group", b);
+                itoa_s(b, want_mode); kv_set(t, &len, cap, "hdmi_mode", b);
+                if (want_grp == 2) kv_set(t, &len, cap, "hdmi_cvt", want_cvt);
                 if (bm_fat_rewrite(&f, t, len) == 0) {
                     changed = 1;
-                    kprintf("[BM-CFG] config.txt: hdmi_mode %d -> %d (%s)\n", mode, want, ntsc ? "NTSC 60 Hz" : "PAL 50 Hz");
+                    kprintf("[BM-CFG] config.txt: hdmi_group %d/mode %d -> %d/%d%s%s\n", grp, mode, want_grp, want_mode,
+                            want_grp == 2 ? ", hdmi_cvt " : "", want_grp == 2 ? want_cvt : "");
                 }
             }
         }

@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.07
+
+- **„Monitor-Aufloesung“ startet wieder:** Bisher überließ Pi4000 die Wahl der Auflösung ganz der Firmware (`hdmi_group=0`). An einem 4K-Monitor nahm sie dann 3840x2160, und der Pi startete nicht mehr. Jetzt liest Pi4000 selbst die Daten des Monitors (EDID) und nimmt dessen eigene Auflösung nur bis 1920x1200. Ist die größer (4K, 1440p), wählt Pi4000 die größte passende Auflösung, sonst 1080p. Karten, auf denen noch `hdmi_group=0` steht, stellt Pi4000 beim nächsten Start selbst um.
+
 ## v1.06
 
 - **Willkommensfenster nur beim allerersten Start:** Es erscheint nur noch bei dem Start, der die Datenpartition anlegt. Bei jedem späteren Start bleibt es weg, auch wenn man es mit Ausschalten statt Weiter geschlossen hat.
