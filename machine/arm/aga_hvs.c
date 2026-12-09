@@ -2106,6 +2106,7 @@ static const uint8_t *osd_list = osd_list_top;
 static int osd_list_n = (int)sizeof osd_list_top;
 static int osd_level;               /* 0 areas, 1 rows of an area     */
 static int osd_cat = OI_CAT_SYSTEM; /* area shown at level 1          */
+static void power_off_start(void);
 static int osd_direct;              /* opened straight into an area (F12, Shift+F12): Esc closes */
 /* v0.87: the first-start window (osd_direct 3) */
 volatile uint32_t bm_data_mb;                  /* bm_cfg.c: the data partition in MB (F11 > Hilfe) */
@@ -2895,11 +2896,7 @@ static void osd_action(int item)
     if (osd_confirm != item) { osd_confirm = item; return; }   /* second Enter does it */
     osd_confirm = 0;
     if (item == OI_ACT_RESTART) bm_osd_restart();
-    if (item == OI_ACT_OFF) {                     /* core 2 finishes it (bm_cfg.c) */
-        extern void bm_osd_shutdown(void);
-        bm_osd_shutdown();
-        frf_osd_set_cpu_pause(0);                 /* the Amiga may still write back its disk buffers */
-    }
+    if (item == OI_ACT_OFF) power_off_start();    /* core 2 finishes it (bm_cfg.c) */
     if (item == OI_ACT_SAVE) {
         int d[BMD_N];
         osd_disp_gather(d);
@@ -3024,12 +3021,9 @@ void aga_osd_tick(void)
     if (power_key_req) {                          /* as the menu's Ausschalten, and the menu shows how far */
         power_key_req = 0;
         extern int bm_osd_off_state(void);
-        extern void bm_osd_shutdown(void);
         if (!bm_osd_off_state() && aga_kbd_allowed()) {
             kprintf("[PI4000] Ausschalten per Taste\n");
-            bm_osd_shutdown();
-            frf_osd_set_cpu_pause(0);
-            if (!osd_open) { osd_direct = 0; osd_set_open(1); }
+            power_off_start();
         }
     }
     /* the first start: once the Amiga is up, its window opens (once) */
@@ -3863,15 +3857,45 @@ bottom:
     }
 }
 
+/* Pi4000: switching off - the Amiga stops at once, a small window in the
+   middle says what is happening (F11 > Ausschalten, the welcome window's
+   button, Fn+F10 / Strg+F10) */
+static void off_draw(const struct osd_fb *f)
+{
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, orange = 0xFFFF8800u;
+    const int cw = OSD_CW, ch = OSD_CH;
+    const int en = osd_en();
+    extern int bm_osd_off_state(void);
+    const int st = bm_osd_off_state();
+    const char *t = en ? "Pi4000 is switching off" : "Pi4000 wird ausgeschaltet";
+    const char *m = st >= 2 ? (en ? "You can switch off now" : "Jetzt kann der Strom aus")
+                            : (en ? "Saving the drives - please wait" : "Laufwerke werden gesichert - bitte warten");
+    int lw, x, y, w, h;
+    osd_menu_box(f, &lw, &x, &y, &w, &h);
+    int tl = osd_len(t) > osd_len(m) ? osd_len(t) : osd_len(m);
+    int bw = (tl + 6) * cw, bh = 6 * ch;
+    int bx = x + (w - bw) / 2, by = y + (h - bh) / 2;
+    osd_fill(f, bx - 2, by - 2, bw + 4, bh + 4, white);
+    osd_fill(f, bx, by, bw, bh, back);
+    osd_text(f, bx + (bw - osd_len(t) * cw) / 2, by + ch, t, white);
+    osd_fill(f, bx + cw, by + 5 * ch / 2, bw - 2 * cw, 1, orange);
+    osd_text(f, bx + (bw - osd_len(m) * cw) / 2, by + 7 * ch / 2, m, st >= 2 ? white : orange);
+}
+static void power_off_start(void)
+{
+    extern void bm_osd_shutdown(void);
+    extern int bm_osd_off_state(void);
+    if (bm_osd_off_state()) return;
+    bm_osd_shutdown();
+    frf_osd_set_cpu_pause(1);                     /* the Amiga stops now */
+    if (!osd_open) osd_set_open(1);
+    osd_direct = 5;
+}
+
 /* the first-start window's buttons */
 static void welcome_do(void)
 {
-    if (welcome_sel == 0) {                       /* Ausschalten: as F11's; the window stays and says so */
-        extern void bm_osd_shutdown(void);
-        bm_osd_shutdown();
-        frf_osd_set_cpu_pause(0);                 /* the Amiga may still write back its disk buffers */
-        return;
-    }
+    if (welcome_sel == 0) { power_off_start(); return; }   /* Ausschalten */
     extern int bm_osd_welcome_done(void);         /* Weiter: never again (bm-amiga.ini) */
     int rc = bm_osd_welcome_done();
     if (rc) kprintf("[PI4000] Willkommensfenster: bm-amiga.ini nicht geschrieben (%d)\n", rc);
@@ -3882,6 +3906,7 @@ static void osd_draw(const struct osd_fb *f)
 {
     if (osd_direct == 1) { flp_draw(f); return; }
     if (osd_direct == 3 || osd_direct == 4) { welcome_draw(f); return; }
+    if (osd_direct == 5) { off_draw(f); return; }
     if (osd_pick >= 0) { pick_draw(f); return; }
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;

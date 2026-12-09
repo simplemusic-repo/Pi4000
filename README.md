@@ -103,7 +103,7 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 | **Strg + beide Amiga-Tasten** | Amiga-Reset |
 | **Strg + linke Alt + F11** | Amiga-Reset |
 | **Strg + linke Shift + F11** oder **Strg + linke Shift + Rücktaste** | Pi komplett neu starten |
-| **Fn + F10** (Pi 400) oder **Strg + F10** | Pi ausschalten (Laufwerke werden vorher gesichert) |
+| **Fn + F10** (Pi 400) oder **Strg + F10** | Pi ausschalten: Amiga hält an, Laufwerke werden gesichert, ein Fenster in der Mitte meldet, wann der Strom aus darf |
 | **Strg + Shift + F12** (beim Start) | Early-Startup-Menü |
 | **Druck** | Bildschirmfoto (PNG) nach `amiga/scr` |
 

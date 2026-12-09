@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.01
+
+- **Ausschalten:** Der Amiga hält sofort an. In der Bildmitte erscheint ein kleines Fenster „Pi4000 wird ausgeschaltet“, darunter zuerst „Laufwerke werden gesichert – bitte warten“, dann „Jetzt kann der Strom aus“. Das gilt für Fn+F10 / Strg+F10, für „Ausschalten“ im F11-Menü und für den Knopf im Willkommensfenster.
+
 ## v1.00
 
 - **Pi 4 / Pi 400: USB-Tastatur und -Maus funktionieren.** Pi4000 hat einen eigenen Treiber für den USB-Chip VL805 des Pi 4 und Pi 400. Damit funktionieren auch die eingebaute Tastatur des Pi 400, die Menüs und das Willkommensfenster.
