@@ -618,6 +618,18 @@ void bm_cfg_boot(void)
                 if (v >= 60 && v <= 100) { pi_clock_pct = v - v % 10; if (pi_clock_pct != 100) pi_clock_req = 1; }
             }
         }
+        {   /* v0.87: the welcome window, until its "Weiter" (willkommen=aus) */
+            char c[16];
+            kv_get(ini_text ? ini_text : "", "willkommen", c, sizeof c);
+            if (ieq(c, "an")) {
+                extern volatile uint32_t bm_first_start_mb;
+                extern int bm_fat_space(uint64_t *total, uint64_t *freeb);
+                uint64_t tot = 0, fr = 0;
+                bm_fat_space(&tot, &fr);
+                uint32_t mb = (uint32_t)(tot >> 20);
+                bm_first_start_mb = mb ? mb : 1u;
+            }
+        }
         /* files on the card replace the built-in texts of the same name */
         bm_fat_list("amiga/config", cfg_cb, NULL);
         bm_fat_list("amiga/rom", rom_cb, NULL);
@@ -1510,6 +1522,19 @@ void bm_off_service(void)
         do __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t2)); while (t2 - t0 < f2);   /* "JETZT AUSSCHALTEN" a second on screen */
         bm_pi_poweroff();
     }
+}
+
+/* the welcome window's "Weiter": willkommen=aus in bm-amiga.ini */
+int bm_osd_welcome_done(void)
+{
+    if (!sd_ok || !ini_text) return -1;
+    kv_set(ini_text, &ini_len, 4096, "willkommen", "aus");
+    bm_fat_invalidate();
+    bm_file_t f;
+    if (bm_fat_find("amiga/bm-amiga.ini", &f)) return -2;
+    if (bm_fat_rewrite(&f, ini_text, ini_len)) return -3;
+    kprintf("[BM-CFG] Willkommensfenster: aus\n");
+    return 0;
 }
 
 void bm_osd_restart(void)

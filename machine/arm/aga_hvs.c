@@ -2072,8 +2072,10 @@ static int osd_level;               /* 0 areas, 1 rows of an area     */
 static int osd_cat = OI_CAT_SYSTEM; /* area shown at level 1          */
 static int osd_direct;              /* opened straight into an area (F12, Shift+F12): Esc closes */
 /* v0.87: the first-start window (osd_direct 3) */
-volatile uint32_t bm_first_start_mb;           /* bm_mkfs.c: its size, 0 = not this start */
+volatile uint32_t bm_first_start_mb;           /* bm_cfg.c: the data partition in MB while bm-amiga.ini says willkommen=an */
 static uint32_t welcome_mb;
+static int welcome_sel = 1;                    /* 0 Ausschalten, 1 Weiter */
+static void welcome_do(void);
 static int osd_confirm;             /* action waiting for a second Enter */
 static int osd_act_result;          /* last action: 1 ok, <0 error    */
 #include "bm_cfg.h"
@@ -2869,7 +2871,7 @@ static void osd_action(int item)
 
 static void osd_back(void)
 {
-    if (osd_direct == 3) { osd_set_open(0); return; }
+    if (osd_direct == 3) return;
     if (osd_learn) { osd_learn = 0; return; }
     if (osd_pick >= 0) { osd_pick = -1; return; }
     if (osd_direct == 1) { osd_set_open(0); return; }
@@ -2882,7 +2884,7 @@ static void osd_back(void)
 
 static void osd_enter(void)
 {
-    if (osd_direct == 3) { osd_set_open(0); return; }
+    if (osd_direct == 3) { welcome_do(); return; }
     if (osd_direct == 1) { flp_enter(); return; }
     if (osd_pick >= 0) {                           /* take it, stay in the menu */
         bm_osd_hd_set(osd_pick, osd_pick_row);
@@ -2946,7 +2948,8 @@ static void osd_move(int d)
 
 static void osd_lr(int d)
 {
-    if (osd_pick >= 0 || osd_direct == 3) return;
+    if (osd_direct == 3) { welcome_sel = d > 0; return; }
+    if (osd_pick >= 0) return;
     if (osd_direct == 1) {
         int was_dh = flp_is_dh();
         flp_drive = (flp_drive + FT_N + d) % FT_N;
@@ -2975,10 +2978,11 @@ void aga_osd_tick(void)
     /* the first start: once the Amiga is up, its window opens (once) */
     if (bm_first_start_mb && !osd_open && osd_mode >= 1 && aga_kbd_allowed()) {
         welcome_mb = bm_first_start_mb;
+        welcome_sel = 1;
         bm_first_start_mb = 0;
         osd_set_open(1);
         osd_direct = 3;
-        kprintf("[PI4000] erster Start: Fenster zur Datenpartition (%u MB)\n", welcome_mb);
+        kprintf("[PI4000] Willkommensfenster (Datenpartition %u MB)\n", welcome_mb);
     }
     if (!osd_open) { osd_rep_code = 0; osd_learn = 0; return; }
     if (osd_learn) {   /* a pad button that was not held when learning began */
@@ -3051,9 +3055,10 @@ int aga_osd_key(int code, int up)
         return 0;
     }
     if (!up && osd_open) osd_keys_seen++;
-    if (osd_direct == 3) {                       /* the first-start window */
-        if (!up && (code == 0x44 || code == 0x43 || code == 0x40 || code == 0x45 || code == 0x41 ||
-                    code == 0x7e || code == 0x7f)) osd_set_open(0);
+    if (osd_direct == 3) {                       /* the first-start window: Ausschalten or Weiter */
+        if (up) return 1;
+        if (code == 0x4F || code == 0x4E) welcome_sel = code == 0x4E;           /* Left, Right */
+        if (code == 0x44 || code == 0x43 || code == 0x40) welcome_do();          /* Return, Enter, Space */
         return 1;
     }
     if (code >= 0x4C && code <= 0x4F) {          /* arrows repeat while held */
@@ -3639,8 +3644,8 @@ static void welcome_draw(const struct osd_fb *f)
         "  amiga/adf     Disketten-Images (.adf)",
         "",
         "Ohne eigenes ROM startet das freie AROS-ROM.",
-        "RTG mit Picasso96 geht nicht mit AROS, nur mit",
-        "eigenem Kickstart 3.x (amiga/hdd/RTG).",
+        "RTG mit Picasso96 funktioniert nicht mit AROS,",
+        "nur mit eigenem Kickstart 3.x (amiga/hdd/RTG).",
         "F11 Einstellungen und Laufwerke, F12 Disketten.",
     };
     static const char *const enl[] = {
@@ -3656,8 +3661,8 @@ static void welcome_draw(const struct osd_fb *f)
         "  amiga/adf     floppy images (.adf)",
         "",
         "Without your own ROM the free AROS ROM starts.",
-        "RTG with Picasso96 does not work with AROS, only",
-        "with your own Kickstart 3.x (amiga/hdd/RTG).",
+        "RTG with Picasso96 does not work with AROS,",
+        "only with your own Kickstart 3.x (amiga/hdd/RTG).",
         "F11 settings and drives, F12 floppies.",
     };
     const char *const *l = en ? enl : de;
@@ -3667,7 +3672,41 @@ static void welcome_draw(const struct osd_fb *f)
         if (i == 1) osd_text(f, x + 2 * cw + (osd_len(l[i]) + 1) * cw, ly, size, orange);
     }
     osd_fill(f, x + cw, y_bot - 3, w - 2 * cw, 1, dim);
-    osd_text(f, x + cw, y_bot + ch / 2, en ? "Enter or Esc closes" : "Enter oder Esc schliesst", dim);
+    {   /* switching off: what is happening; else the two buttons, centred */
+        extern int bm_osd_off_state(void);
+        int st = bm_osd_off_state();
+        if (st) {
+            const char *m = st == 1 ? (en ? "Powering off - please wait" : "Ausschalten - bitte warten")
+                                    : (en ? "You can switch off now" : "Jetzt ausschalten");
+            osd_text(f, x + (w - osd_len(m) * cw) / 2, y_bot + ch / 2, m, orange);
+            return;
+        }
+        const char *b[2] = { en ? "Power off" : "Ausschalten", en ? "Continue" : "Weiter" };
+        int bw[2] = { (osd_len(b[0]) + 4) * cw, (osd_len(b[1]) + 4) * cw }, gap = 4 * cw;
+        int bx = x + (w - bw[0] - gap - bw[1]) / 2, by = y_bot + ch / 2;
+        for (int i = 0; i < 2; i++) {
+            int sel = i == welcome_sel;
+            osd_fill(f, bx - 1, by - 3, bw[i] + 2, ch + 4, sel ? white : dim);
+            osd_fill(f, bx, by - 2, bw[i], ch + 2, sel ? white : back);
+            osd_text(f, bx + 2 * cw, by, b[i], sel ? back : white);
+            bx += bw[i] + gap;
+        }
+    }
+}
+
+/* the first-start window's buttons */
+static void welcome_do(void)
+{
+    if (welcome_sel == 0) {                       /* Ausschalten: as F11's; the window stays and says so */
+        extern void bm_osd_shutdown(void);
+        bm_osd_shutdown();
+        frf_osd_set_cpu_pause(0);                 /* the Amiga may still write back its disk buffers */
+        return;
+    }
+    extern int bm_osd_welcome_done(void);         /* Weiter: never again (bm-amiga.ini) */
+    int rc = bm_osd_welcome_done();
+    if (rc) kprintf("[PI4000] Willkommensfenster: bm-amiga.ini nicht geschrieben (%d)\n", rc);
+    osd_set_open(0);
 }
 
 static void osd_draw(const struct osd_fb *f)

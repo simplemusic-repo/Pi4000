@@ -276,11 +276,5 @@ int bm_mkfs_first_start(void)
     if (bm_fat_mount(2)) { kprintf("[BM-MKFS] new partition does not mount\n"); return -12; }
     copy_seed();
     rc = bm_fat_mount(2);
-#ifndef BM_FAT_HOST_TEST
-    if (!rc) {   /* aga_hvs.c shows it once the Amiga is up */
-        extern volatile uint32_t bm_first_start_mb;
-        bm_first_start_mb = len / 2048u ? len / 2048u : 1u;
-    }
-#endif
     return rc;
 }
