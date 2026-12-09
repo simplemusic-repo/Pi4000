@@ -1,0 +1,46 @@
+# Pi4000 – Änderungen
+
+Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
+
+## v0.88
+
+- **F11-Menü: neuer Punkt „Hilfe“ (ganz unten)** mit drei Seiten, die man mit Links/Rechts wechselt:
+  - **Dateien:** wie groß die Datenpartition ist und welche Dateien in welche Ordner unter `amiga/` gehören
+  - **Tasten:** alle Tastenkürzel, die Bedienung der Menüs und der Tastatur-Joystick
+  - **RTG:** Picasso96 mit der eingebauten Karte „uaegfx“ in drei Schritten (nur mit eigenem Kickstart 3.x)
+
+## v0.87
+
+- **Das AROS-System ist nicht mehr im Image.** Ohne eigenes ROM startet nur das freie AROS-Kickstart. Eigene Kickstart-ROMs, HDFs, Festplatten-Ordner und ADFs legt man selbst in die Ordner unter `amiga/`.
+- **Die Datenpartition PI4000 belegt die ganze SD-Karte.** Pi4000 legt sie beim ersten Start an. Das Image ist dadurch nur noch wenige MB groß.
+- **Willkommensfenster beim Start** (so groß wie das F11-Menü). Es zeigt die Größe der Datenpartition und welche Dateien in welche Ordner gehören:
+  - **Weiter** schließt das Fenster für immer (`willkommen=aus` in `amiga/bm-amiga.ini`)
+  - **Ausschalten** fährt Pi4000 herunter wie im F11-Menü
+- Hinweis im Willkommensfenster: RTG mit Picasso96 funktioniert nicht mit AROS, nur mit eigenem Kickstart 3.x.
+- Der Ordner `amiga/hdd/RTG` ist weggefallen. Die Grafikkarte „uaegfx“ ist eingebaut, und der Picasso96-Installer richtet sie selbst ein.
+
+## v0.86
+
+- **Ordner-Laufwerke:** Ein zweites Laufwerk konnte Wanderer blockieren, und dann war gar kein Laufwerk zu sehen. Das ist behoben: Der Treiber wartet nicht mehr auf die Datenträgerliste von AmigaDOS.
+
+## v0.85
+
+- Zweites Ordner-Laufwerk (später in v0.87 wieder entfernt).
+
+## v0.84
+
+- **RTG schneller:** Die eingebaute Grafikkarte „uaegfx“ zeichnet jetzt selbst. Sie füllt und invertiert Rechtecke, kopiert Blöcke (Fenster verschieben, scrollen) und zeichnet Schrift und Muster. Davor erledigte das Betriebssystem diese Arbeiten Pixel für Pixel.
+
+## v0.83
+
+- **AROS-Absturz nach dem Start von Wanderer behoben:** Der Stapel von Wanderer (8 KB) lief über und überschrieb den gespeicherten Zustand eines anderen Prozesses. Vor dem Start bekommt Wanderer jetzt 128 KB.
+
+## v0.77 – v0.82
+
+- Ordner-Laufwerke nehmen Änderungsmeldungen an (ADD/REMOVE_NOTIFY).
+- Diagnose im Protokoll (`amiga/log.txt`) für Abstürze: Register, Stapel, Code, Taskrahmen und Stapelgrenzen der Tasks.
+
+## v0.70 – v0.76
+
+- AROS als Startsystem (AROS-ROM vom 7.12.2026). Das Ordner-Laufwerk lässt sich als Startlaufwerk öffnen.
+- Ladeanimation: drei runde Punkte unter dem Startbild.

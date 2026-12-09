@@ -159,6 +159,8 @@ Kann ein Monitor kein 1080p50, steht in der `config.txt` die Alternative
 
 ## Stand
 
+Was sich in jeder Version geändert hat: [docs/AENDERUNGEN.md](docs/AENDERUNGEN.md)
+
 Pi4000 ist in Entwicklung. Bekannte Einschränkungen stehen in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
