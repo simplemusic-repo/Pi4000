@@ -3973,7 +3973,10 @@ static uint32_t osd_draw_us;               /* the last menu redraw (HUD: D) */
 static inline uint64_t cntfrq_el0(void) { uint64_t f; __asm__ volatile("mrs %0, CNTFRQ_EL0" : "=r"(f)); return f; }
 static uint32_t osd_pl_x, osd_pl_y, osd_pl_w, osd_pl_h, osd_pl_pitch, osd_pl_hash;
 
-static int osd_plane_ok(void) { return hvs_gen == 4 && !win_mode && disp_w && dst_w && crop_w && crop_h; }
+/* v0.92: the Pi 4 draws the menu into the Amiga picture - over an RTG screen
+   there is none, so there it gets its own plane too (rtg_present) */
+static int rtg_osd_vc6;
+static int osd_plane_ok(void) { return (hvs_gen == 4 || rtg_osd_vc6) && !win_mode && disp_w && dst_w && crop_w && crop_h; }
 
 static void osd_plane_update(void)
 {
@@ -4034,18 +4037,26 @@ static void osd_plane_update(void)
     osd_pl_w = bw; osd_pl_h = bh; osd_pl_pitch = pitch;
 }
 
-/* VC4 unity plane: CTL, POS0, POS2, POS3, PTR0, PTRCTX0, PITCH0 */
+/* unity plane: CTL, POS0, (VC6: alpha,) POS2, POS3, PTR0, PTRCTX0, PITCH0 */
 static uint32_t osd_plane(uint32_t o)
 {
     uint32_t start = o++;
-    dl_wr(o++, VC4_POS0(osd_pl_x, osd_pl_y));
-    dl_wr(o++, VC4_POS2(osd_pl_w, osd_pl_h));
+    if (hvs_gen == 4) {
+        dl_wr(o++, VC4_POS0(osd_pl_x, osd_pl_y));
+        dl_wr(o++, VC4_POS2(osd_pl_w, osd_pl_h));
+    } else {   /* v0.92: as mask_plane on the Pi 4 */
+        dl_wr(o++, POS0_X(osd_pl_x) | POS0_Y(osd_pl_y));
+        dl_wr(o++, POS2_ALPHA(0xfff));                                   /* alpha per pixel */
+        dl_wr(o++, POS2_H(osd_pl_h) | POS2_W(osd_pl_w));
+    }
     dl_wr(o++, 0xdeadbeefUL);                                            /* POS3 ctx (HVS) */
     dl_wr(o++, 0xc0000000UL | (uint32_t)(fb_phys + OSD_BUF_OFF + (uintptr_t)osd_pl_buf * OSD_BUF_BYTES));
     dl_wr(o++, 0xdeadbeefUL);                                            /* PTRCTX0 (HVS) */
     dl_wr(o++, osd_pl_pitch * 4u);
     dl_wr(start, CTL_VALID | CTL_WORDS(o - start) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND
-                 | CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES) | VC4_CTL_UNITY);
+                 | CTL_FORMAT(FMT_RGBA8888)
+                 | (hvs_gen == 4 ? CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES) | VC4_CTL_UNITY
+                                 : CTL_PIXEL_ORDER(ORDER_BGRA) | CTL_UNITY_VC6));
     return o;
 }
 
@@ -4628,7 +4639,7 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     dl_wr(o++, KERNEL_WORD);
     dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
     dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | ctlf);
-    if (hvs_gen == 4 && osd_pl_on) o = osd_plane(o);                /* the menu, on top */
+    if (osd_pl_on) o = osd_plane(o);                                /* the menu, on top */
     dl_wr(o++, LIST_END);
     hvs_rebuilds++;
 }
@@ -4713,8 +4724,9 @@ static int rtg_present(void)
         else if (!fmt_ok) rtg_log("[RTG] uaegfx: Format nicht unterstuetzt (Format, Breite, Hoehe)", fmt, w, h);
         else rtg_log("[RTG] uaegfx: Werte unbrauchbar (Breite, Hoehe, Bytes je Zeile)", w, h, bpr);
     }
-    if (!ok) { rtg_shown = 0; return 0; }
-    if (osd_open && !osd_plane_ok()) { rtg_shown = 0; return 0; }   /* the menu lives in the Amiga picture */
+    if (!ok) { rtg_shown = 0; rtg_osd_vc6 = 0; return 0; }
+    rtg_osd_vc6 = hvs_gen != 4;                                     /* v0.92: the menu on its own plane */
+    if (osd_open && !osd_plane_ok()) { rtg_shown = 0; rtg_osd_vc6 = 0; return 0; }   /* the menu lives in the Amiga picture */
     while (__atomic_exchange_n(&show_lock, 1u, __ATOMIC_ACQUIRE)) __asm__ volatile("yield");
     {
         extern void frf_boot_splash_done(void);
