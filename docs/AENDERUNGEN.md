@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.25
+
+- **Mauszeiger auf dem Pi 3:** Auch nach v1.24 blieb der Hardware-Mauszeiger auf dem Pi 3 ein schwarzes Viereck. Auf dem Pi 3 zeichnet Picasso96 den Mauszeiger jetzt wieder selbst, wie vor v1.21. Das hat dort immer einwandfrei funktioniert. Der Hardware-Mauszeiger bleibt auf Pi 4 und Pi 400, wo er richtig dargestellt wird.
+
 ## v1.24
 
 - **Mauszeiger auf dem Pi 3:** Der Hardware-Mauszeiger der RTG-Karte war auf dem Pi 3 ein schwarzes Viereck. Die durchsichtigen Pixel um den Zeiger herum wurden dort schwarz gezeichnet, weil die Bildebene ihre Durchsichtigkeit fest statt aus den Pixeln nahm. Jetzt ist der Rand durchsichtig wie auf dem Pi 4/400.

@@ -515,7 +515,8 @@ LONG rtgc_initcard(APTR bi)
     W(bi, BI_RGBFormats) = (UWORD)RGBFORMATS;
     L(bi, BI_MemoryClock) = 200000000u;
     ULONG fl = L(bi, BI_Flags) & 0xffff0000u;        /* the user's (tooltypes) */
-    fl |= BIF_NOMEMORYMODEMIX | BIF_GRANTDIRECTACCESS | BIF_INDISPLAYCHAIN | BIF_HARDWARESPRITE;
+    fl |= BIF_NOMEMORYMODEMIX | BIF_GRANTDIRECTACCESS | BIF_INDISPLAYCHAIN;
+    if (m->rtg.caps & BMHD_RTG_CAP_SPRITE) fl |= BIF_HARDWARESPRITE;   /* v1.25: Pi 4/400 only */
     L(bi, BI_Flags) = fl;
     for (int i = 0; i < 5; i++) {
         L(bi, BI_PixelClockCount + 4 * i) = 1;

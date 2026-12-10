@@ -55,7 +55,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   beim nächsten Start von selbst
 - RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
   installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit,
-  mit Hardware-Mauszeiger
+  mit Hardware-Mauszeiger (Pi 4/400)
 - Disketten-Turbo und Pi-Takt (100–60 %) im Menü, neue leere Festplatte
   (`.hdf`) direkt aus dem Menü anlegen
 - Bildschirmfoto mit **Druck** nach `amiga/scr`, eigenes Startbild aus

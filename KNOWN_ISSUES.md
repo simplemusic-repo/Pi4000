@@ -42,8 +42,9 @@
   Karten mit der alten FAT32-Datenpartition (bis v0.26) funktionieren weiter.
 - **WHDLoad und RTG (Picasso96):** die Kompatibilität ist je nach Spiel,
   Demo und Programm unterschiedlich. RTG läuft über die eingebaute Karte
-  uaegfx (Pi 3, Pi 4/400). Seit v1.21 hat sie einen Hardware-Mauszeiger
-  (eigene Bildebene, höchstens 64×64 Pixel). Rechtecke füllen, kopieren und
+  uaegfx (Pi 3, Pi 4/400). Auf Pi 4/400 hat sie seit v1.21 einen
+  Hardware-Mauszeiger (eigene Bildebene, höchstens 64×64 Pixel); auf dem Pi 3
+  zeichnet Picasso96 den Zeiger selbst. Rechtecke füllen, kopieren und
   Text zeichnen erledigt der Treiber selbst mit schnellen CPU-Schleifen
   (seit v0.84); einen eigenen Grafikchip-Blitter nutzt er nicht.
 - **Disketten-Turbo:** (F11 → Laufwerke, ab Werk an) beschleunigt nur, was

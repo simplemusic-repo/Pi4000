@@ -118,7 +118,7 @@ int main(int argc, char **argv)
     wr(STOPPC, 0x4afc, 2);
     /* the page as the kernel leaves it */
     wr(PAGE + 0, 0x424d4844u, 4);
-    wr(PAGE + 0x140, 0x52544731u, 4); wr(PAGE + 0x144, VRAM, 4); wr(PAGE + 0x148, 16u << 20, 4);
+    wr(PAGE + 0x140, 0x52544731u, 4); wr(PAGE + 0x144, VRAM, 4); wr(PAGE + 0x148, 16u << 20, 4); wr(PAGE + 0x184, 1, 4);   /* caps: hardware sprite (Pi 4) */
     wr(PAGE + 0x14c, 1920, 4); wr(PAGE + 0x150, 1080, 4);
     wr(PAGE + 0x15c, 1, 4);                       /* left on by the session before a reset */
     /* BoardInfo, ResolutionsList empty */
