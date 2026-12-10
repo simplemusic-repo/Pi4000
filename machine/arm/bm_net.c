@@ -159,6 +159,9 @@ static void frame_log(const char *dir, const uint8_t *e, uint32_t n)
         kprintf("[NET] %s %s %s %u.%u.%u.%u:%u -> %u.%u.%u.%u:%u%s\n", dir, to, pr == 6 ? "TCP" : pr == 17 ? "UDP" : pr == 1 ? "ICMP" : "IP",
                 ip[12], ip[13], ip[14], ip[15], sp, ip[16], ip[17], ip[18], ip[19], dp,
                 pr == 6 ? ((fl & 0x12) == 0x02 ? " SYN" : (fl & 0x12) == 0x12 ? " SYN-ACK" : "") : "");
+        if (pr == 17 && sp == 67)
+            kprintf("[NET]     DHCP answer from hardware address %02x:%02x:%02x:%02x:%02x:%02x\n",
+                    e[6], e[7], e[8], e[9], e[10], e[11]);
     } else {
         kprintf("[NET] %s %s type %04x, %u bytes\n", dir, to, et, n);
     }

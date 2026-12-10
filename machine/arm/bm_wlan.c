@@ -1767,8 +1767,9 @@ void bm_wlan_service(void)
         static uint64_t st_at;
         if (w_state == BM_WLAN_CONNECTED && t - st_at > 30000000) {
             st_at = t;
-            kprintf("[WLAN] %u s: frames in %u (data %u: broadcast %u, multicast %u), out %u, dropped %u/%u\n",
-                    (uint32_t)(t / 1000000), rx_frames, rx_data, rx_bcast, rx_mcast, tx_frames, rx_drops, tx_drops);
+            kprintf("[WLAN] %u s: frames in %u (data %u: broadcast %u, multicast %u), out %u, dropped %u/%u, credit %u/%u, SDIO errors %u\n",
+                    (uint32_t)(t / 1000000), rx_frames, rx_data, rx_bcast, rx_mcast, tx_frames, rx_drops, tx_drops,
+                    (unsigned)tx_seq, (unsigned)tx_max, sd_errs);
         }
     }
     if (w_state == BM_WLAN_JOINING) {
@@ -1796,6 +1797,19 @@ void bm_wlan_service(void)
                 uint8_t one[4]; put32(one, 1);
                 int rl = iovar_set("allmulti", one, 4);
                 kprintf("[WLAN] multicast: list %d, all %d\n", rm, rl);
+            }
+            /* radio power save off AGAIN after joining: with power save on,
+               the access point holds frames for us and they only came in
+               right after we had sent something (the log: an answer after
+               every own frame, nothing in between, the FritzBox's DHCP
+               answer lost) */
+            {
+                int rp = ioctl_set3(86, 0);
+                uint8_t pm[4] = { 0xff, 0xff, 0xff, 0xff };
+                int rg = ioctl_x(0, 85, 0, 0, pm, 4);
+                uint8_t z2[4]; put32(z2, 0);
+                int rc = iovar_set("mpc", z2, 4);
+                kprintf("[WLAN] power save: set %d, now %d (read %d), mpc off %d\n", rp, (int)get32(pm), rg, rc);
             }
             bm_net_link(1);
         } else if (join_fail || t - join_t > 20000000) {
