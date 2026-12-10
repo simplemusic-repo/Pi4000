@@ -16,6 +16,12 @@
 #include "bm_version.h"
 #include "aga_glue.h"
 
+/* 1 while WLAN is being tested (v1.28): amiga/sys/log.txt is written on
+   every start without making the file first. 0 for the release. */
+#ifndef BM_LOG_AUTO
+#define BM_LOG_AUTO 1
+#endif
+
 #define EV_N     4096u               /* power of two */
 #define TXT_CAP  (1024u * 1024u)     /* the file holds at most this much (v0.53: per-second core figures) */
 
@@ -379,7 +385,16 @@ void bm_log_service(void)
            start picture is up (bm_cfg_boot_late) - wait for it (a minute
            at most) instead of switching the log off for good */
         if (!bm_osd_sd_ok()) { if (t - t0 > hz * 60u) state = -1; return; }
-        if (bm_fat_find("amiga/sys/log.txt", &f) || f.is_dir) { state = -1; return; }
+        if (bm_fat_find("amiga/sys/log.txt", &f) || f.is_dir) {
+#if BM_LOG_AUTO
+            /* test builds: the log is on by itself - the file is made here */
+            extern int bm_sys_dir(void);
+            bm_sys_dir();
+            if (bm_fat_create("amiga/sys", "log.txt", 0, &f)) { state = -1; return; }
+#else
+            state = -1; return;
+#endif
+        }
         txt = tlsf_malloc(tlsf, TXT_CAP);
         if (!txt) { state = -1; return; }
         txt_len = 0;
