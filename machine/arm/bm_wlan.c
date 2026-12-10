@@ -1036,7 +1036,7 @@ static void tx_drain(void)
    4. Start, scan, join - a state machine on core 2
    ============================================================================ */
 
-enum { S_IDLE, S_PWR_LOW, S_PWR_HIGH, S_SDIO, S_CHIP, S_FW, S_NV, S_BOOT, S_F2, S_PROTO, S_RUN, S_FAIL };
+enum { S_IDLE, S_PWR_CFG, S_PWR_LOW, S_PWR_HIGH, S_SDIO, S_CHIP, S_FW, S_NV, S_BOOT, S_F2, S_PROTO, S_RUN, S_FAIL };
 static int st = S_IDLE;
 static uint64_t st_t;
 static uint8_t *fwb, *nvb;
@@ -1485,20 +1485,22 @@ int bm_wlan_scanning(void) { return scanning || w_want_scan || scan_again_at; }
 
 /* WL_ON through the firmware's mailbox: busy right after the start (the USB
    chip's code is loaded then), so up to three tries */
-static void wl_on(int on, int config)
+static int wl_on(int on, int config)
 {
     for (int k = 0; k < 3; k++) {
         int rc = config ? aga_fw_gpio_out(WL_ON_GPIO, (uint32_t)on) : aga_fw_gpio_set(WL_ON_GPIO, (uint32_t)on);
-        if (!rc) return;
+        if (!rc) return 0;
     }
     kprintf("[WLAN] WL_ON %d: the firmware did not answer\n", on);
+    return -1;
 }
-static int start_tries;
+static int start_tries, restarting, pwr_tries;
 /* the chip did not come up: once more from the start, with power off first */
 static int start_again(const char *why)
 {
-    if (start_tries++ >= 1) return 0;
+    if (start_tries++ >= 2) return 0;
     kprintf("[WLAN] %s - starting once more\n", why);
+    restarting = 1;
     if (fwb) { tlsf_free(tlsf, fwb); fwb = 0; }
     if (nvb) { tlsf_free(tlsf, nvb); nvb = 0; }
     wl_on(0, 0);
@@ -1544,13 +1546,33 @@ void bm_wlan_service(void)
         w_nnets = 0;
         w_state = BM_WLAN_STARTING;
         kprintf("[WLAN] starting\n");
-        wl_on(0, 1);
-        wl_on(0, 0);
+        if (!restarting) start_tries = 0;
+        restarting = 0;
+        pwr_tries = 0;
+        go(S_PWR_CFG);
+        return;
+    case S_PWR_CFG:
+        /* WL_ON through the firmware: right after the start the firmware is
+           busy (the USB chip's code) and does not answer - then again, every
+           half second, for up to 30 s, instead of going on with the chip
+           unpowered (that was "search only after a restart") */
+        if (pwr_tries && t - st_t < 500000) return;
+        if (wl_on(0, 1) || wl_on(0, 0)) {
+            if (++pwr_tries >= 60) { fail("WLAN-Chip laesst sich nicht einschalten"); return; }
+            st_t = t;
+            return;
+        }
+        pwr_tries = 0;
         go(S_PWR_LOW);
         return;
     case S_PWR_LOW:
-        if (t - st_t < 20000) return;
-        wl_on(1, 0);
+        if (t - st_t < (pwr_tries ? 500000u : 20000u)) return;
+        if (wl_on(1, 0)) {
+            if (++pwr_tries >= 60) { fail("WLAN-Chip laesst sich nicht einschalten"); return; }
+            st_t = t;                                           /* again in half a second */
+            return;
+        }
+        if (pwr_tries) kprintf("[WLAN] WL_ON after %d tries\n", pwr_tries);
         go(S_PWR_HIGH);
         return;
     case S_PWR_HIGH:
