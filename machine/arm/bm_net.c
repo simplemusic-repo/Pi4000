@@ -6,6 +6,7 @@
  * the clock from the internet (SNTP -> the A4000's clock, German time),
  * and a small web page to put files into amiga/rom, adf, hdf and hdd - and
  * nowhere else on the card.
+ * The SMB share and the Windows / Mac network visibility: bm_netsvc.c.
  *
  * Everything here runs on core 2, the core that already does every other
  * card access - so a file from the network and the Amiga's own disk
@@ -117,6 +118,8 @@ static uint64_t days_from_civil(int y, int m, int d)
     int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return (uint64_t)((int64_t)era * 146097 + doe - 719468);
 }
+static uint64_t utc_base;                    /* UTC seconds at utc_ms, 0 = not known yet */
+static uint32_t utc_ms;
 void bm_net_sntp_set(unsigned long sec)
 {
     uint64_t u = (uint64_t)sec;
@@ -126,6 +129,7 @@ void bm_net_sntp_set(unsigned long sec)
     uint64_t s_end = days_from_civil(y, 10, last_sunday(y, 10)) * 86400u + 3600u;
     int off = (u >= s_start && u < s_end) ? 7200 : 3600;
     kprintf("[NET] time from the internet: %u (UTC+%d h)\n", (uint32_t)u, off / 3600);
+    utc_base = u; utc_ms = bm_wlan_ms();
     bm_rtc_set_unix(u + (uint64_t)off);
 }
 
@@ -164,12 +168,22 @@ static void eth_in(const uint8_t *d, uint32_t n)
 
 static void http_start(void);
 static int sntp_on, mdns_on;
+extern void bm_netsvc_start(void);           /* bm_netsvc.c: SMB, WS-Discovery, LLMNR */
+extern void bm_netsvc_addr(void);
+extern void bm_netsvc_poll(void);
+
+static void devinfo_txt(struct mdns_service *s, void *u)
+{
+    (void)u;
+    mdns_resp_add_service_txtitem(s, "model=Xserve", 12);   /* the Finder's server icon */
+}
 
 static void status_cb(struct netif *n)
 {
     if (!ip4_addr_isany_val(*netif_ip4_addr(n))) {
         kprintf("[NET] address %s\n", ip4addr_ntoa(netif_ip4_addr(n)));
         if (mdns_on) mdns_resp_announce(n);
+        bm_netsvc_addr();
         if (!sntp_on) {
             sntp_setoperatingmode(SNTP_OPMODE_POLL);
             sntp_setservername(0, "pool.ntp.org");
@@ -197,10 +211,13 @@ static void link_apply(int up)
             mdns_resp_init();
             if (mdns_resp_add_netif(&nif, "pi4000") == ERR_OK) {
                 mdns_resp_add_service(&nif, "Pi4000", "_http", DNSSD_PROTO_TCP, 80, 0, 0);
+                mdns_resp_add_service(&nif, "Pi4000", "_smb", DNSSD_PROTO_TCP, 445, 0, 0);
+                mdns_resp_add_service(&nif, "Pi4000", "_device-info", DNSSD_PROTO_TCP, 0, devinfo_txt, 0);
                 mdns_on = 1;
             }
             netbiosns_init();
             http_start();
+            bm_netsvc_start();
         }
         netif_set_up(&nif);
         netif_set_link_up(&nif);
@@ -228,7 +245,7 @@ int bm_net_ip(char *out)
 /* ---- settings: amiga/sys/wlan.txt ------------------------------------------- */
 
 static volatile int cfg_on = -1;
-static char cfg_ssid[33], cfg_pw[65];
+static char cfg_ssid[33], cfg_pw[65], cfg_smbpw[65] = "amiga";
 static volatile int cfg_dirty;
 
 static void cfg_load(void)
@@ -251,13 +268,15 @@ static void cfg_load(void)
         if (!strncmp(l, "an=", 3)) cfg_on = l[3] == '1' || l[3] == 'j' || l[3] == 'y';
         else if (!strncmp(l, "ssid=", 5)) { int i = 0; while (l[5 + i] && i < 32) { cfg_ssid[i] = l[5 + i]; i++; } cfg_ssid[i] = 0; }
         else if (!strncmp(l, "passwort=", 9)) { int i = 0; while (l[9 + i] && i < 64) { cfg_pw[i] = l[9 + i]; i++; } cfg_pw[i] = 0; }
+        else if (!strncmp(l, "smb_passwort=", 13) && l[13]) { int i = 0; while (l[13 + i] && i < 64) { cfg_smbpw[i] = l[13 + i]; i++; } cfg_smbpw[i] = 0; }
     }
 }
 static void cfg_write(void)
 {
-    char b[256];
+    char b[384];
     int n = 0;
-    const char *parts[] = { "an=", cfg_on > 0 ? "1" : "0", "\r\nssid=", cfg_ssid, "\r\npasswort=", cfg_pw, "\r\n" };
+    const char *parts[] = { "an=", cfg_on > 0 ? "1" : "0", "\r\nssid=", cfg_ssid, "\r\npasswort=", cfg_pw,
+                            "\r\nsmb_passwort=", cfg_smbpw, "\r\n" };
     for (unsigned k = 0; k < sizeof parts / sizeof parts[0]; k++)
         for (const char *s = parts[k]; *s && n < (int)sizeof b - 1; s++) b[n++] = *s;
     bm_file_t f;
@@ -269,6 +288,7 @@ static void cfg_write(void)
     if (bm_fat_rewrite(&f, b, (uint32_t)n)) kprintf("[NET] amiga/sys/wlan.txt: could not write\n");
 }
 int bm_wlan_cfg_on(void) { return cfg_on > 0; }
+const char *bm_net_smb_password(void) { return cfg_smbpw; }
 void bm_wlan_cfg_set_on(int on)
 {
     cfg_on = on ? 1 : 0;
@@ -367,6 +387,15 @@ static int in_use(const char *path)
     for (int u = 0; u < 8; u++) { const char *p = bm_hd_unit_path(u); if (p && p[0] && ieq(p, path)) return 1; }
     for (int d = 0; d < 4; d++) { const char *p = bm_flp_path(d); if (p && p[0] && ieq(p, path)) return 1; }
     return 0;
+}
+
+/* what the SMB server (bm_smb.c) asks of us */
+int bm_smb_in_use(const char *path) { return in_use(path); }
+uint32_t bm_smb_random(void) { return bm_net_rand(); }
+const char *bm_smb_password(void) { return cfg_smbpw; }
+uint64_t bm_smb_unix_now(void)
+{
+    return utc_base ? utc_base + (uint32_t)(bm_wlan_ms() - utc_ms) / 1000u : 0;
 }
 
 /* "adf/Games/x.adf" -> "amiga/adf/Games/x.adf", only below rom, adf, hdf, hdd */
@@ -524,6 +553,23 @@ static int query(const char *target, const char *key, char *out, int max)
                 else out[o++] = *q++;
             }
             out[o] = 0;
+            /* the browser sends UTF-8, the card keeps Latin-1 names (bm_fat) */
+            unsigned char *u = (unsigned char *)out;
+            int r = 0, w = 0;
+            while (u[r]) {
+                unsigned c = u[r];
+                if (c < 0x80) { u[w++] = (unsigned char)c; r++; }
+                else if ((c & 0xe0) == 0xc0 && (u[r + 1] & 0xc0) == 0x80) {
+                    unsigned v = ((c & 0x1f) << 6) | (u[r + 1] & 0x3f);
+                    u[w++] = v < 0x100 ? (unsigned char)v : '_';
+                    r += 2;
+                } else {                                     /* beyond Latin-1 */
+                    r++;
+                    while ((u[r] & 0xc0) == 0x80) r++;
+                    u[w++] = '_';
+                }
+            }
+            u[w] = 0;
             return 0;
         }
         while (*q && *q != '&') q++;
@@ -550,6 +596,11 @@ static int list_cb(const bm_file_t *f, void *ctx)
     for (const char *s = f->name; *s; s++) {
         if (*s == '"' || *s == '\\') { char e[2] = { '\\', *s }; jput(j, e, 2); }
         else if ((unsigned char)*s < 32) jput(j, " ", 1);
+        else if ((unsigned char)*s >= 0x80) {               /* Latin-1 on the card -> UTF-8 */
+            unsigned char c = (unsigned char)*s;
+            char e[2] = { (char)(0xc0 | (c >> 6)), (char)(0x80 | (c & 0x3f)) };
+            jput(j, e, 2);
+        }
         else jput(j, s, 1);
     }
     char num[40];
@@ -841,4 +892,5 @@ void bm_net_service(void)
     if (lr >= 0) { link_req = -1; link_apply(lr); }
     static uint32_t tt;
     if (t - tt >= 5) { tt = t; sys_check_timeouts(); }
+    bm_netsvc_poll();
 }

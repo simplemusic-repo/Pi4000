@@ -46,7 +46,7 @@
 #define LWIP_TCP_KEEPALIVE          1
 
 #define LWIP_MDNS_RESPONDER         1
-#define MDNS_MAX_SERVICES           2
+#define MDNS_MAX_SERVICES           4
 #define LWIP_NETBIOS_RESPOND_NAME_QUERY 1
 
 #define SNTP_SERVER_DNS             1

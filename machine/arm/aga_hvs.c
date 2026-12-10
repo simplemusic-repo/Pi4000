@@ -2004,7 +2004,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
-       OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR,
+       OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -2018,7 +2018,7 @@ static const char *const osd_label[OI_N] = {
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
-    "WLAN", "Network", "Status", "File page",
+    "WLAN", "Network", "Status", "File page", "Share", "Share password",
     "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth", "WLAN",
 };
@@ -2033,7 +2033,7 @@ static const char *const osd_label_de[OI_N] = {
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
-    "WLAN", "Netzwerk", "Status", "Dateiseite",
+    "WLAN", "Netzwerk", "Status", "Dateiseite", "Freigabe", "Freigabe-Passwort",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth", "WLAN",
 };
@@ -2050,7 +2050,7 @@ static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, O
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM, OI_EMURAM };
-static const uint8_t osd_list_wlan[] = { OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR };   /* v1.28 */   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
+static const uint8_t osd_list_wlan[] = { OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW };   /* v1.28 */   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
@@ -2574,6 +2574,12 @@ static void osd_value_text(int item, char *buf)
         *p = 0;
         return;
     }
+    case OI_WLAN_SMB: {                                  /* Windows Explorer / Mac Finder */
+        char ip[16];
+        s = bm_net_ip(ip) ? "\\\\PI4000\\amiga" : "-";
+        break;
+    }
+    case OI_WLAN_SMBPW: { extern const char *bm_net_smb_password(void); s = bm_net_smb_password(); break; }
     case OI_LANG: s = osd_en() ? "English" : "Deutsch"; break;
     case OI_AUDIO_OUT: {
         extern int bm_osd_audio_out(void);
@@ -2922,7 +2928,7 @@ static void osd_change(int item, int dir)
     case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;
     case OI_BT_STATE: return;
     case OI_WLAN_ON: bm_wlan_cfg_set_on(!bm_wlan_cfg_on()); return;
-    case OI_WLAN_NET: case OI_WLAN_STATE: case OI_WLAN_ADDR: return;
+    case OI_WLAN_NET: case OI_WLAN_STATE: case OI_WLAN_ADDR: case OI_WLAN_SMB: case OI_WLAN_SMBPW: return;
     case OI_BT_SCAN: { extern void bm_bt_scan(void); extern int bm_bt_scanning(void); if (!bm_bt_scanning()) bm_bt_scan(); return; }
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
@@ -3257,7 +3263,7 @@ static void osd_enter(void)
     if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ || it == OI_FASTRAM || it == OI_EMURAM) return;
     if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
     if (it == OI_WLAN_NET) { wlan_open_list(); return; }
-    if (it == OI_WLAN_STATE || it == OI_WLAN_ADDR) return;
+    if (it == OI_WLAN_STATE || it == OI_WLAN_ADDR || it == OI_WLAN_SMB || it == OI_WLAN_SMBPW) return;
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
     else osd_change(it, +1);
@@ -4305,7 +4311,8 @@ static void osd_draw(const struct osd_fb *f)
                    Fast RAM, ...) greyed and without the < > */
                 int ro = it == OI_CPU || it == OI_FASTRAM || it == OI_EMURAM || it == OI_HDINFO || it == OI_KBINFO ||
                          it == OI_KBTIME || it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP ||
-                         it == OI_PI_MHZ || it == OI_BT_STATE || it == OI_WLAN_NET || it == OI_WLAN_STATE || it == OI_WLAN_ADDR;
+                         it == OI_PI_MHZ || it == OI_BT_STATE || it == OI_WLAN_NET || it == OI_WLAN_STATE || it == OI_WLAN_ADDR ||
+                         it == OI_WLAN_SMB || it == OI_WLAN_SMBPW;
                 int k = 0, maxv = rcols - lab - 4;
                 if (maxv < 4) maxv = 4;
                 if (!ro) { vv[k++] = '<'; vv[k++] = ' '; }

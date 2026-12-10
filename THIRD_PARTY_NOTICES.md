@@ -66,6 +66,10 @@ folgende Mitwirkende und Quellen, die hier erhalten und ergänzt werden:
 - **lwIP** (v1.28): Swedish Institute of Computer Science, Adam Dunkels und
   Mitwirkende; BSD-lizenzierter TCP/IP-Stack für das WLAN, unverändert unter
   `machine/arm/ext/lwip` (Lizenz in `machine/arm/ext/lwip/COPYING`).
+- **Netzwerkfreigabe** (v1.28): SMB2-Server (`machine/arm/bm_smb.c`), MD4/MD5/
+  SHA-256/RC4 (`machine/arm/bm_crypto.c`) und WS-Discovery (`bm_netsvc.c`) sind
+  eigene Pi4000-Neuschreibungen nach den offenen Microsoft-Spezifikationen
+  [MS-SMB2], [MS-NLMP], [MS-SRVS] und den RFCs 1320/1321/6234; kein fremder Code.
 - **WLAN-Firmware** (v1.28): Cypress/Infineon und Synaptics, unveränderte
   Binärdateien aus RPi-Distro/firmware-nonfree, nur umbenannt; die Lizenz liegt
   im Image unter `amiga/wlan/LICENCE.txt` (im Repo `image/wlan/LICENCE.txt`).

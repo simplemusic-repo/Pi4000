@@ -16,6 +16,14 @@
   `amiga/rom`, `adf`, `hdf` und `hdd` ablegen, ändern und löschen; ein
   eingebundenes HDF und eine eingelegte Diskette sind gesperrt. Ein abgebrochener
   Upload hinterlässt eine unvollständige Datei. Noch wenig getestet.
+- **Netzwerkfreigabe (seit v1.28, neu):** SMB 2.1 mit Anmeldung (Benutzername
+  beliebig, Passwort `amiga`, änderbar über `smb_passwort=` in
+  `amiga/sys/wlan.txt`). Windows 11 verlangt die Anmeldung, „Gast“ geht dort
+  nicht. Kein SMB 1, keine Verschlüsselung der Übertragung – nur im eigenen
+  Heimnetz benutzen. Der Explorer aktualisiert die Ansicht nicht von selbst,
+  wenn sich auf der Karte etwas ändert (F5 drücken). Unter „Netzwerk“ erscheint
+  der Pi bei Windows nur, wenn dort die Netzwerkerkennung eingeschaltet ist
+  (privates Netzwerk); sonst `\\PI4000\amiga` direkt in die Adresszeile tippen.
 - **USB-Soundkarte (seit v1.22):** nur auf Pi 4/400, nur Geräte nach USB Audio
   Class 1 (die meisten USB-Sticks und kleinen Soundkarten) mit 16 Bit Stereo
   und 48 oder 44,1 kHz. Die Karte muss beim Start eingesteckt sein oder wird

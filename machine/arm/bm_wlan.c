@@ -1070,6 +1070,9 @@ static int proto_init(void)
     const int evs[] = { EV_SET_SSID, EV_DEAUTH, EV_DEAUTH_IND, EV_DISASSOC, EV_DISASSOC_IND, EV_LINK, EV_PSK_SUP, EV_ESCAN };
     for (unsigned i = 0; i < sizeof evs / sizeof evs[0]; i++) ev[evs[i] / 8] |= (uint8_t)(1u << (evs[i] % 8));
     if (iovar_set("event_msgs", ev, sizeof ev)) kprintf("[WLAN] event mask refused\n");
+    /* every multicast frame to us: mDNS (Mac Finder, pi4000.local),
+       WS-Discovery (Windows "Netzwerk"), NetBIOS broadcasts */
+    if (iovar_set_int("allmulti", 1)) kprintf("[WLAN] allmulti refused\n");
     ioctl_set_int(86, 0);                                       /* PM off: answers at once */
     if (ioctl_set_int(2, 1)) { kprintf("[WLAN] UP refused\n"); return -1; }
     return 0;

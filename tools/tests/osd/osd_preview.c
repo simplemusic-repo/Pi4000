@@ -17,7 +17,7 @@ int bm_flp_at_root(void){return 1;} const char *bm_flp_dir(void){return "adf";} 
 static bm_wlan_net_t wn[5]={{"FRITZ!Box 7590 XY",-48,1,6},{"Telekom-AB12",-62,1,1},{"Nachbars WLAN",-71,1,11},{"Cafe Gast",-80,0,1},{"Vodafone-0815",-83,1,6}};
 int bm_wlan_count(void){return 5;} const bm_wlan_net_t *bm_wlan_net(int i){return i>=0&&i<5?&wn[i]:0;}
 int bm_wlan_state(void){return BM_WLAN_CONNECTED;} const char *bm_wlan_ssid(void){return "FRITZ!Box 7590 XY";}
-int bm_net_ip(char *o){strcpy(o,"192.168.178.42");return 1;} int bm_wlan_cfg_on(void){return 1;}
+int bm_net_ip(char *o){strcpy(o,"192.168.178.42");return 1;} const char *bm_net_smb_password(void){return "amiga";} int bm_wlan_cfg_on(void){return 1;}
 const char *bm_wlan_error(void){return "";} int bm_wlan_scanning(void){return 0;}
 static uint32_t img[800*286];
 static void dump(const char *fn, int sx, int sy){

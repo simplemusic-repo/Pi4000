@@ -622,9 +622,13 @@ if(AGA_PISTORM)
         target_sources(Emu68.elf PRIVATE
             ${AGA_PISTORM}/arm/bm_wlan.c
             ${AGA_PISTORM}/arm/bm_net.c
+            ${AGA_PISTORM}/arm/bm_netsvc.c
+            ${AGA_PISTORM}/arm/bm_smb.c
+            ${AGA_PISTORM}/arm/bm_crypto.c
             ${PI4000_LWIP_SRC})
         target_include_directories(Emu68.elf PRIVATE ${PI4000_LWIP}/port ${PI4000_LWIP}/src/include)
         set_source_files_properties(${AGA_PISTORM}/arm/bm_wlan.c ${AGA_PISTORM}/arm/bm_net.c
+            ${AGA_PISTORM}/arm/bm_netsvc.c ${AGA_PISTORM}/arm/bm_smb.c ${AGA_PISTORM}/arm/bm_crypto.c
             PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         set_source_files_properties(${PI4000_LWIP_SRC}
             PROPERTIES COMPILE_FLAGS "-Wno-error -w -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
