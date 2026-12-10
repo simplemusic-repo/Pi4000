@@ -1758,6 +1758,21 @@ void bm_wlan_service(void)
             /* the firmware must not answer ARP itself (it does not know our
                address): every ARP request goes to lwIP */
             { uint8_t z[4]; put32(z, 0); int ra = iovar_set("arpoe", z, 4); if (ra) kprintf("[WLAN] arpoe: %d\n", ra); }
+            /* multicast: mDNS (Mac Finder), WS-Discovery/SSDP (Windows "Netzwerk"),
+               LLMNR, all hosts - set while up, as Linux does; allmulti alone
+               before UP did not let any through (multicast 0 in the counter) */
+            {
+                static const uint8_t g[5][6] = { { 1, 0, 0x5e, 0, 0, 0xfb }, { 1, 0, 0x5e, 0x7f, 0xff, 0xfa },
+                                                 { 1, 0, 0x5e, 0, 0, 0xfc }, { 1, 0, 0x5e, 0, 0, 1 },
+                                                 { 1, 0, 0x5e, 0, 0, 0xfb } };
+                uint8_t ml[4 + 5 * 6];
+                put32(ml, 4);
+                for (int i = 0; i < 4; i++) memcpy(ml + 4 + 6 * i, g[i], 6);
+                int rm = iovar_set("mcast_list", ml, 4 + 4 * 6);
+                uint8_t one[4]; put32(one, 1);
+                int rl = iovar_set("allmulti", one, 4);
+                kprintf("[WLAN] multicast: list %d, all %d\n", rm, rl);
+            }
             bm_net_link(1);
         } else if (join_fail || t - join_t > 20000000) {
             kprintf("[WLAN] join failed (%d)\n", join_fail);

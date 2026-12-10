@@ -182,7 +182,11 @@ static void status_cb(struct netif *n)
 {
     if (ip4_addr_isany_val(*netif_ip4_addr(n))) kprintf("[NET] %u s: address gone (DHCP starts over)\n", sys_now() / 1000);
     if (!ip4_addr_isany_val(*netif_ip4_addr(n))) {
-        kprintf("[NET] %u s: address %s\n", sys_now() / 1000, ip4addr_ntoa(netif_ip4_addr(n)));
+        {
+            struct dhcp *d = netif_dhcp_data(n);
+            kprintf("[NET] %u s: address %s (lease %u s)\n", sys_now() / 1000, ip4addr_ntoa(netif_ip4_addr(n)),
+                    d ? (unsigned)d->offered_t0_lease : 0u);
+        }
         if (mdns_on) mdns_resp_announce(n);
         bm_netsvc_addr();
         if (!sntp_on) {

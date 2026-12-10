@@ -62,6 +62,25 @@ extern void bm_net_sntp_set(unsigned long sec);
 #define LWIP_NETIF_TX_SINGLE_PBUF   1
 
 
+/* DHCP times: a lease shorter than 10 minutes (or none at all, which
+   lwIP turns into "1 minute") is taken as 10 minutes - the address went
+   away and came back every minute, and Windows/Mac lost the Pi each time */
+#define DHCP_DEFINE_CUSTOM_TIMEOUTS 1
+#define DHCP_COARSE_TIMER_SECS 60
+#define DHCP_COARSE_TIMER_MSECS (DHCP_COARSE_TIMER_SECS * 1000UL)
+#define DHCP_FINE_TIMER_MSECS 500
+#define BM_DHCP_MIN(x) ((x) < 600 ? 600 : (x))
+#define SET_TIMEOUT_FROM_OFFERED(result, offered, min, max) do { \
+  u32_t timeout = (BM_DHCP_MIN(offered) + DHCP_COARSE_TIMER_SECS / 2) / DHCP_COARSE_TIMER_SECS; \
+  if (timeout > max) timeout = max; \
+  if (timeout == min) timeout = 1; \
+  result = (dhcp_timeout_t)timeout; } while (0)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T0_LEASE(res, dhcp)  SET_TIMEOUT_FROM_OFFERED(res, (dhcp)->offered_t0_lease, 0, 0xffff)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T1_RENEW(res, dhcp)  SET_TIMEOUT_FROM_OFFERED(res, (dhcp)->offered_t1_renew, 0, 0xffff)
+#define DHCP_SET_TIMEOUT_FROM_OFFERED_T2_REBIND(res, dhcp) SET_TIMEOUT_FROM_OFFERED(res, (dhcp)->offered_t2_rebind, 0, 0xffff)
+#define DHCP_NEXT_TIMEOUT_THRESHOLD ((60 + DHCP_COARSE_TIMER_SECS / 2) / DHCP_COARSE_TIMER_SECS)
+#define DHCP_REQUEST_BACKOFF_SEQUENCE(tries)   (u16_t)(( (tries) < 6 ? 1 << (tries) : 60) * 1000)
+
 #define NETBIOS_LWIP_NAME "PI4000"
 #define LWIP_MDNS_SEARCH 0
 #endif
