@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.22
+
+- **USB-Soundkarte (Pi 4/400):** Eine eingesteckte USB-Soundkarte (USB Audio Class 1, 16 Bit Stereo, 48 oder 44,1 kHz) wird erkannt. Erst dann bietet das F11-Menü unter Ton → Ausgabe zusätzlich „USB“ an. Gewählt bekommt sie dieselbe Mischung wie HDMI (mit Lautstärke und Effekten), HDMI bleibt dabei stumm. Die Wahl wird gespeichert; fehlt die Karte beim nächsten Start, kommt der Ton wieder über HDMI.
+- **RTG mit Vertikal-Sync:** Die Grafikkarte uaegfx wartet bei „WaitVerticalSync“ jetzt wirklich auf den Austastbereich des HDMI-Bildes und meldet ihn über „GetVSyncState“. Programme, die sich nach dem Bildaufbau richten, zeichnen und blättern damit im Takt des Bildschirms.
+
 ## v1.21
 
 - **Hardware-Mauszeiger für RTG (Picasso96):** Die eingebaute Grafikkarte uaegfx meldet jetzt einen Hardware-Sprite. Picasso96 zeichnet den Mauszeiger nicht mehr selbst in den Bildschirmspeicher und muss beim Bewegen nichts mehr wiederherstellen. Der Zeiger liegt als eigene Bildebene über dem RTG-Bild, unter dem Menü, mit bis zu 64×64 Pixeln und drei Farben, auf Pi 3 und Pi 4/400. „Großer Mauszeiger“ und „hochauflösender Mauszeiger“ aus den Picasso96-Einstellungen werden beachtet.

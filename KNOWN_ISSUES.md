@@ -9,6 +9,12 @@
   nicht; das Datum neuer Dateien kommt von der Uhr des Amiga. Dateien über 4 GB in einem
   Ordner kann AmigaOS nicht öffnen (als `.hdf` geht es).
 - **Ton über die Klinke:** nur auf dem Pi 3.
+- **USB-Soundkarte (seit v1.22):** nur auf Pi 4/400, nur Geräte nach USB Audio
+  Class 1 (die meisten USB-Sticks und kleinen Soundkarten) mit 16 Bit Stereo
+  und 48 oder 44,1 kHz. Die Karte muss beim Start eingesteckt sein oder wird
+  innerhalb von zwei Sekunden nach dem Einstecken erkannt. Der Ton läuft über
+  dieselbe Mischung wie HDMI; ist HDMI-Ton am Monitor gar nicht verfügbar,
+  kann auch die USB-Karte stumm bleiben. Noch wenig getestet.
 - **Manche Monitore und 50 Hz:** Einige PC-Monitore nehmen ein 50-Hz-Signal
   an, zeigen es aber intern mit 60 Hz. Dann ruckeln scrollende Spiele, obwohl
   Pi4000 gleichmäßig 50 Bilder pro Sekunde liefert. So verhält sich zum Beispiel

@@ -2297,7 +2297,12 @@ static void osd_value_text(int item, char *buf)
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
         return;
     case OI_LANG: s = osd_en() ? "English" : "Deutsch"; break;
-    case OI_AUDIO_OUT: s = bm_osd_audio_jack() ? (osd_en() ? "Jack" : "Klinke") : "HDMI"; break;
+    case OI_AUDIO_OUT: {
+        extern int bm_osd_audio_out(void);
+        int o = bm_osd_audio_out();
+        s = o == 2 ? "USB" : o == 1 ? (osd_en() ? "Jack" : "Klinke") : "HDMI";
+        break;
+    }
     case OI_KBJOY: {
         static const char *const de[4] = { "Aus", "Pfeile+Strg", "Ziffernbl.+0", "WASD+Alt" };
         static const char *const en[4] = { "Off", "Arrows+Ctrl", "Keypad+0", "WASD+Alt" };
@@ -2610,7 +2615,15 @@ static void osd_change(int item, int dir)
     case OI_CHIPRAM: bm_osd_chip_step(dir); return;
     case OI_FASTRAM: return;                    /* Pi4000: only shown - always the most */
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
-    case OI_AUDIO_OUT: bm_osd_audio_jack_set(!bm_osd_audio_jack()); return;
+    case OI_AUDIO_OUT: {   /* v1.22: HDMI, Klinke, USB - USB only with a USB sound device there */
+        extern int bm_osd_audio_out(void);
+        extern void bm_osd_audio_out_set(int v);
+        extern volatile int aga_usb_audio_present;
+        int n = aga_usb_audio_present ? 3 : 2, o = bm_osd_audio_out();
+        if (o >= n) o = 0;
+        bm_osd_audio_out_set((o + n + (dir < 0 ? -1 : 1)) % n);
+        return;
+    }
     case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
     case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
     case OI_HDINFO: case OI_KBINFO: case OI_KBTIME: return;

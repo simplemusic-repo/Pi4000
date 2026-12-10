@@ -1065,6 +1065,34 @@ static volatile int32_t hdmi_gain16 = 1 << 16;   /* Pi4000: Standard 100 % */
 static volatile int hdmi_volume_step = 0;          /* Pi4000: Standard 100 % */
 /* BM-Amiga: sound on the headphone jack instead (aga_pwm.c) - HDMI silent */
 static volatile int hdmi_muted;
+
+/* ---- v1.22: sound for a USB sound device (Pi 4/400, bm_xhci.c) -----------
+   The same mix HDMI gets, after volume and effects, as 16-bit stereo at the
+   HDMI rate into one more ring; the USB side takes it from there at its own
+   pace (and rate). While USB plays, HDMI gets silence. ua_on: the USB side
+   runs (a device is there and chosen); ua_present: one was found. */
+#define UA_RING 8192u                                    /* frames: 170 ms at 48 kHz */
+static int16_t ua_pcm[2 * UA_RING];
+static volatile uint32_t ua_wr, ua_rd;
+static volatile int ua_on;
+volatile int aga_usb_audio_present;
+void aga_usb_audio_run(int on) { if (on && !ua_on) ua_rd = ua_wr; __atomic_store_n(&ua_on, on ? 1 : 0, __ATOMIC_RELEASE); }
+int  aga_usb_audio_running(void) { return ua_on; }
+uint32_t aga_usb_audio_rate(void) { return rate_hz[rate_i]; }
+uint32_t aga_usb_audio_fill(void) { return __atomic_load_n(&ua_wr, __ATOMIC_ACQUIRE) - ua_rd; }
+/* up to n frames, interleaved L/R; returns how many */
+uint32_t aga_usb_audio_take(int16_t *d, uint32_t n)
+{
+    uint32_t have = __atomic_load_n(&ua_wr, __ATOMIC_ACQUIRE) - ua_rd;
+    if (have > UA_RING) { ua_rd = ua_wr - UA_RING / 2; have = UA_RING / 2; }   /* overrun: drop the oldest */
+    if (n > have) n = have;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t k = (ua_rd + i) & (UA_RING - 1u);
+        d[2 * i] = ua_pcm[2 * k]; d[2 * i + 1] = ua_pcm[2 * k + 1];
+    }
+    __atomic_store_n(&ua_rd, ua_rd + n, __ATOMIC_RELEASE);
+    return n;
+}
 void aga_hdmi_mute(int on) { __atomic_store_n(&hdmi_muted, on ? 1 : 0, __ATOMIC_RELEASE); }
 int32_t aga_hdmi_gain16(void) { return __atomic_load_n(&hdmi_gain16, __ATOMIC_ACQUIRE); }
 int aga_hdmi_volume_get(void)
@@ -1667,6 +1695,13 @@ static inline void feed_emit(struct feed *f, int32_t pl, int32_t pr)
         uint32_t al = (uint32_t)(ml < 0 ? -ml : ml), ar = (uint32_t)(mr < 0 ? -mr : mr);
         if (al > mon_pk_l) mon_pk_l = al;
         if (ar > mon_pk_r) mon_pk_r = ar;
+    }
+    if (ua_on) {                                         /* v1.22: the USB sound device's share */
+        uint32_t k = ua_wr & (UA_RING - 1u);
+        ua_pcm[2 * k] = (int16_t)(l >> 8);
+        ua_pcm[2 * k + 1] = (int16_t)(r >> 8);
+        __atomic_store_n(&ua_wr, ua_wr + 1, __ATOMIC_RELEASE);
+        l = r = 0;                                       /* HDMI silent meanwhile */
     }
     put_frame(wpos, l, r);
     if (++wpos >= ring_frames) wpos = 0;

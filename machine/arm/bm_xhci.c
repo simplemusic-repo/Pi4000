@@ -216,6 +216,7 @@ static void vl805_notify(void)
 #define TRB_SETUP      2
 #define TRB_DATA       3
 #define TRB_STATUS     4
+#define TRB_ISOCH      5
 #define TRB_LINK       6
 #define TRB_ENABLE_SLOT 9
 #define TRB_ADDRESS    11
@@ -297,6 +298,8 @@ static void hid_queue(struct hidep *e)
     ring_db((uint32_t)e->slot, (uint32_t)e->dci);
 }
 
+static void ua_event(uint32_t slot, uint32_t dci, uint32_t code, uint64_t trb);
+
 /* events that come while we wait for one thing: reports go on */
 static void evt_other(volatile uint32_t *e)
 {
@@ -304,6 +307,7 @@ static void evt_other(volatile uint32_t *e)
     if (type == TRB_EV_TRANSFER) {
         uint32_t slot = get(&e[3]) >> 24, dci = (get(&e[3]) >> 16) & 0x1f;
         uint32_t code = get(&e[2]) >> 24, left = get(&e[2]) & 0xffffff;
+        ua_event(slot, dci, code, get(&e[0]) | ((uint64_t)get(&e[1]) << 32));
         for (int i = 0; i < neps; i++)
             if (eps[i].slot == (int)slot && eps[i].dci == (int)dci) {
                 if (code == 1 || code == 13) hid_report(&eps[i], eps[i].buf, eps[i].mps - (left < eps[i].mps ? left : eps[i].mps));
@@ -386,6 +390,184 @@ static uint8_t *scratch;                     /* descriptors land here */
 /* a device on a root port, or behind a hub (route: the hub ports, 4 bits a
    tier; tt_*: the high-speed hub that translates for a full/low-speed one) */
 static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int tt_port, int depth);
+
+/* ---- v1.22: a USB sound device (USB Audio Class 1) ----------------------
+   Sticks and small boxes: an AudioStreaming interface whose alternate
+   setting has an isochronous OUT endpoint taking 16-bit stereo PCM at 48 or
+   44.1 kHz. Found at plug-in: the menu then offers "USB" under Ton - Ausgabe.
+   Chosen: the same mix as HDMI (aga_hdmi.c's USB ring), one isochronous
+   transfer a millisecond, 8 queued. The ring fills at the HDMI clock and
+   empties at the USB one, so each packet carries one frame more or less
+   when the ring drifts from 12 ms; another rate than HDMI's is resampled
+   (linear). Only the first such device; on its own slot, nothing else on
+   it is used (its volume buttons neither). */
+extern volatile int aga_usb_audio_present;
+extern void aga_usb_audio_run(int on);
+extern uint32_t aga_usb_audio_rate(void), aga_usb_audio_fill(void), aga_usb_audio_take(int16_t *d, uint32_t n);
+extern int bm_osd_audio_usb(void);
+#define UA_BUFS  16u
+#define UA_QUEUE 8u
+static struct {
+    int found, slot, dci, itf, alt, ep, speed;
+    uint32_t mps, rate, ival;
+    struct dev d;
+    struct ring r;
+    uint8_t *buf[UA_BUFS];
+    uint32_t next, inflight, acc;
+    int on, primed;
+    uint32_t in_rate, ph;                                            /* resampling: 16.16 phase */
+    int16_t last[2], nxt[2];
+    uint32_t under, events;
+} ua;
+
+static int ua_probe(struct dev *d, const uint8_t *c, uint32_t total, uint8_t cfgval, uint32_t route, int tt_slot)
+{
+    if (ua.found) return 0;
+    int itf = -1, alt = 0, as = 0, ok = 0, best_itf = -1, best_alt = 0, best_ep = 0;
+    uint32_t best_mps = 0, best_ival = 1, rate_ok = 0, best_rates = 0, chans = 0, bits = 0;
+    uint32_t want = aga_usb_audio_rate();
+    for (uint32_t o = 0; o + 2 <= total && c[o] >= 2; o += c[o]) {
+        const uint8_t *x = c + o;
+        if (x[1] == 4 && x[0] >= 9) {                                /* interface */
+            itf = x[2]; alt = x[3];
+            as = x[5] == 1 && x[6] == 2 && x[7] == 0;                /* audio, streaming, UAC 1 */
+            ok = 0; rate_ok = 0; chans = bits = 0;
+        } else if (as && x[1] == 0x24 && x[2] == 2 && x[0] >= 8 && x[3] == 1) {   /* FORMAT_TYPE I */
+            chans = x[4]; bits = x[6];
+            uint32_t n = x[7];
+            if (!n && x[0] >= 14) {                                  /* a range */
+                uint32_t lo = x[8] | x[9] << 8 | (uint32_t)x[10] << 16, hi = x[11] | x[12] << 8 | (uint32_t)x[13] << 16;
+                if (lo <= 48000 && hi >= 48000) rate_ok |= 1;
+                if (lo <= 44100 && hi >= 44100) rate_ok |= 2;
+            } else
+                for (uint32_t i = 0; i < n && 8 + 3 * i + 2 < x[0]; i++) {
+                    uint32_t f = x[8 + 3 * i] | x[9 + 3 * i] << 8 | (uint32_t)x[10 + 3 * i] << 16;
+                    if (f == 48000) rate_ok |= 1;
+                    if (f == 44100) rate_ok |= 2;
+                }
+            ok = chans == 2 && x[5] == 2 && bits == 16 && rate_ok;
+        } else if (as && ok && x[1] == 5 && x[0] >= 7 && !(x[2] & 0x80) && (x[3] & 3) == 1 && best_itf < 0) {
+            best_itf = itf; best_alt = alt; best_ep = x[2] & 0xf;
+            best_mps = (x[4] | x[5] << 8) & 0x7ff; best_ival = x[6] ? x[6] : 1; best_rates = rate_ok;
+        }
+    }
+    if (best_itf < 0) return 0;
+    uint32_t rate = (want == 44100 && (best_rates & 2)) ? 44100 : (best_rates & 1) ? 48000 : 44100;
+    LOG("[XHCI] USB sound: interface %d alt %d, endpoint %d, %u bytes, %u Hz\n", best_itf, best_alt, best_ep, best_mps, rate);
+    control(d, 0x00, 9, cfgval, 0, 0, 0);                            /* SET_CONFIGURATION */
+    int c1 = control(d, 0x01, 11, (uint16_t)best_alt, (uint16_t)best_itf, 0, 0);   /* SET_INTERFACE */
+    scratch[600] = (uint8_t)rate; scratch[601] = (uint8_t)(rate >> 8); scratch[602] = (uint8_t)(rate >> 16);
+    int c2 = control(d, 0x22, 0x01, 0x0100, (uint16_t)best_ep, 3, scratch + 600);   /* SET_CUR sampling frequency */
+    /* the endpoint: isochronous OUT */
+    memset((void *)d->in, 0, 33u * csz);
+    int dci = 2 * best_ep;
+    ring_init(&ua.r, 64, 1);
+    volatile uint32_t *icc = ctx(d->in, 0), *sl = ctx(d->in, 1), *ec = ctx(d->in, 1 + dci);
+    uint32_t iv = d->speed >= 3 ? best_ival - 1 : best_ival - 1 + 3;   /* 2^n x 125 us */
+    if (iv > 15) iv = 3;
+    uint64_t q = dma_addr(ua.r.t) | 1u;
+    put(&ec[0], iv << 16);
+    put(&ec[1], (1u << 3) | (best_mps << 16));                       /* isochronous OUT, CErr 0 */
+    put(&ec[2], (uint32_t)q); put(&ec[3], (uint32_t)(q >> 32));
+    put(&ec[4], 192u | (best_mps << 16));                            /* average TRB length, max ESIT payload */
+    put(&icc[1], 1u | (1u << dci));
+    put(&sl[0], ((uint32_t)dci << 27) | ((uint32_t)d->speed << 20) | (route & 0xfffff));
+    put(&sl[1], (uint32_t)d->port << 16);
+    if (tt_slot > 0) put(&sl[2], get(&ctx(d->out, 0)[2]));
+    uint64_t ia = dma_addr(d->in);
+    int c3 = command((uint32_t)ia, (uint32_t)(ia >> 32), 0, (TRB_CONFIG_EP << 10) | ((uint32_t)d->slot << 24), 0);
+    LOG("[XHCI] USB sound: SET_INTERFACE %d, rate %d, Configure Endpoint %d\n", c1, c2, c3);
+    if (c3 != 1) return 1;
+    for (uint32_t i = 0; i < UA_BUFS; i++) ua.buf[i] = dma_alloc(512, 64);
+    ua.d = *d; ua.slot = d->slot; ua.dci = dci; ua.itf = best_itf; ua.alt = best_alt; ua.ep = best_ep;
+    ua.mps = best_mps; ua.rate = rate; ua.ival = iv; ua.speed = d->speed;
+    ua.found = 1;
+    aga_usb_audio_present = 1;
+    kprintf("[XHCI] USB sound device ready: %u Hz, 16 bit stereo\n", rate);
+    return 1;
+}
+
+/* a transfer event: one of our packets went out (or was missed) */
+static void ua_event(uint32_t slot, uint32_t dci, uint32_t code, uint64_t trb)
+{
+    if (!ua.found || (int)slot != ua.slot || (int)dci != ua.dci) return;
+    ua.events++;
+    if (code == 21 || code == 14 || !trb) { ua.under++; return; }    /* ring under/overrun: no TD of ours */
+    if (ua.inflight) ua.inflight--;
+}
+
+/* one packet: about a millisecond of sound at the device's rate */
+static void ua_packet(void)
+{
+    uint32_t base_n = 0;
+    ua.acc += ua.rate;
+    base_n = ua.acc / 1000u; ua.acc %= 1000u;
+    if (ua.ival > 3) base_n <<= (ua.ival - 3);                      /* a longer interval: more a packet */
+    uint32_t in_rate = aga_usb_audio_rate(), fill = aga_usb_audio_fill(), target = in_rate * 12u / 1000u;
+    uint32_t n = base_n;
+    if (fill > target + in_rate / 250u) n++;                         /* more than 4 ms over: one more */
+    else if (fill + in_rate / 250u < target && n > 1) n--;
+    if (n * 4u > ua.mps) n = ua.mps / 4u;
+    if (n * 4u > 512u) n = 128u;
+    uint8_t *b = ua.buf[ua.next % UA_BUFS];
+    /* resample in_rate -> ua.rate (equal: a straight copy) */
+    static int16_t tmp[2 * 160];
+    if (in_rate == ua.rate) {
+        uint32_t got = aga_usb_audio_take(tmp, n);
+        if (got < n) ua.under++;
+        for (uint32_t i = 0; i < n; i++) {
+            int16_t l = i < got ? tmp[2 * i] : 0, r = i < got ? tmp[2 * i + 1] : 0;
+            b[4 * i] = (uint8_t)l; b[4 * i + 1] = (uint8_t)((uint16_t)l >> 8);
+            b[4 * i + 2] = (uint8_t)r; b[4 * i + 3] = (uint8_t)((uint16_t)r >> 8);
+        }
+    } else {
+        uint32_t step = (uint32_t)(((uint64_t)in_rate << 16) / ua.rate);
+        for (uint32_t i = 0; i < n; i++) {
+            while (ua.ph >= 0x10000u) {
+                ua.last[0] = ua.nxt[0]; ua.last[1] = ua.nxt[1];
+                int16_t f2[2] = { 0, 0 };
+                if (!aga_usb_audio_take(f2, 1)) ua.under++;
+                ua.nxt[0] = f2[0]; ua.nxt[1] = f2[1];
+                ua.ph -= 0x10000u;
+            }
+            int32_t w = (int32_t)ua.ph;
+            int32_t l = ua.last[0] + (((ua.nxt[0] - ua.last[0]) * w) >> 16), r = ua.last[1] + (((ua.nxt[1] - ua.last[1]) * w) >> 16);
+            b[4 * i] = (uint8_t)l; b[4 * i + 1] = (uint8_t)((uint32_t)l >> 8);
+            b[4 * i + 2] = (uint8_t)r; b[4 * i + 3] = (uint8_t)((uint32_t)r >> 8);
+            ua.ph += step;
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    uint64_t a = dma_addr(b);
+    ring_put(&ua.r, (uint32_t)a, (uint32_t)(a >> 32), n * 4u, (TRB_ISOCH << 10) | (1u << 5) | (1u << 31));   /* IOC, SIA */
+    ua.next++;
+    ua.inflight++;
+}
+
+/* the loop's turn: start, keep 8 packets queued, stop */
+static void ua_service(void)
+{
+    if (!ua.found) return;
+    int want = bm_osd_audio_usb();
+    if (want && !ua.on) {
+        aga_usb_audio_run(1);
+        ua.on = 1; ua.primed = 0; ua.inflight = 0; ua.acc = 0; ua.ph = 0x10000u;
+        LOG("[XHCI] USB sound: on\n");
+    } else if (!want && ua.on) {
+        aga_usb_audio_run(0);
+        ua.on = 0;
+        LOG("[XHCI] USB sound: off (%u missed)\n", ua.under);
+    }
+    if (!ua.on) return;
+    uint32_t in_rate = aga_usb_audio_rate();
+    if (!ua.primed) {                                                /* wait for 12 ms in the ring */
+        if (aga_usb_audio_fill() < in_rate * 12u / 1000u) return;
+        ua.primed = 1;
+    }
+    int rang = 0;
+    while (ua.inflight < UA_QUEUE) { ua_packet(); rang = 1; }
+    if (rang) ring_db((uint32_t)ua.slot, (uint32_t)ua.dci);
+}
 
 /* a USB 2 hub: power its ports, reset what is plugged in, set that up */
 static void setup_hub(struct dev *d, uint32_t route, int depth)
@@ -491,6 +673,7 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
         setup_hub(&d, route, depth);
         return;
     }
+    if (ua_probe(&d, scratch, total, cfgval, route, tt_slot)) return;   /* v1.22: a USB sound device */
     /* HID boot interfaces and their interrupt IN endpoints */
     struct { int itf, kind, ep, mps, ival; } want[4];
     int nw = 0, itf = -1, kind = 0;
@@ -697,6 +880,7 @@ void bm_xhci_main(void)
     for (;;) {
         volatile uint32_t *e = evt_next();
         if (e) { evt_other(e); evt_done(); continue; }
+        ua_service();                                                /* v1.22: the USB sound device */
         if (bm_xhci_take_reboot()) bm_pi_reboot();
         if (now() > rescan) {                                        /* a device plugged in later */
             rescan = now() + hz() * 2;

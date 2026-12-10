@@ -91,6 +91,7 @@ volatile int  bm_mouse_pct = 100;         /* Pi4000: mouse speed 50..200 % (ini 
 static volatile int pi_clock_pct = 100;   /* Pi4000: ARM clock in % of the most (bm-amiga.ini takt=) */
 static volatile int pi_clock_req;         /* core 2 sets it (bm_clock_service) */
 static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
+static volatile int audio_usb;  /* v1.22: sound on a USB sound device (Pi 4/400) - when one is there */
 static int    nfloppy = 4, nfloppy_boot = 4;   /* nr_floppies: drives connected */
 static int    hd_changed;       /* DH0-DH3 edited: takes effect at the next start */
 static int kbjoy_from_text(const char *t);
@@ -720,7 +721,7 @@ static void card_load(void)
         kv_get(ini_text, "pause", c, sizeof c);
         if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
         kv_get(ini_text, "audio", c, sizeof c);
-        if (c[0]) audio_jack = !ieq(c, "hdmi");
+        if (c[0]) { audio_usb = ieq(c, "usb"); audio_jack = !ieq(c, "hdmi") && !audio_usb; }
         {   static const char *const k[7] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate", "pad_port", "kb_auto" };
             volatile int *v[7] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate, &bm_pad_port1, &bm_kb_auto };
             for (int i = 0; i < 7; i++) {
@@ -1654,6 +1655,17 @@ void bm_osd_audio_jack_set(int on)
 {
     extern void aga_pwm_select(int jack);
     audio_jack = !!on;
+    if (on) audio_usb = 0;
+    aga_pwm_select(audio_jack);
+}
+/* v1.22: 0 HDMI, 1 jack, 2 USB (USB only while a USB sound device is there) */
+int  bm_osd_audio_usb(void) { extern volatile int aga_usb_audio_present; return audio_usb && aga_usb_audio_present; }
+int  bm_osd_audio_out(void) { return bm_osd_audio_usb() ? 2 : audio_jack ? 1 : 0; }
+void bm_osd_audio_out_set(int v)
+{
+    extern void aga_pwm_select(int jack);
+    audio_usb = v == 2;
+    audio_jack = v == 1;
     aga_pwm_select(audio_jack);
 }
 int  bm_osd_kbjoy(void) { return bm_kbjoy_layout; }
@@ -1778,7 +1790,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     {   char t[4] = { (char)('0' + pi_clock_pct / 100), (char)('0' + pi_clock_pct / 10 % 10), (char)('0' + pi_clock_pct % 10), 0 };
         kv_set(ini_text, &ini_len, 4096, "takt", pi_clock_pct == 100 ? "100" : t + 1); }
-    kv_set(ini_text, &ini_len, 4096, "audio", audio_jack ? "jack" : "hdmi");
+    kv_set(ini_text, &ini_len, 4096, "audio", audio_usb ? "usb" : audio_jack ? "jack" : "hdmi");
     {
         static const char *const jp[4] = { "none", "kbd2", "kbd1", "kbd3" };
         kv_set(c->text, &c->len, CFG_CAP, "joyport1", jp[bm_kbjoy_layout & 3]);
