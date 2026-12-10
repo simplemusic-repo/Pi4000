@@ -4,6 +4,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.23
 
+- **Ausschalt-Fenster kleiner:** Kürzere Texte („Laufwerke sichern ...“) und weniger Rand. Das Fenster ist etwa ein Drittel schmaler und eine Zeile niedriger.
 - **RTG wieder ohne Warten auf den Bildaufbau:** Der Vertikal-Sync aus v1.22 ist wieder entfernt. „WaitVerticalSync“ kehrt wie bei WinUAEs uaegfx sofort zurück, so nah wie möglich am gewohnten Amiga-Gefühl.
 
 ## v1.22

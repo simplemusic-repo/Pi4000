@@ -3880,18 +3880,19 @@ static void off_draw(const struct osd_fb *f)
     extern int bm_osd_off_state(void);
     const int st = bm_osd_off_state();
     const char *t = en ? "Pi4000 is switching off" : "Pi4000 wird ausgeschaltet";
+    /* v1.23: smaller - shorter words, less border (it was 47 x 6 cells) */
     const char *m = st >= 2 ? (en ? "You can switch off now" : "Jetzt kann der Strom aus")
-                            : (en ? "Saving the drives - please wait" : "Laufwerke werden gesichert - bitte warten");
+                            : (en ? "Saving the drives ..." : "Laufwerke sichern ...");
     int lw, x, y, w, h;
     osd_menu_box(f, &lw, &x, &y, &w, &h);
     int tl = osd_len(t) > osd_len(m) ? osd_len(t) : osd_len(m);
-    int bw = (tl + 6) * cw, bh = 6 * ch;
+    int bw = (tl + 3) * cw, bh = 5 * ch;
     int bx = x + (w - bw) / 2, by = y + (h - bh) / 2;
     osd_fill(f, bx - 2, by - 2, bw + 4, bh + 4, white);
     osd_fill(f, bx, by, bw, bh, back);
-    osd_text(f, bx + (bw - osd_len(t) * cw) / 2, by + ch, t, white);
-    osd_fill(f, bx + cw, by + 5 * ch / 2, bw - 2 * cw, 1, orange);
-    osd_text(f, bx + (bw - osd_len(m) * cw) / 2, by + 7 * ch / 2, m, st >= 2 ? white : orange);
+    osd_text(f, bx + (bw - osd_len(t) * cw) / 2, by + 4 * ch / 5, t, white);
+    osd_fill(f, bx + cw, by + 12 * ch / 5, bw - 2 * cw, 1, orange);
+    osd_text(f, bx + (bw - osd_len(m) * cw) / 2, by + 31 * ch / 10, m, st >= 2 ? white : orange);
 }
 static void power_off_start(void)
 {
