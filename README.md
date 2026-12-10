@@ -1,5 +1,11 @@
 # Pi4000
 
+> **Ruckeln Spiele beim Scrollen?** Ab Werk übernimmt Pi4000 die Auflösung, die
+> dein Monitor am liebsten hat – oft mit 60 Hz. Für butterweiches Scrollen
+> wie am echten Amiga (PAL, 50 Hz): **F11 → Bild → HDMI-Ausgabe** auf **720p**
+> oder **1080p** stellen, **Speichern** – der Pi startet neu und läuft danach
+> mit 50 Hz.
+
 > **Beim ersten Einlegen in den Pi wird die SD-Karte vorbereitet.** Das Image
 > enthält nur die kleine Startpartition. Beim ersten Start legt Pi4000 auf dem
 > Rest der Karte die Datenpartition **PI4000** (exFAT) an, so groß wie die Karte
