@@ -3451,8 +3451,7 @@ static void diag_draw(const struct osd_fb *f)
     osd_text(f, x, y, t, 0xFFFFD040u);
 }
 
-static uint32_t osd_fps, osd_fps_n;    /* menu frames per second (diagnosis) */
-static uint64_t osd_fps_t;
+static uint32_t osd_fps;    /* menu frames per second (diagnosis) */
 __attribute__((unused)) static void osd_fps_draw(const struct osd_fb *f, int x, int y, int w, uint32_t col)
 {
     char b[24];

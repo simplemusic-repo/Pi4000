@@ -1244,7 +1244,7 @@ static void bt_step(void)
             const char *nm = fw_name(sub);
             int k = 0;
             const char *s = nm ? nm : "?";
-            while (s[k] && k < 15) { chip[k] = s[k]; k++; }
+            while (k < 15 && s[k]) { chip[k] = s[k]; k++; }
             chip[k] = 0;
             kprintf("[BT] radio: LMP subversion %04x (%s)\n", sub, chip);
             fwn = 0;
