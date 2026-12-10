@@ -2,10 +2,13 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.27
+
+- **USB-Soundkarte auch an Monitoren ohne HDMI-Ton:** Der USB-Ton hing bisher am HDMI-Ton. An einem Monitor, der über HDMI keinen Ton annimmt (DVI-Monitor wie der Dell P190S, HDMI-DVI-Adapter), blieb deshalb auch die USB-Soundkarte stumm. Jetzt bekommt sie den Ton auch dann.
+
 ## v1.26
 
 - **Kein Flackern mehr bei offenem Menü (Pi 4/400):** Liefen Amiga-Bild und HDMI-Bild gerade leicht gegeneinander (seit v1.25 erlaubt), wurde ab und zu ein Bild verworfen. Der Pi 4 zeichnete das nächste dann in genau die Seite, die gerade noch auf dem Bildschirm war – ohne das Menü. Jetzt wartet er in diesem Fall den Bildwechsel ab (höchstens ein Bild lang), statt zu verwerfen. Menü und Bild bleiben ruhig.
-- **USB-Soundkarte auch an Monitoren ohne HDMI-Ton:** Der USB-Ton hing bisher am HDMI-Ton. An einem Monitor, der über HDMI keinen Ton annimmt (DVI-Monitor wie der Dell P190S, HDMI-DVI-Adapter), blieb deshalb auch die USB-Soundkarte stumm. Jetzt bekommt sie den Ton auch dann.
 - **Tastenhilfe berichtigt:** Die Zeile „Strg+Shift+F12 beim Start: Early Startup“ ist aus F11 → Hilfe → Tasten verschwunden – diese Kombination gab es so nie.
 - **Speicher im Menü vollständig:** F11 → Speicher zeigt jetzt zwei Zeilen: **Fast-RAM** ist die Zorro-III-Karte (128 MB), **Emu68-RAM** das RAM vom Pi, das Emu68 AmigaOS zusätzlich direkt gibt (rund 880 MB). Beide als „… frei / … MB“, so wie AmigaOS sie gerade sieht. Bisher war die Speicherliste von AmigaOS für das Menü nicht lesbar, dort stand immer nur „128 MB“.
 
