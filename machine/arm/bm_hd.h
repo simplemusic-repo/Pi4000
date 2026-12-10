@@ -70,6 +70,20 @@ struct bmhd_rtg {                                /* 0x140, 64 bytes */
     uint32_t clut_seq, pad1[3];                  /* 68k: ++ when the 256 colours (clut, below) changed */
 };
 
+/* uaegfx.card's hardware sprite (v1.21): Picasso96's mouse pointer as its
+   own HVS plane over the RTG screen, so moving it redraws nothing in the
+   card memory. 68k writes, the kernel reads each frame. x/y: its top left
+   in the screen's pixels (MouseX - XOffset), may be negative. img: one byte
+   a pixel, 0 = clear, 1-3 = col[1..3]; w x h of BMHD_CUR_MAX square. */
+#define BMHD_CUR_MAX 64u
+struct bmhd_cursor {
+    uint32_t seq, on, w, h;                          /* seq: ++ when image or colours changed */
+    int32_t  x, y;
+    uint32_t pad[2];
+    uint32_t col[4];                                 /* 0x00RRGGBB; [0] unused (clear) */
+    uint8_t  img[BMHD_CUR_MAX * BMHD_CUR_MAX];
+};
+
 struct bmhd_shared {
     uint32_t magic, version, units, bufbytes;        /* 0x00 */
     uint32_t state, seq, cmd, unit;                  /* 0x10 */
@@ -80,6 +94,7 @@ struct bmhd_shared {
     uint8_t  pad[0x200 - 0x190];
     uint8_t  data[BMHD_BUF];                         /* 0x200 */
     uint32_t clut[256];                              /* RTG 8 bit: 0x00RRGGBB (68k SetColorArray) */
+    struct bmhd_cursor cursor;                       /* RTG: the hardware mouse sprite (v1.21) */
 };
 
 /* core 0, before the 68k starts: the hardfile lines of the machine's .uae

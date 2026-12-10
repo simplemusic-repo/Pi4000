@@ -195,6 +195,25 @@ int main(int argc, char **argv)
     wr(BI + 578 + 3 * 5, 0x12, 1); wr(BI + 578 + 3 * 5 + 1, 0x34, 1); wr(BI + 578 + 3 * 5 + 2, 0x56, 1);
     q[0] = 5; q[1] = 1; call("SetColorArray", rd(BI + 286, 4), q);
     check(rd(PAGE + 0x20200 + 4 * 5, 4) == 0x123456 && rd(PAGE + 0x180, 4) == 1, "SetColorArray -> Farbe 5 auf der Seite, clut_seq 1");
+    /* v1.21: the hardware sprite */
+    check(rd(BI + 186, 4) & 1u, "BIF_HARDWARESPRITE");
+    {
+        uint32_t C = PAGE + 0x20600, img = alloc(64);
+        wr(img + 4, 0x8000, 2); wr(img + 6, 0x4000, 2);          /* row 0: pixel 0 = 1, pixel 1 = 2 */
+        wr(img + 8, 0xc000, 2); wr(img + 10, 0xc000, 2);         /* row 1: pixels 0, 1 = 3 */
+        wr(BI + 1386, 16, 1); wr(BI + 1387, 2, 1); wr(BI + 1390, img, 4);
+        q[0] = 1; check(call("SetSprite", rd(BI + 518, 4), q) == 1, "SetSprite(1) TRUE");
+        check(rd(C + 4, 4) == 1 && rd(C + 8, 4) == 16 && rd(C + 12, 4) == 2, "Sprite an, 16x2");
+        check(mem[C + 48] == 1 && mem[C + 49] == 2 && mem[C + 50] == 0 && mem[C + 48 + 64] == 3 && mem[C + 49 + 64] == 3,
+              "Sprite-Bild: Pixel 1, 2, 0 / 3, 3");
+        wr(BI + 1382, 100, 2); wr(BI + 1384, 50, 2);
+        call("SetSpritePosition", rd(BI + 522, 4), q);
+        check(rd(C + 16, 4) == 100 && rd(C + 20, 4) == 40, "SetSpritePosition: 100, 50 - YOffset 10");
+        q[0] = 0; q[1] = 0x11; q[2] = 0x22; q[3] = 0x33;
+        check(call("SetSpriteColor", rd(BI + 530, 4), q) == 1 && rd(C + 36, 4) == 0x112233, "SetSpriteColor 0 -> Farbe 1");
+        q[0] = 0; call("SetSprite", rd(BI + 518, 4), q);
+        check(rd(C + 4, 4) == 0, "SetSprite(0) -> aus");
+    }
     q[0] = 0; check(call("SetSwitch", rd(BI + 282, 4), q) == 1, "SetSwitch(0) -> alt 1");
     check(call("Close", base - 12, r) == 0, "Close");
 

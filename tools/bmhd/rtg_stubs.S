@@ -8,6 +8,7 @@
         .globl  rtgs_setswitch, rtgs_setcolorarray, rtgs_setdac, rtgs_setgc, rtgs_setpanning
         .globl  rtgs_bytesperrow, rtgs_calcmemory, rtgs_compatformats, rtgs_setdisplay
         .globl  rtgs_resolveclock, rtgs_getclock, rtgs_nop
+        .globl  rtgs_setsprite, rtgs_setspritepos, rtgs_setspriteimage, rtgs_setspritecolor
 
 rtgs_open:
         move.l  %a6,-(%sp)
@@ -103,6 +104,43 @@ rtgs_setcolorarray:
         move.l  %a0,-(%sp)
         jsr     rtgc_setcolorarray
         lea     12(%sp),%sp
+        rts
+| v1.21: the hardware sprite. SetSprite(bi a0, on d0, format d7) -> d0
+rtgs_setsprite:
+        movem.l %d1/%a0-%a1,-(%sp)
+        move.l  %d0,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_setsprite
+        addq.l  #8,%sp
+        movem.l (%sp)+,%d1/%a0-%a1
+        rts
+| SetSpritePosition(bi a0, format d7) -> d0
+rtgs_setspritepos:
+        movem.l %d1/%a0-%a1,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_setspritepos
+        addq.l  #4,%sp
+        movem.l (%sp)+,%d1/%a0-%a1
+        rts
+| SetSpriteImage(bi a0, format d7) -> d0
+rtgs_setspriteimage:
+        movem.l %d1/%a0-%a1,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_setspriteimage
+        addq.l  #4,%sp
+        movem.l (%sp)+,%d1/%a0-%a1
+        rts
+| SetSpriteColor(bi a0, index d0, red d1, green d2, blue d3, format d7) -> d0
+rtgs_setspritecolor:
+        movem.l %d1/%a0-%a1,-(%sp)
+        move.l  %d3,-(%sp)
+        move.l  %d2,-(%sp)
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_setspritecolor
+        lea     20(%sp),%sp
+        movem.l (%sp)+,%d1/%a0-%a1
         rts
 | SetDAC, SetClock & co, WaitVerticalSync
 rtgs_setdac:

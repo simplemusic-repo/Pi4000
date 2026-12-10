@@ -36,14 +36,17 @@
   Karten mit der alten FAT32-Datenpartition (bis v0.26) funktionieren weiter.
 - **WHDLoad und RTG (Picasso96):** die Kompatibilität ist je nach Spiel,
   Demo und Programm unterschiedlich. RTG läuft über die eingebaute Karte
-  uaegfx (Pi 3); ein Hardware-Mauszeiger und ein Blitter fehlen ihr noch,
-  Picasso96 zeichnet beides mit der CPU.
+  uaegfx (Pi 3, Pi 4/400). Seit v1.21 hat sie einen Hardware-Mauszeiger
+  (eigene Bildebene, höchstens 64×64 Pixel). Rechtecke füllen, kopieren und
+  Text zeichnen erledigt der Treiber selbst mit schnellen CPU-Schleifen
+  (seit v0.84); einen eigenen Grafikchip-Blitter nutzt er nicht.
 - **Disketten-Turbo:** (F11 → Laufwerke, ab Werk an) beschleunigt nur, was
   per Disk-DMA gelesen oder geschrieben wird. Lädt ein Spiel damit nicht,
   den Turbo für dieses Spiel ausschalten.
-- **HDMI-Ausgabe „Monitor-Auflösung“:** schärfer auf Monitoren, die 1080p
-  umrechnen, läuft aber mit der Frequenz des Monitors (meist 60 Hz) –
-  PAL-Spiele können dann leicht ruckeln.
+- **HDMI-Ausgabe „Automatisch (Monitor)“:** bietet ein Monitor keinen
+  50-Hz-Fernsehmodus an (viele ältere PC- und DVI-Monitore), läuft er mit
+  seinem eigenen Standard, meist 60 Hz. PAL-Spiele können dann leicht
+  ruckeln, und PAL/NTSC wechselt erst nach einem Neustart.
 - **Stromsparen:** der Pi schläft, wenn der Amiga nichts zu tun hat (neu in
   v0.05). Falls Ton oder Bild deswegen stocken: `aga.nosleep` in
   `cmdline.txt` auf der Boot-Partition eintragen, dann läuft alles wieder

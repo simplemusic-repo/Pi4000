@@ -4709,6 +4709,87 @@ static void rtg_log(const char *what, uint32_t a, uint32_t b, uint32_t c)
     aga_diag_log(t);
 }
 
+/* ---- v1.21: uaegfx.card's hardware sprite as its own plane ------------------
+   Picasso96 draws the pointer into the card memory itself without it (and
+   puts the background back on every move). With BIF_HARDWARESPRITE the 68k
+   only says image, colours and place (bmhd_cursor); here it becomes ARGB in
+   one of two buffers - whole display pixels per sprite pixel, the nearest
+   to the RTG screen's own scale - and a unity plane over the screen, under
+   the menu. Clipped at the display's edges (a unity plane never starts
+   left of or above it). Redrawn only when image, colours, scale or clip
+   change; a move alone is the plane's position. */
+#define CUR_BUF_OFF    0xA00000u
+#define CUR_BUF_BYTES  0x40000u                     /* 256 x 256 ARGB */
+_Static_assert(OSD_BUF_OFF + 2u * OSD_BUF_BYTES <= CUR_BUF_OFF, "the pointer buffers would overlap the menu's");
+_Static_assert(CUR_BUF_OFF + 2u * CUR_BUF_BYTES <= AGA_HDMI_AUDIO_OFF, "the pointer buffers would reach the HDMI sound ring");
+static int cur_pl_on, cur_pl_buf;
+static uint32_t cur_pl_x, cur_pl_y, cur_pl_w, cur_pl_h, cur_pl_pitch, cur_key;
+
+static void cur_update(uint32_t w, uint32_t h, uint32_t dx, uint32_t dy, uint32_t dw, uint32_t dh)
+{
+    volatile struct bmhd_rtg *r = bm_hd_rtg();
+    if (!r) { cur_pl_on = 0; return; }
+    volatile struct bmhd_shared *pg = (volatile struct bmhd_shared *)((uintptr_t)r - __builtin_offsetof(struct bmhd_shared, rtg));
+    volatile struct bmhd_cursor *c = &pg->cursor;
+    uint32_t cw0 = c->w, ch0 = c->h, seq = c->seq;
+    if (!c->on || !cw0 || !ch0 || cw0 > BMHD_CUR_MAX || ch0 > BMHD_CUR_MAX || !w || !h) { cur_pl_on = 0; return; }
+    uint32_t kx = (dw + w / 2u) / w, ky = (dh + h / 2u) / h;
+    if (kx < 1) kx = 1;
+    if (ky < 1) ky = 1;
+    if (kx > 4) kx = 4;
+    if (ky > 4) ky = 4;
+    int32_t px = (int32_t)dx + (int32_t)((int64_t)c->x * (int64_t)dw / (int64_t)w);
+    int32_t py = (int32_t)dy + (int32_t)((int64_t)c->y * (int64_t)dh / (int64_t)h);
+    int32_t vw = (int32_t)(cw0 * kx), vh = (int32_t)(ch0 * ky), sx0 = 0, sy0 = 0;
+    if (px < 0) { sx0 = -px; vw -= sx0; px = 0; }
+    if (py < 0) { sy0 = -py; vh -= sy0; py = 0; }
+    if (px + vw > (int32_t)disp_w) vw = (int32_t)disp_w - px;
+    if (py + vh > (int32_t)disp_h) vh = (int32_t)disp_h - py;
+    if (vw <= 0 || vh <= 0) { cur_pl_on = 0; return; }
+    uint32_t key = seq * 2654435761u ^ (kx << 28) ^ (ky << 24) ^ ((uint32_t)sx0 << 16) ^ ((uint32_t)sy0 << 8)
+                   ^ ((uint32_t)vw << 20) ^ ((uint32_t)vh << 4) ^ cw0 ^ (ch0 << 12);
+    if (cur_pl_on && key == cur_key) { cur_pl_x = (uint32_t)px; cur_pl_y = (uint32_t)py; return; }
+    uint32_t pitch = ((uint32_t)vw + 3u) & ~3u;
+    if (pitch * (uint32_t)vh * 4u > CUR_BUF_BYTES) { cur_pl_on = 0; return; }
+    int b = cur_pl_on ? 1 - cur_pl_buf : cur_pl_buf;            /* never the one on HDMI */
+    volatile uint32_t *d = (volatile uint32_t *)(fb_va + CUR_BUF_OFF + (uintptr_t)b * CUR_BUF_BYTES);
+    uint32_t col[4] = { 0, 0xff000000u | (c->col[1] & 0xffffffu), 0xff000000u | (c->col[2] & 0xffffffu),
+                        0xff000000u | (c->col[3] & 0xffffffu) };
+    for (int32_t y = 0; y < vh; y++) {
+        const volatile uint8_t *row = c->img + (uint32_t)((y + sy0) / (int32_t)ky) * BMHD_CUR_MAX;
+        volatile uint32_t *q = d + (uint32_t)y * pitch;
+        for (int32_t x = 0; x < (int32_t)pitch; x++)
+            q[x] = x < vw ? col[row[(x + sx0) / (int32_t)kx] & 3u] : 0u;
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    cur_pl_buf = b; cur_pl_on = 1; cur_key = key;
+    cur_pl_x = (uint32_t)px; cur_pl_y = (uint32_t)py;
+    cur_pl_w = (uint32_t)vw; cur_pl_h = (uint32_t)vh; cur_pl_pitch = pitch;
+}
+
+/* as osd_plane: unity, alpha per pixel */
+static uint32_t cur_plane(uint32_t o)
+{
+    uint32_t start = o++;
+    if (hvs_gen == 4) {
+        dl_wr(o++, VC4_POS0(cur_pl_x, cur_pl_y));
+        dl_wr(o++, VC4_POS2(cur_pl_w, cur_pl_h));
+    } else {
+        dl_wr(o++, POS0_X(cur_pl_x) | POS0_Y(cur_pl_y));
+        dl_wr(o++, POS2_ALPHA(0xfff));
+        dl_wr(o++, POS2_H(cur_pl_h) | POS2_W(cur_pl_w));
+    }
+    dl_wr(o++, 0xdeadbeefUL);
+    dl_wr(o++, 0xc0000000UL | (uint32_t)(fb_phys + CUR_BUF_OFF + (uintptr_t)cur_pl_buf * CUR_BUF_BYTES));
+    dl_wr(o++, 0xdeadbeefUL);
+    dl_wr(o++, cur_pl_pitch * 4u);
+    dl_wr(start, CTL_VALID | CTL_WORDS(o - start) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND
+                 | CTL_FORMAT(FMT_RGBA8888)
+                 | (hvs_gen == 4 ? CTL_PIXEL_ORDER(ORDER_VC4_ARGB_BYTES) | VC4_CTL_UNITY
+                                 : CTL_PIXEL_ORDER(ORDER_BGRA) | CTL_UNITY_VC6));
+    return o;
+}
+
 static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uint32_t bpr, uint32_t ctlf)
 {
     /* as big as fits, square pixels ON THE GLASS: a panel whose shape is not
@@ -4747,6 +4828,8 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
     dl_wr(o++, KERNEL_WORD);
     dl_wr(o++, KERNEL_WORD + KERNEL_WORDS);
     dl_wr(block, CTL_VALID | CTL_WORDS(o - block) | CTL_ALPHA_EXPAND | CTL_RGB_EXPAND | ctlf);
+    cur_update(w, h, dx, dy, dw, dh);
+    if (cur_pl_on) o = cur_plane(o);                                /* v1.21: the mouse pointer */
     if (osd_pl_on) o = osd_plane(o);                                /* the menu, on top */
     dl_wr(o++, LIST_END);
     hvs_rebuilds++;

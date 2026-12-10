@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.21
+
+- **Hardware-Mauszeiger für RTG (Picasso96):** Die eingebaute Grafikkarte uaegfx meldet jetzt einen Hardware-Sprite. Picasso96 zeichnet den Mauszeiger nicht mehr selbst in den Bildschirmspeicher und muss beim Bewegen nichts mehr wiederherstellen. Der Zeiger liegt als eigene Bildebene über dem RTG-Bild, unter dem Menü, mit bis zu 64×64 Pixeln und drei Farben, auf Pi 3 und Pi 4/400. „Großer Mauszeiger“ und „hochauflösender Mauszeiger“ aus den Picasso96-Einstellungen werden beachtet.
+
 ## v1.20
 
 - **Automatisch höchstens 720p:** „Automatisch“ wählt jetzt 720p mit 50 Hz (NTSC 60 Hz), wenn der Monitor es anbietet, sonst 576p. Auch der eigene Standard des Monitors wird auf höchstens 720p-Größe begrenzt. 1080p lässt sich im F11-Menü unter Bild → HDMI-Ausgabe fest einstellen.

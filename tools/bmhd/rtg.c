@@ -59,6 +59,15 @@ extern volatile ULONG bmhd_page;
 #define BI_XOffset            566
 #define BI_YOffset            568
 #define BI_CardData           1482     /* [0] = the bmhd page */
+#define BI_SetSprite          518      /* v1.21: the hardware mouse sprite */
+#define BI_SetSpritePosition  522
+#define BI_SetSpriteImage     526
+#define BI_SetSpriteColor     530
+#define BI_MouseX             1382
+#define BI_MouseY             1384
+#define BI_MouseWidth         1386
+#define BI_MouseHeight        1387
+#define BI_MouseImage         1390
 
 /* ModeInfo, 48 bytes */
 #define MI_Active 16
@@ -97,6 +106,9 @@ enum { RGBFB_NONE, RGBFB_CLUT, RGBFB_R8G8B8, RGBFB_B8G8R8, RGBFB_R5G6B5PC, RGBFB
 #define RGBFORMATS ((1u << RGBFB_CLUT) | (1u << RGBFB_R5G6B5PC) | (1u << RGBFB_R5G5B5PC) | (1u << RGBFB_A8R8G8B8))
 
 #define BT_uaegfx 14
+#define BIF_HARDWARESPRITE    (1u << 0)
+#define BIF_HIRESSPRITE       (1u << 16)
+#define BIF_BIGSPRITE         (1u << 17)
 #define BIF_NOMEMORYMODEMIX   (1u << 1)
 #define BIF_INDISPLAYCHAIN    (1u << 20)
 #define BIF_GRANTDIRECTACCESS (1u << 26)
@@ -485,7 +497,8 @@ static void drawing_hooks(APTR bi)
 /* hooks (rtg_stubs.S) */
 extern char rtgs_setswitch[], rtgs_setcolorarray[], rtgs_setdac[], rtgs_setgc[], rtgs_setpanning[],
             rtgs_bytesperrow[], rtgs_calcmemory[], rtgs_compatformats[], rtgs_setdisplay[],
-            rtgs_resolveclock[], rtgs_getclock[], rtgs_nop[];
+            rtgs_resolveclock[], rtgs_getclock[], rtgs_nop[],
+            rtgs_setsprite[], rtgs_setspritepos[], rtgs_setspriteimage[], rtgs_setspritecolor[];
 
 LONG rtgc_initcard(APTR bi)
 {
@@ -502,7 +515,7 @@ LONG rtgc_initcard(APTR bi)
     W(bi, BI_RGBFormats) = (UWORD)RGBFORMATS;
     L(bi, BI_MemoryClock) = 200000000u;
     ULONG fl = L(bi, BI_Flags) & 0xffff0000u;        /* the user's (tooltypes) */
-    fl |= BIF_NOMEMORYMODEMIX | BIF_GRANTDIRECTACCESS | BIF_INDISPLAYCHAIN;
+    fl |= BIF_NOMEMORYMODEMIX | BIF_GRANTDIRECTACCESS | BIF_INDISPLAYCHAIN | BIF_HARDWARESPRITE;
     L(bi, BI_Flags) = fl;
     for (int i = 0; i < 5; i++) {
         L(bi, BI_PixelClockCount + 4 * i) = 1;
@@ -529,6 +542,11 @@ LONG rtgc_initcard(APTR bi)
     L(bi, BI_SetClearMask) = (ULONG)rtgs_nop;
     L(bi, BI_SetReadPlane) = (ULONG)rtgs_nop;
     L(bi, BI_WaitVerticalSync) = (ULONG)rtgs_nop;
+    L(bi, BI_SetSprite) = (ULONG)rtgs_setsprite;              /* v1.21 */
+    L(bi, BI_SetSpritePosition) = (ULONG)rtgs_setspritepos;
+    L(bi, BI_SetSpriteImage) = (ULONG)rtgs_setspriteimage;
+    L(bi, BI_SetSpriteColor) = (ULONG)rtgs_setspritecolor;
+    m->cursor.on = 0;
     drawing_hooks(bi);
 
     /* the resolutions, each with a 16-bit and a 32-bit mode */
@@ -652,6 +670,79 @@ ULONG rtgc_bytesperrow(APTR bi, ULONG width, ULONG fmt)
     return (width & 0xffff) * bpp_of(fmt);
 }
 
+/* ---- the hardware sprite (v1.21) --------------------------------------------
+ * As WinUAE's uaegfx: the image is Picasso96's (MouseImage), two planes a
+ * line after a first line to skip - words, or longwords with HIRESSPRITE;
+ * BIGSPRITE doubles each pixel both ways and MouseWidth/Height count the
+ * doubled size. The kernel puts it on HDMI as its own plane (aga_hvs.c). */
+
+ULONG rtgc_setspriteimage(APTR bi)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m) return 0;
+    volatile struct bmhd_cursor *c = &m->cursor;
+    ULONG w = B(bi, BI_MouseWidth), h = B(bi, BI_MouseHeight), fl = L(bi, BI_Flags);
+    const UBYTE *img = (const UBYTE *)L(bi, BI_MouseImage);
+    ULONG hires = (fl & BIF_HIRESSPRITE) ? 2u : 1u, big = (fl & BIF_BIGSPRITE) ? 1u : 0u;
+    if (w > BMHD_CUR_MAX) w = BMHD_CUR_MAX;
+    if (h > BMHD_CUR_MAX) h = BMHD_CUR_MAX;
+    if (!img || !w || !h) { c->w = c->h = 0; c->seq++; return 1; }
+    const UBYTE *row = img + 4u * hires;
+    for (ULONG y = 0; y < h; ) {
+        ULONG p0 = *(const ULONG *)row, p1 = *(const ULONG *)(row + 2u * hires);
+        volatile UBYTE *d = c->img + y * BMHD_CUR_MAX;
+        ULONG maxbits = 16u * hires;
+        for (ULONG x = 0, bits = 0; x < w && bits < maxbits; bits++) {
+            UBYTE v = (UBYTE)(((p1 >> 31) << 1) | (p0 >> 31));
+            p0 <<= 1; p1 <<= 1;
+            d[x++] = v;
+            if (big && x < w) d[x++] = v;
+        }
+        y++;
+        if (big && y < h) {
+            volatile UBYTE *n = c->img + y * BMHD_CUR_MAX;
+            for (ULONG x = 0; x < w; x++) n[x] = d[x];
+            y++;
+        }
+        row += 4u * hires;
+    }
+    c->w = w; c->h = h;
+    c->seq++;
+    return 1;
+}
+
+/* d0 = on */
+ULONG rtgc_setsprite(APTR bi, ULONG on)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m) return 0;
+    if (on & 0xffff) rtgc_setspriteimage(bi);
+    m->cursor.on = (on & 0xffff) ? 1u : 0u;
+    return 1;
+}
+
+/* where: MouseX/MouseY, in the bitmap; the screen starts at XOffset/YOffset */
+ULONG rtgc_setspritepos(APTR bi)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m) return 0;
+    m->cursor.x = (LONG)(WORD)W(bi, BI_MouseX) - (LONG)(WORD)W(bi, BI_XOffset);
+    m->cursor.y = (LONG)(WORD)W(bi, BI_MouseY) - (LONG)(WORD)W(bi, BI_YOffset);
+    return 1;
+}
+
+/* d0 = index 0-2 (the sprite's colours 1-3), d1/d2/d3 = R, G, B */
+ULONG rtgc_setspritecolor(APTR bi, ULONG idx, ULONG r, ULONG g, ULONG b)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m) return 0;
+    idx = (idx & 0xff) + 1u;
+    if (idx >= 4) return 0;
+    m->cursor.col[idx] = ((r & 0xffu) << 16) | ((g & 0xffu) << 8) | (b & 0xffu);
+    m->cursor.seq++;
+    return 1;
+}
+
 /* ---- install -------------------------------------------------------------- */
 
 extern char rtgs_open[], rtgs_close[], rtgs_expunge[], rtgs_null[], rtgs_findcard[], rtgs_initcard[];
@@ -665,6 +756,7 @@ void rtg_install(volatile struct bmhd_shared *m)
     m->rtg.on = 0;                                      /* a reset: Picasso96 starts over */
     m->rtg.card = 0;
     m->rtg.width = m->rtg.height = m->rtg.bpr = m->rtg.addr = m->rtg.format = 0;
+    m->cursor.on = 0;
     APTR v[7] = { rtgs_open, rtgs_close, rtgs_expunge, rtgs_null, rtgs_findcard, rtgs_initcard, (APTR)-1 };
     struct CardBase *cb = (struct CardBase *)MakeLibrary((const APTR *)v, sizeof(struct CardBase));
     if (!cb) return;
