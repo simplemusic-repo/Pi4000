@@ -920,6 +920,7 @@ static void handle_event(const uint8_t *e, uint32_t n)
     switch (type) {
     case EV_ESCAN:
         if (!scanning) break;
+        if (dlen >= 10 && get16(d + 8) != scan_sync) break;        /* an older, aborted scan */
         if (status == 8 && dlen >= 12) {                       /* partial: results */
             uint32_t cnt = get16(d + 10);
             const uint8_t *bi = d + 12;
@@ -931,7 +932,7 @@ static void handle_event(const uint8_t *e, uint32_t n)
                 bi += bl; left -= bl;
             }
         } else if (status != 8) {
-            if (status != 0) kprintf("[WLAN] scan ended with status %u\n", status);
+            kprintf("[WLAN] scan ended: status %u, %d network(s) so far\n", status, w_ntmp);
             if (w_ntmp == 0 && scan_tries < 2) {               /* aborted (the chip was busy): once more */
                 scan_tries++;
                 scanning = 0;
@@ -1123,9 +1124,7 @@ static int proto_init(void)
     /* every multicast frame to us: mDNS (Mac Finder, pi4000.local),
        WS-Discovery (Windows "Netzwerk"), NetBIOS broadcasts */
     { uint8_t one[4]; put32(one, 1); if (iovar_set3("allmulti", one, 4)) kprintf("[WLAN] allmulti refused\n"); }
-    /* the firmware must not answer ARP itself (it does not know our address):
-       every ARP and neighbour request goes to lwIP */
-    { uint8_t z[4]; put32(z, 0); iovar_set3("arpoe", z, 4); iovar_set3("ndoe", z, 4); }
+
     ioctl_set3(86, 0);                                          /* PM off: answers at once */
     if (ioctl_set3(2, 1)) { kprintf("[WLAN] UP refused\n"); return -1; }
     return 0;
@@ -1715,11 +1714,12 @@ void bm_wlan_service(void)
         disassoc();
         w_state = BM_WLAN_READY;
     }
-    if (w_want_scan && !scanning && w_state != BM_WLAN_JOINING) {
+    if (w_want_scan && !scanning && !scan_again_at && w_state != BM_WLAN_JOINING) {
         w_want_scan = 0;
         scan_tries = 0;
         start_scan();
     }
+    if (w_want_scan && (scanning || scan_again_at)) w_want_scan = 0;   /* one is under way already */
     if (scan_again_at && t >= scan_again_at && !scanning) { scan_again_at = 0; start_scan(); }
     if (scanning && t - scan_t > 15000000) scan_finish();
     if (w_want_join && !scanning && !scan_again_at) {
@@ -1755,6 +1755,9 @@ void bm_wlan_service(void)
             w_state = BM_WLAN_CONNECTED;
             kprintf("[WLAN] connected to \"%s\"\n", w_cur_ssid);
             joining = 0;
+            /* the firmware must not answer ARP itself (it does not know our
+               address): every ARP request goes to lwIP */
+            { uint8_t z[4]; put32(z, 0); int ra = iovar_set("arpoe", z, 4); if (ra) kprintf("[WLAN] arpoe: %d\n", ra); }
             bm_net_link(1);
         } else if (join_fail || t - join_t > 20000000) {
             kprintf("[WLAN] join failed (%d)\n", join_fail);
