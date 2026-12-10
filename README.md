@@ -10,6 +10,8 @@
 
 ![Pi4000 Startbildschirm](docs/bilder/startbild.png)
 
+![SysInfo auf Pi4000: 68040 mit FPU, AGA (Alice/Lisa), PAL](docs/bilder/sysinfo.png)
+
 **Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
 
 Pi4000 startet direkt („bare metal“) auf dem Raspberry Pi und ist im Kern
