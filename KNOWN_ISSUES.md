@@ -13,7 +13,7 @@
   kein reines WPA3 und kein WPA2-Enterprise. Der Pi 3B funkt nur im 2,4-GHz-Band.
   Versteckte Netze erscheinen nicht in der Liste. Das Passwort steht im Klartext
   in `amiga/sys/wlan.txt`. Über die Dateiseite lassen sich nur Dateien in
-  `amiga/rom`, `adf`, `hdf` und `hdd` ablegen, ändern und löschen; ein
+  `amiga/rom`, `adf`, `hdf`, `hdd` und `config` ablegen, ändern und löschen; ein
   eingebundenes HDF und eine eingelegte Diskette sind gesperrt. Ein abgebrochener
   Upload hinterlässt eine unvollständige Datei. Noch wenig getestet.
 - **Netzwerkfreigabe (seit v1.28, neu):** SMB 2.1 mit Anmeldung (Benutzername

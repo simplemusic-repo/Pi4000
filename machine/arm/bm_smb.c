@@ -2,7 +2,7 @@
  *
  * Windows Explorer (\\pi4000) and the Mac Finder (Netzwerk / smb://pi4000)
  * see one share, "amiga", with the four folders the Amiga's files live in:
- * rom, adf, hdf and hdd - and nothing else of the card. Plus IPC$ with the
+ * rom, adf, hdf, hdd and config - and nothing else of the card. Plus IPC$ with the
  * share list (DCE/RPC srvsvc), so that \\pi4000 shows "amiga" by itself.
  *
  * SMB 2.0.2 and 2.1, NTLMv2 behind SPNEGO, message signing (HMAC-SHA256) -
@@ -190,7 +190,7 @@ static int name_in(const uint8_t *w, uint32_t n, char *out, int max, int *is_roo
     }
     while (o > 6 && out[o - 1] == '/') o--;
     out[o] = 0;
-    /* no "." or ".." components, and only below rom, adf, hdf, hdd */
+    /* no "." or ".." components, and only below rom, adf, hdf, hdd, config */
     for (char *s = out + 6; *s; ) {
         char *e = s;
         while (*e && *e != '/') e++;
@@ -199,14 +199,14 @@ static int name_in(const uint8_t *w, uint32_t n, char *out, int max, int *is_roo
     }
     const char *r = out + 6;
     int ok = 0;
-    static const char *const roots[4] = { "rom", "adf", "hdf", "hdd" };
-    for (int k = 0; k < 4; k++) {
+    static const char *const roots[5] = { "rom", "adf", "hdf", "hdd", "config" };
+    for (int k = 0; k < 5; k++) {
         const char *a = roots[k];
         int j = 0;
         while (a[j] && (r[j] | 32) == a[j]) j++;
-        if (!a[j] && (r[j] == 0 || r[j] == '/')) { ok = 1; for (int q = 0; q < 3; q++) out[6 + q] = a[q]; }
+        if (!a[j] && (r[j] == 0 || r[j] == '/')) { ok = 1; for (int q = 0; a[q]; q++) out[6 + q] = a[q]; }
     }
-    return ok ? 0 : -2;                                             /* -2: at the root, not one of the four */
+    return ok ? 0 : -2;                                             /* -2: at the root, not one of the five */
 }
 static int u16_out(uint8_t *d, const char *s)
 {
@@ -218,9 +218,9 @@ static int u16_len(const char *s) { return (int)strlen(s) * 2; }
 
 /* ---- the card ---- */
 
-static int is_root4(const char *path)              /* "amiga/rom" ... */
+static int is_root4(const char *path)              /* "amiga/rom" ... "amiga/config" */
 {
-    return strlen(path) == 9 && path[5] == '/';
+    return strlen(path) > 6 && path[5] == '/' && !strchr(path + 6, '/');
 }
 
 typedef struct { dent_t *e; int n, cap; } lst_t;
@@ -409,7 +409,7 @@ static void wstr(wb_t *w, const char *s)            /* NDR conformant varying st
 }
 
 static const struct { const char *name; uint32_t type; const char *remark; } shares[2] = {
-    { "amiga", 0, "Pi4000: rom, adf, hdf, hdd" },
+    { "amiga", 0, "Pi4000: rom, adf, hdf, hdd, config" },
     { "IPC$", 0x80000003u, "IPC Service" },
 };
 
@@ -929,7 +929,7 @@ static uint32_t dir_entry(uint8_t *d, uint32_t room, int cls, const char *name, 
     return len;
 }
 
-static const char *const root_names[4] = { "rom", "adf", "hdf", "hdd" };
+static const char *const root_names[5] = { "rom", "adf", "hdf", "hdd", "config" };
 
 static uint32_t do_query_directory(ctx_t *x)
 {
@@ -952,7 +952,7 @@ static uint32_t do_query_directory(ctx_t *x)
         h->nents = 0;
         if (h->kind == 0) {
             lst_t l = { 0, 0, 0 };
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 5; i++) {
                 char p[16] = "amiga/";
                 strcat(p, root_names[i]);
                 bm_file_t f;

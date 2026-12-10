@@ -65,7 +65,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   beim nächsten Start von selbst
 - **WLAN** (F11 → WLAN): Netzwerk aus der Liste wählen, Passwort eingeben (WPA2),
   fertig. Dann lassen sich Dateien vom PC, Mac, Tablet oder Handy im Browser
-  nach `amiga/rom`, `adf`, `hdf` und `hdd` hochladen (`http://pi4000.local`,
+  nach `amiga/rom`, `adf`, `hdf`, `hdd` und `config` hochladen (`http://pi4000.local`,
   unter Windows auch `http://pi4000`, oder die IP aus dem Menü). Außerdem
   erscheint der Pi als **PI4000** unter „Netzwerk“ im Windows-Explorer und im
   Mac-Finder: Freigabe `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`),
