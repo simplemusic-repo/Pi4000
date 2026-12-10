@@ -29,8 +29,8 @@ OUT="$REPO_ROOT/work/out"
 SIZE_MB=${SIZE_MB:-256}   # nur die Boot-Partition: die Datenpartition (exFAT) legt Pi4000 beim ersten Start selbst an
 
 IMG="$OUT/Pi4000v${VERSION}.img"
-# Testphase: gleich eine exFAT-Datenpartition (PI4000) mit allen Ordnern und
-# amiga/sys/log.txt ins Image. EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
+# Testphase: gleich eine exFAT-Datenpartition (PI4000) mit allen Ordnern ins
+# Image (WITH_LOG=1: mit amiga/sys/log.txt). EXFAT_MB=0 = wie für Nutzer: Pi4000 legt sie beim
 # ersten Start selbst an (aus pi4000/daten).
 EXFAT_MB=${EXFAT_MB:-0}
 
@@ -258,12 +258,9 @@ if true; then
     done
 
     # Pi4000s eigene Dateien in amiga/sys (in amiga/ nur Ordner).
-    # Protokoll an (Testphase): amiga/sys/log.txt, leer - der Kernel schreibt hinein
+    # Kein Protokoll ab Werk (v1.24): wer eins will, legt eine leere
+    # amiga/sys/log.txt an - dann schreibt der Kernel hinein.
     mmd -i "$D" "$R/amiga/sys" 2>/dev/null || true
-    TLG=$(mktemp)
-    : > "$TLG"
-    mcopy -o -i "$D" "$TLG" "$R/amiga/sys/log.txt"
-    rm -f "$TLG"
 
     # Keine Disketten im Image: ADFs (und HDFs) legt der Nutzer selbst in
     # amiga/adf bzw. amiga/hdf ab und wählt sie über F12 / die .uae aus.
@@ -294,13 +291,13 @@ if [[ $EXFAT_MB -gt 0 ]]; then
     mkfs.exfat -q -L PI4000 "$TX/p2.img" >/dev/null
     dd if="$TX/p2.img" of="$IMG" bs=1M seek=260 conv=notrunc,sparse status=none
     mcopy -s -i "$P1" ::pi4000/daten/amiga "$TX/"
-    : > "$TX/amiga/sys/log.txt"                           # Protokoll an
+    [[ -n "${WITH_LOG:-}" ]] && : > "$TX/amiga/sys/log.txt"   # Protokoll nur auf Wunsch (WITH_LOG=1)
     gcc -O1 -w -DBM_FAT_HOST_TEST -o "$TX/exfat_put" "$REPO_ROOT/tools/exfat_put.c" \
         "$REPO_ROOT/tools/tests/sd_file.c" "$REPO_ROOT/machine/arm/bm_fat.c"
     mkdir "$TX/root"; mv "$TX/amiga" "$TX/root/"
     "$TX/exfat_put" "$IMG" 2 "$TX/root" >/dev/null || error "exFAT füllen fehlgeschlagen"
     rm -rf "$TX"
-    info "  exFAT PI4000: amiga/... und amiga/sys/log.txt"
+    info "  exFAT PI4000: amiga/..."
 fi
 
 # --- Partition-3-Info (AmigaOS HDD) ---
