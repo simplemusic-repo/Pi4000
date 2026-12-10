@@ -9,6 +9,7 @@
         .globl  rtgs_bytesperrow, rtgs_calcmemory, rtgs_compatformats, rtgs_setdisplay
         .globl  rtgs_resolveclock, rtgs_getclock, rtgs_nop
         .globl  rtgs_setsprite, rtgs_setspritepos, rtgs_setspriteimage, rtgs_setspritecolor
+        .globl  rtgs_waitvsync, rtgs_getvsync
 
 rtgs_open:
         move.l  %a6,-(%sp)
@@ -140,6 +141,21 @@ rtgs_setspritecolor:
         move.l  %a0,-(%sp)
         jsr     rtgc_setspritecolor
         lea     20(%sp),%sp
+        movem.l (%sp)+,%d1/%a0-%a1
+        rts
+| v1.22: WaitVerticalSync(bi a0, end d0), GetVSyncState(bi a0, end d0) -> d0
+rtgs_waitvsync:
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_waitvsync
+        addq.l  #4,%sp
+        movem.l (%sp)+,%d0-%d1/%a0-%a1
+        rts
+rtgs_getvsync:
+        movem.l %d1/%a0-%a1,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     rtgc_getvsync
+        addq.l  #4,%sp
         movem.l (%sp)+,%d1/%a0-%a1
         rts
 | SetDAC, SetClock & co, WaitVerticalSync

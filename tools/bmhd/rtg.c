@@ -55,6 +55,7 @@ extern volatile ULONG bmhd_page;
 #define BI_SetClearMask       338
 #define BI_SetReadPlane       342
 #define BI_WaitVerticalSync   346
+#define BI_GetVSyncState      486
 #define BI_CLUT               578      /* 256 x R,G,B */
 #define BI_XOffset            566
 #define BI_YOffset            568
@@ -498,7 +499,8 @@ static void drawing_hooks(APTR bi)
 extern char rtgs_setswitch[], rtgs_setcolorarray[], rtgs_setdac[], rtgs_setgc[], rtgs_setpanning[],
             rtgs_bytesperrow[], rtgs_calcmemory[], rtgs_compatformats[], rtgs_setdisplay[],
             rtgs_resolveclock[], rtgs_getclock[], rtgs_nop[],
-            rtgs_setsprite[], rtgs_setspritepos[], rtgs_setspriteimage[], rtgs_setspritecolor[];
+            rtgs_setsprite[], rtgs_setspritepos[], rtgs_setspriteimage[], rtgs_setspritecolor[],
+            rtgs_waitvsync[], rtgs_getvsync[];
 
 LONG rtgc_initcard(APTR bi)
 {
@@ -541,7 +543,8 @@ LONG rtgc_initcard(APTR bi)
     L(bi, BI_SetWriteMask) = (ULONG)rtgs_nop;
     L(bi, BI_SetClearMask) = (ULONG)rtgs_nop;
     L(bi, BI_SetReadPlane) = (ULONG)rtgs_nop;
-    L(bi, BI_WaitVerticalSync) = (ULONG)rtgs_nop;
+    L(bi, BI_WaitVerticalSync) = (ULONG)rtgs_waitvsync;          /* v1.22: the HDMI picture's own */
+    L(bi, BI_GetVSyncState) = (ULONG)rtgs_getvsync;
     L(bi, BI_SetSprite) = (ULONG)rtgs_setsprite;              /* v1.21 */
     L(bi, BI_SetSpritePosition) = (ULONG)rtgs_setspritepos;
     L(bi, BI_SetSpriteImage) = (ULONG)rtgs_setspriteimage;
@@ -741,6 +744,26 @@ ULONG rtgc_setspritecolor(APTR bi, ULONG idx, ULONG r, ULONG g, ULONG b)
     m->cursor.col[idx] = ((r & 0xffu) << 16) | ((g & 0xffu) << 8) | (b & 0xffu);
     m->cursor.seq++;
     return 1;
+}
+
+/* ---- vertical blank (v1.22) ---------------------------------------------------
+ * The kernel's HDMI core counts the picture's vertical blanks (rtg.vbl) and
+ * says whether it is in one (rtg.blank). WaitVerticalSync waits for the next
+ * - for programs that draw or flip in step with the screen. Never forever:
+ * when the count stands still (no HDMI), it gives up after a while. */
+ULONG rtgc_waitvsync(APTR bi)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    if (!m || !m->rtg.disp_w) return 0;               /* no HDMI picture (or no kernel) */
+    ULONG c = m->rtg.vbl;
+    for (ULONG i = 0; i < 30000000u && m->rtg.vbl == c; i++) ;
+    return 1;
+}
+
+ULONG rtgc_getvsync(APTR bi)
+{
+    volatile struct bmhd_shared *m = page_of(bi);
+    return m && m->rtg.blank ? 1u : 0u;
 }
 
 /* ---- install -------------------------------------------------------------- */

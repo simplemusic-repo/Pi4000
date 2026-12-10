@@ -67,7 +67,8 @@ struct bmhd_rtg {                                /* 0x140, 64 bytes */
     uint32_t disp_h, frames, card, on;           /* frames: kernel; card, on (SetSwitch): 68k */
     uint32_t addr, bpr, width, height;           /* 68k: first visible pixel, bytes a row, size */
     uint32_t format, display, seq, calls;        /* 68k: RGBFB_*, SetDisplay, ++ per change, hooks */
-    uint32_t clut_seq, pad1[3];                  /* 68k: ++ when the 256 colours (clut, below) changed */
+    uint32_t clut_seq, vbl, blank, pad1;         /* 68k: ++ when the 256 colours changed; kernel (v1.22): ++ a
+                                                    HDMI vertical blank, 1 while in it */
 };
 
 /* uaegfx.card's hardware sprite (v1.21): Picasso96's mouse pointer as its

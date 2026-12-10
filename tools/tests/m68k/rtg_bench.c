@@ -191,7 +191,9 @@ int main(int argc, char **argv)
     check(rd(mi720 + 44, 4) == 123456, "ResolvePixelClock");
     check(call("GetPixelClock", rd(BI + 322, 4), q) == 123456, "GetPixelClock");
     q[9] = 0xabcd00; check(call("CalculateMemory", rd(BI + 306, 4), q) == 0xabcd00, "CalculateMemory");
-    call("WaitVerticalSync", rd(BI + 346, 4), q);
+    wr(PAGE + 0x14c, 0, 4); call("WaitVerticalSync", rd(BI + 346, 4), q); wr(PAGE + 0x14c, 1920, 4);   /* v1.22: no HDMI -> back at once */
+    wr(PAGE + 0x188, 1, 4); check(call("GetVSyncState", rd(BI + 486, 4), q) == 1, "GetVSyncState: im Austastbereich");
+    wr(PAGE + 0x188, 0, 4); check(call("GetVSyncState", rd(BI + 486, 4), q) == 0, "GetVSyncState: im Bild");
     wr(BI + 578 + 3 * 5, 0x12, 1); wr(BI + 578 + 3 * 5 + 1, 0x34, 1); wr(BI + 578 + 3 * 5 + 2, 0x56, 1);
     q[0] = 5; q[1] = 1; call("SetColorArray", rd(BI + 286, 4), q);
     check(rd(PAGE + 0x20200 + 4 * 5, 4) == 0x123456 && rd(PAGE + 0x180, 4) == 1, "SetColorArray -> Farbe 5 auf der Seite, clut_seq 1");

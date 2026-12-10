@@ -4708,6 +4708,24 @@ static void rtg_log(const char *what, uint32_t a, uint32_t b, uint32_t c)
     aga_diag_log(t);
 }
 
+/* ---- v1.22: the HDMI picture's vertical blank for uaegfx.card ----------------
+   Core 2's loop (start.c) runs every few microseconds; the HVS's output line
+   (DISPSTAT1, as hsync reads it) says where HDMI is. A new blank: the line
+   reached the last picture line, or jumped back (a counter that never shows
+   the blank lines). Cleared again once well into the next picture. */
+void aga_rtg_vbl_service(void)
+{
+    static uint32_t prev, blank;
+    if (!fb_va || !disp_h) return;                 /* the HVS not set up yet */
+    volatile struct bmhd_rtg *r = bm_hd_rtg();
+    if (!r) return;
+    uint32_t line = reg_rd(REG_DISPSTAT1) & 0xfffu, last = disp_h - 1u;
+    if (!blank) {
+        if (line >= last || line + 16u < prev) { blank = 1; r->vbl++; r->blank = 1; }
+    } else if (line >= 16u && line < last / 2u) { blank = 0; r->blank = 0; }
+    prev = line;
+}
+
 /* ---- v1.21: uaegfx.card's hardware sprite as its own plane ------------------
    Picasso96 draws the pointer into the card memory itself without it (and
    puts the background back on every move). With BIF_HARDWARESPRITE the 68k
