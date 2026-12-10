@@ -4077,8 +4077,8 @@ static void osd_plane_update(void)
     /* inside the Amiga picture (a 4:3 monitor may not show the display's
        sides), and never larger than the display */
     int aw = (int)(dst_w < disp_w ? dst_w : disp_w), ah = (int)(dst_h < disp_h ? dst_h : disp_h);
-    /* v1.14: whole display pixels per menu pixel, but sx:sy chosen as a
-       pair so the menu keeps the Amiga picture's shape. Rounding each axis
+    /* v1.14: whole display pixels per menu pixel, sx:sy chosen as a pair
+       for the menu's own shape (v1.20: a PAL screen's, see below). Rounding each axis
        alone gave 1:3 at 720p (picture 1.33 x 2.52) - a narrow, tall box.
        Among the pairs that fit: within 12 % of the right shape, the one
        nearest the picture's own size; else the best shape there is. */
@@ -4091,7 +4091,13 @@ static void osd_plane_update(void)
                 if (lh * ty > ah && ty > 1) continue;
                 uint32_t pt = ((uint32_t)(lw * tx) + 3u) & ~3u;
                 if ((uint64_t)pt * (uint32_t)(lh * ty) * 4u > OSD_BUF_BYTES) continue;
-                uint64_t a = (uint64_t)tx * dst_h * crop_w, b = (uint64_t)ty * dst_w * crop_h;
+                /* v1.20: the shape a menu pixel has on the screen itself - a
+                   PAL hires pixel, 0.52 as wide as high (fit()'s 520) - not
+                   the Amiga picture's, which Fill, 16:9 or a size setting
+                   stretch. A display whose pixels are not square (EDID cm,
+                   phys_w/phys_h as in fit()) counts. */
+                uint64_t pw = phys_w && phys_h ? (uint64_t)phys_w * disp_h : 1, ph = phys_w && phys_h ? (uint64_t)phys_h * disp_w : 1;
+                uint64_t a = (uint64_t)tx * pw * 1000, b = (uint64_t)ty * ph * (frame_ntsc ? 430 : 520);
                 uint64_t err = a > b ? a * 1000 / b : b * 1000 / a;          /* shape, 1000 = exact */
                 uint64_t c = (uint64_t)tx * crop_w, d = dst_w;
                 uint64_t dev = c > d ? c * 1000 / d : d * 1000 / c;          /* size vs the picture */

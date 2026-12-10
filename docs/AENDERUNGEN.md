@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.20
+
+- **Menüs auf jedem Bildschirm unverzerrt:** Bisher richtete sich das Seitenverhältnis von Menü, Willkommensfenster, Hilfe und Ausschalt-Fenster nach dem Amiga-Bild. Wurde das Bild gestreckt (Füllen, 16:9-Form oder ein ungewöhnliches Monitorformat), wurde das Menü mitgestreckt. Jetzt hat das Menü immer die Form wie auf einem PAL-Bildschirm. Monitore, die das Signal auf ihr eigenes Format stauchen, rechnet Pi4000 dabei mit ein (über die Bildschirmgröße aus der EDID).
+
 ## v1.19
 
 - **Jeder Monitor zeigt ein Bild, auch über DVI:** Pi4000 hat bisher immer einen HDMI-Fernsehmodus mit 50 Hz erzwungen. Ältere PC-Monitore und Monitore an einem HDMI-DVI-Adapter können das oft nicht und blieben schwarz. Jetzt nimmt der erste Start, was der Monitor selbst als Standard meldet, so wie der Pi ohne Karte. Danach wählt „Automatisch“ einen 50-Hz-Modus (NTSC 60 Hz) nur, wenn der Monitor ihn selbst anbietet: 1080p ab 1920×1080, sonst 720p, sonst 576p. Sonst bleibt sein Standard, im Menü steht dann „Automatisch (Monitor)“. 4K-Monitore bekommen höchstens 1080p.
