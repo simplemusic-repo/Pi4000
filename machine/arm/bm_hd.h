@@ -68,7 +68,7 @@ struct bmhd_rtg {                                /* 0x140, 64 bytes */
     uint32_t addr, bpr, width, height;           /* 68k: first visible pixel, bytes a row, size */
     uint32_t format, display, seq, calls;        /* 68k: RGBFB_*, SetDisplay, ++ per change, hooks */
     uint32_t clut_seq, caps, pad1[2];            /* 68k: ++ when the 256 colours (clut, below) changed;
-                                                    caps (kernel, v1.25): bit 0 = hardware sprite */
+                                                    caps (kernel, v1.24): bit 0 = hardware sprite */
 #define BMHD_RTG_CAP_SPRITE 1u
 };
 

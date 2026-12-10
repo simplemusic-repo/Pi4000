@@ -273,7 +273,7 @@ uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
         if (vid_base && vid_memory && vid_base + ((uintptr_t)vid_memory << 20) <= 0x40000000u) {
             s->rtg.vram = (uint32_t)vid_base;
             s->rtg.vram_size = vid_memory << 20;
-            /* v1.25: the hardware mouse sprite only on the Pi 4 / 400 (VC6). On
+            /* v1.24: the hardware mouse sprite only on the Pi 4 / 400 (VC6). On
                the Pi 3 (VC4) its clear pixels stayed black (v1.21-1.24) - there
                Picasso96 draws the pointer itself, as before v1.21. */
             uint64_t f;
