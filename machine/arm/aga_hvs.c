@@ -875,6 +875,17 @@ static void fit(void)
             dst_h = n * lines;
         }
     }
+    /* v1.17: whole display pixels per hires pixel across. 800 hires columns
+       on 1570 display ones (1080p, 4:3) is 1.96: most columns two wide, one
+       in 27 only one - fixed places on the screen that a sideways scroll
+       runs through, so the picture hitched sideways and not up and down
+       (Turrican, Pi 400, 4K monitor, 2026-12-10). Within 4 % of a whole
+       factor the width takes it: 1600, the shape 2 % wider. Not for Fill. */
+    if (scale_mode != 2 && crop_w) {
+        uint32_t n = (dst_w + crop_w / 2) / crop_w, w = n * crop_w;
+        uint32_t d = w > dst_w ? w - dst_w : dst_w - w;
+        if (n >= 1 && w <= disp_w && d * 25 <= dst_w) dst_w = w;
+    }
     if (!dst_w) dst_w = 1;
     if (!dst_h) dst_h = 1;
     dst_x = (disp_w - dst_w) / 2;

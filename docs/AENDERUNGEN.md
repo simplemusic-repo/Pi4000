@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.17
+
+- **Seitliches Scrollen gleichmäßig:** Bei 1080p wurde das Amiga-Bild in der Breite 1,96-fach vergrößert (800 Amiga-Spalten auf 1570 Bildschirmspalten). Die meisten Spalten waren 2 Pixel breit, jede 27. nur 1 Pixel. Beim Scrollen zur Seite läuft das Bild über diese festen Stellen und hakt dort, nach oben oder unten nicht. Liegt die Breite höchstens 4 % neben einem ganzzahligen Faktor, nimmt Pi4000 jetzt genau diesen Faktor, also 1600 statt 1570 Pixel bei 1080p. Das Bild wird dadurch etwa 2 % breiter. Bei „Füllen“ bleibt alles wie bisher.
+
 ## v1.16
 
 - **Seitliches Scrollen auf Pi 4 und Pi 400 ohne Ruckeln:** Der Pi 4 tauschte das Amiga-Bild, während HDMI es gerade zeichnete. Oben war dann noch das alte Bild zu sehen, unten schon das neue. Bei stehendem Bild oder Scrollen nach oben fällt das kaum auf, beim Scrollen zur Seite ruckelt das Bild (z. B. in Turrican). Jetzt wechselt das Bild wie beim Pi 3 erst am Anfang eines HDMI-Bildes, ohne Riss.
