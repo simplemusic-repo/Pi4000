@@ -2160,12 +2160,16 @@ static int osd_value(int item)
 /* a 68k longword, if the 68k address is mapped on this core - else 0 */
 static int osd_peek68k(uint32_t a, uint32_t *v)
 {
-    if (a & 3) return 0;
+    /* v1.26: word alignment is enough, as on the 68k - ExecBase->MemList
+       sits at +322, and with ExecBase on a long boundary that read always
+       failed: the menu showed the Z3 board's 128 MB, never AmigaOS's total */
+    if (a & 1) return 0;
     uintptr_t ph = mmu_virt2phys((uintptr_t)a);
     if (ph == (uintptr_t)-1 || mmu_virt2phys((uintptr_t)a + 3) == (uintptr_t)-1) return 0;
     uintptr_t pa = a;
     __asm__ volatile("" : "+r"(pa));             /* a real address, not a null pointer plus 4 */
-    *v = *(volatile uint32_t *)pa;               /* Emu68 is big-endian: as the 68k sees it */
+    const volatile uint16_t *h = (const volatile uint16_t *)pa;
+    *v = ((uint32_t)h[0] << 16) | h[1];          /* Emu68 is big-endian: as the 68k sees it */
     return 1;
 }
 /* AmigaOS's memory list (ExecBase->MemList): free and total of everything
@@ -2294,10 +2298,12 @@ static void osd_value_text(int item, char *buf)
            total of every memory that is not Chip RAM, in bytes */
         uint32_t fr, tot;
         if (osd_amiga_fastmem(&fr, &tot)) {
-            char *p = osd_dots(buf, fr);
-            const char *t = osd_en() ? " free of " : " frei von ";
+            /* v1.26: in MB - a Pi gives AmigaOS about 1 GB, too long in bytes */
+            char *p = osd_dots(buf, fr >> 20);
+            const char *t = osd_en() ? " MB free of " : " MB frei von ";
             while (*t) *p++ = *t++;
-            osd_dots(p, tot);
+            p = osd_dots(p, (tot + (1u << 19)) >> 20);
+            p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0;
             return;
         }
     }
