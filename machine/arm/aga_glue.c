@@ -3845,6 +3845,7 @@ void aga_chipset_main(void)
             }
             if (want != skip_want) {
                 skip_want = want; aga_set_frame_skip(aga, want);
+                { extern volatile int aga_skip_active; aga_skip_active = want; }   /* v1.25: HDMI sync holds meanwhile */
                 static uint32_t skip_logs;
                 if (skip_logs < 40) { skip_logs++; kprintf("[AGA] Bilder auslassen: %s\n", want ? "an (Pi zu langsam)" : "aus"); }
             }

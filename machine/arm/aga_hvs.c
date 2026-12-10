@@ -4587,10 +4587,18 @@ void aga_video_set_frame_len(uint32_t cck)
     frame_len = cck;
 }
 
+volatile int aga_skip_active;   /* aga_glue.c: pictures are being left out */
+
 /* svaki prikazani frame (core 3, nakon show) */
 static void hsync_frame(void)
 {
     if (!hsync_on) return;
+    /* v1.25: the HDMI timing never moves while the pictures come unevenly -
+       the menu open (the Amiga stands, or the menu costs time) or the Pi
+       leaving pictures out. Their phase jumps made the controller pull the
+       porch frame after frame, and a Dell P190S on a Pi 3 blanked at every
+       change (2026-12-10). Held as it is; measuring starts afresh after. */
+    if (osd_open || aga_skip_active) { hs.prev = -1; hsync_report(-1); return; }
     uint64_t now = cnt_now();
     if (!pv_state || now >= pv_look) {
         pv_state = pv_check() ? 1 : -1;
@@ -4603,6 +4611,11 @@ static void hsync_frame(void)
     int want = hsync_step(&hs, phase, (int)pv_vactive0, pv_k);
     if (want > pv_k + 1) want = pv_k + 1;
     if (want < pv_k - 1) want = pv_k - 1;
+    {   /* v1.25: at most one timing change a second - a monitor may resync at each */
+        static uint32_t hold;
+        if (hold) { hold--; want = pv_k; }
+        else if (want != pv_k) hold = 50;
+    }
     if (want != pv_k) pv_write(want, 0);
     hsync_report(phase);
 }

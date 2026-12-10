@@ -4,6 +4,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.24
 
+- **Kein schwarzes Bild mehr beim Menü im Spiel (Pi 3):** Der HDMI-Gleichtakt (seit v1.13) passte die Bildzeitung auch dann an, wenn die Bilder unregelmäßig kamen: bei offenem Menü oder wenn der Pi Bilder auslassen musste. Er änderte die Zeitung dann Bild für Bild, und manche Monitore (z. B. Dell P190S) schalteten bei jeder Änderung kurz schwarz. Jetzt bleibt die Zeitung in solchen Momenten unverändert, und sie ändert sich höchstens einmal pro Sekunde.
 - **Kein Protokoll ab Werk:** Beim ersten Start legt Pi4000 keine `amiga/sys/log.txt` mehr an. Wer ein Protokoll zur Fehlersuche braucht, legt dort selbst eine leere `log.txt` an.
 - **Mauszeiger auf dem Pi 3:** Der Hardware-Mauszeiger aus v1.21 war auf dem Pi 3 ein schwarzes Viereck. Auf dem Pi 3 zeichnet Picasso96 den Mauszeiger jetzt wieder selbst, wie vor v1.21, was dort immer einwandfrei funktioniert hat. Der Hardware-Mauszeiger bleibt auf Pi 4 und Pi 400, wo er richtig dargestellt wird.
 
