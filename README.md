@@ -43,7 +43,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   des Monitors)
 - USB-Tastatur, -Maus und -Controller (Pi 3)
 - RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
-  installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit
+  installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit,
+  mit Hardware-Mauszeiger
 - Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (Automatisch, 720p, 1080p oder Monitor-Auflösung) im Menü
 - solange ein Menü offen ist, steht der Amiga still
 - Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
