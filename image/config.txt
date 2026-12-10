@@ -11,17 +11,18 @@ hdmi_force_hotplug=1
 gpu_mem=32
 temp_soft_limit=70
 
-# HDMI-Ausgabe (Pi4000 v1.19): Automatisch. Der erste Start nimmt, was
-# der Monitor selbst als Standard meldet (wie der Pi ohne Karte) - jeder
-# Monitor zeigt so ein Bild, auch über DVI. Danach wählt Pi4000 einen
-# 50-Hz-Modus (PAL) bzw. 60 Hz (NTSC), wenn der Monitor ihn selbst anbietet:
-# 1080p ab 1920x1080, sonst 720p, sonst 576p/480p; bietet er keinen an,
-# bleibt sein Standard. Im F11-Menü (Bild, HDMI-Ausgabe) lassen sich auch
-# 720p, 1080p oder die Auflösung des Monitors fest wählen (pi4000_hdmi).
-# hdmi_pixel_freq_limit: höchstens 1080p60 - 4K schafft Pi4000 nicht.
+# HDMI-Ausgabe (Pi4000 v1.20): Automatisch, höchstens 720p. Der erste
+# Start nimmt, was der Monitor selbst als Standard meldet (wie der Pi ohne
+# Karte) - jeder Monitor zeigt so ein Bild, auch über DVI. Danach wählt
+# Pi4000 720p mit 50 Hz (PAL) bzw. 60 Hz (NTSC), wenn der Monitor es selbst
+# anbietet, sonst 576p/480p; bietet er keins an, bleibt sein Standard.
+# Im F11-Menü (Bild, HDMI-Ausgabe) lassen sich auch 720p, 1080p oder die
+# Auflösung des Monitors fest wählen (pi4000_hdmi).
+# hdmi_pixel_freq_limit: Automatisch 75 MHz (höchstens 720p), fest
+# gewählt 162 MHz (höchstens 1080p - 4K schafft Pi4000 nicht).
 #   1080p 50 Hz: hdmi_group=1 hdmi_mode=31   720p 50 Hz: hdmi_group=1 hdmi_mode=19
 pi4000_hdmi=auto
-hdmi_pixel_freq_limit=162000000
+hdmi_pixel_freq_limit=75000000
 hdmi_group=0
 hdmi_mode=0
 

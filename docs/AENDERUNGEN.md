@@ -4,6 +4,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.20
 
+- **Automatisch höchstens 720p:** „Automatisch“ wählt jetzt 720p mit 50 Hz (NTSC 60 Hz), wenn der Monitor es anbietet, sonst 576p. Auch der eigene Standard des Monitors wird auf höchstens 720p-Größe begrenzt. 1080p lässt sich im F11-Menü unter Bild → HDMI-Ausgabe fest einstellen.
 - **Menüs auf jedem Bildschirm unverzerrt:** Bisher richtete sich das Seitenverhältnis von Menü, Willkommensfenster, Hilfe und Ausschalt-Fenster nach dem Amiga-Bild. Wurde das Bild gestreckt (Füllen, 16:9-Form oder ein ungewöhnliches Monitorformat), wurde das Menü mitgestreckt. Jetzt hat das Menü immer die Form wie auf einem PAL-Bildschirm. Monitore, die das Signal auf ihr eigenes Format stauchen, rechnet Pi4000 dabei mit ein (über die Bildschirmgröße aus der EDID).
 
 ## v1.19

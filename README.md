@@ -170,9 +170,10 @@ die einen langsamen 68000 erwarten, startet man über WHDLoad.
 Die HDMI-Ausgabe richtet sich automatisch nach dem Monitor. Der erste Start
 nimmt, was der Monitor selbst als Standard meldet, so wie der Pi ohne Karte:
 jeder Monitor zeigt ein Bild, auch über einen HDMI-DVI-Adapter. Danach wählt
-Pi4000 einen 50-Hz-Modus (bei NTSC 60 Hz), wenn der Monitor ihn selbst
-anbietet: 1080p ab 1920×1080 (auch 4K), sonst 720p, sonst 576p (480p). Bietet
-er keinen an, wie viele ältere PC-Monitore, bleibt sein eigener Standard. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch
+Pi4000 720p mit 50 Hz (bei NTSC 60 Hz), wenn der Monitor es selbst anbietet,
+sonst 576p (480p). Bietet er keins an, wie viele ältere PC-Monitore, bleibt
+sein eigener Standard, höchstens in 720p-Größe. 1080p lässt sich im Menü fest
+einstellen. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch
 720p, 1080p oder die Auflösung des Monitors fest wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
 60 Hz, und das HDMI-Bild läuft im Gleichtakt mit dem Amiga (PAL hat genau
 49,92 Bilder/s). Die Videonorm lässt sich im F11-Menü (System)

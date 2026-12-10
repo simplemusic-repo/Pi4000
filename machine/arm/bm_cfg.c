@@ -543,7 +543,8 @@ static int edid_auto(int ntsc)
         if (vic[i] == (ntsc ? 4 : 19))  has720 = 1;
         if (vic[i] == (ntsc ? 2 : 17) || vic[i] == (ntsc ? 3 : 18)) has576 = 1;
     }
-    int r = (w >= 1920 && h >= 1080 && has1080) ? 0 : has720 ? 2 : has576 ? 3 : has1080 ? 0 : 5;
+    (void)has1080;                                  /* v1.20: Automatisch goes no higher than 720p */
+    int r = has720 ? 2 : has576 ? 3 : 5;
     kprintf("[BM-CFG] Monitor: %dx%d, %d TV-Modi, %s %d Hz: %s\n", w, h, nv, ntsc ? "NTSC" : "PAL", ntsc ? 60 : 50,
             r == 0 ? "1080p" : r == 2 ? "720p" : r == 3 ? (ntsc ? "480p" : "576p") : "keiner - Monitor-Standard");
     return r;
@@ -637,6 +638,19 @@ static int sync_hdmi(int ntsc)
             else want_mode = ntsc ? 16 : 31;                         /* 1080p 60 / 50 Hz */
             int cvt_bad = want_grp == 2 && strcmp(cvt, want_cvt) != 0;
             const char *want_pm = hdmi_native == 0 ? "1080p" : hdmi_native == 1 ? "monitor" : hdmi_native == 2 ? "720p" : "auto";
+            {   /* v1.20: Automatisch at most 720p - also what the firmware picks itself
+                   (hdmi_group=0): pixel clock up to 720p's 74.25 MHz; the fixed
+                   choices up to 1080p's (162 MHz: never 4K) */
+                const char *want_lim = hdmi_native == 4 ? "75000000" : "162000000";
+                char lim[16];
+                kv_get(t, "hdmi_pixel_freq_limit", lim, sizeof lim);
+                if (strcmp(lim, want_lim) != 0) {
+                    kv_set(t, &len, cap, "hdmi_pixel_freq_limit", want_lim);
+                    if (want_grp == 0) cvt_bad = 1;                  /* the firmware's own pick changes: restart */
+                    else if (want_grp == grp && want_mode == mode && !cvt_bad && bm_fat_rewrite(&f, t, len) == 0)
+                        kprintf("[BM-CFG] config.txt: hdmi_pixel_freq_limit=%s\n", want_lim);
+                }
+            }
             if (!ieq(pm, want_pm)) {                               /* the choice itself: no restart for it */
                 kv_set(t, &len, cap, "pi4000_hdmi", want_pm);
                 if (want_grp == grp && want_mode == mode && !cvt_bad && bm_fat_rewrite(&f, t, len) == 0)
