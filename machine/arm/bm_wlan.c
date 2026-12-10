@@ -691,7 +691,7 @@ static uint8_t txb[2048 + 512] __attribute__((aligned(8)));
 static uint8_t ioc_resp[1600];
 static int ioc_resp_len, ioc_resp_status, ioc_waiting;
 static uint16_t ioc_want;
-static uint32_t rx_frames, tx_frames, rx_drops, tx_drops, ev_count, rx_bcast, rx_mcast;
+static uint32_t rx_frames, tx_frames, rx_drops, tx_drops, ev_count, rx_bcast, rx_mcast, rx_data;
 
 static void handle_frame(uint8_t *f, uint32_t len);
 static void hs_rx(const uint8_t *e, uint32_t n);
@@ -995,6 +995,7 @@ static void handle_frame(uint8_t *f, uint32_t len)
         if (n < 14) return;
         if (p[12] == 0x88 && p[13] == 0x6c) { handle_event(p, n); return; }
         if (p[12] == 0x88 && p[13] == 0x8e) { hs_rx(p, n); return; }   /* EAPOL: the key exchange */
+        if (chan == 2) rx_data++;
         if (chan == 2 && (p[0] & 1)) { if (p[0] == 0xff) rx_bcast++; else rx_mcast++; }
         if (chan == 2 && eth_rx && link_up) eth_rx(p, n);
         else rx_drops++;
@@ -1743,8 +1744,8 @@ void bm_wlan_service(void)
         static uint64_t st_at;
         if (w_state == BM_WLAN_CONNECTED && t - st_at > 30000000) {
             st_at = t;
-            kprintf("[WLAN] %u s: frames in %u (broadcast %u, multicast %u), out %u, dropped %u/%u\n",
-                    (uint32_t)(t / 1000000), rx_frames, rx_bcast, rx_mcast, tx_frames, rx_drops, tx_drops);
+            kprintf("[WLAN] %u s: frames in %u (data %u: broadcast %u, multicast %u), out %u, dropped %u/%u\n",
+                    (uint32_t)(t / 1000000), rx_frames, rx_data, rx_bcast, rx_mcast, tx_frames, rx_drops, tx_drops);
         }
     }
     if (w_state == BM_WLAN_JOINING) {
