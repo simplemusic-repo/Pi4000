@@ -67,9 +67,10 @@ folgende Mitwirkende und Quellen, die hier erhalten und ergänzt werden:
   Mitwirkende; BSD-lizenzierter TCP/IP-Stack für das WLAN, unverändert unter
   `machine/arm/ext/lwip` (Lizenz in `machine/arm/ext/lwip/COPYING`).
 - **Netzwerkfreigabe** (v1.28): SMB2-Server (`machine/arm/bm_smb.c`), MD4/MD5/
-  SHA-256/RC4 (`machine/arm/bm_crypto.c`) und WS-Discovery (`bm_netsvc.c`) sind
+  SHA-1/SHA-256/RC4/AES und der WPA2-Schlüsselaustausch (`machine/arm/bm_crypto.c`,
+  `bm_wlan.c`) und WS-Discovery (`bm_netsvc.c`) sind
   eigene Pi4000-Neuschreibungen nach den offenen Microsoft-Spezifikationen
-  [MS-SMB2], [MS-NLMP], [MS-SRVS] und den RFCs 1320/1321/6234; kein fremder Code.
+  [MS-SMB2], [MS-NLMP], [MS-SRVS], IEEE 802.11-2016, FIPS 197 und den RFCs 1320/1321/2898/3394/6234; kein fremder Code.
 - **WLAN-Firmware** (v1.28): Cypress/Infineon und Synaptics, unveränderte
   Binärdateien aus RPi-Distro/firmware-nonfree, nur umbenannt; die Lizenz liegt
   im Image unter `amiga/wlan/LICENCE.txt` (im Repo `image/wlan/LICENCE.txt`).

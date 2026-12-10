@@ -29,6 +29,7 @@
 #include <tlsf.h>
 #include "bm_fat.h"
 #include "bm_wlan.h"
+#include "bm_crypto.h"
 
 extern void kprintf(const char *fmt, ...);
 extern int aga_fw_gpio_set(uint32_t gpio, uint32_t state);
@@ -693,6 +694,7 @@ static uint16_t ioc_want;
 static uint32_t rx_frames, tx_frames, rx_drops, tx_drops, ev_count;
 
 static void handle_frame(uint8_t *f, uint32_t len);
+static void hs_rx(const uint8_t *e, uint32_t n);
 
 static int f2_write(uint8_t *buf, uint32_t len)
 {
@@ -795,7 +797,7 @@ static int ioctl_x(int set, uint32_t cmd, const void *in, uint32_t inlen, void *
     }
     return ioc_resp_status;
 }
-static int ioctl_set_int(uint32_t cmd, uint32_t v) { uint8_t b[4]; put32(b, v); return ioctl_x(1, cmd, b, 4, 0, 0); }
+static int __attribute__((unused)) ioctl_set_int(uint32_t cmd, uint32_t v) { uint8_t b[4]; put32(b, v); return ioctl_x(1, cmd, b, 4, 0, 0); }
 
 static int iovar_set(const char *name, const void *data, uint32_t len)
 {
@@ -850,7 +852,8 @@ void bm_wlan_set_rx(void (*cb)(const uint8_t *, uint32_t)) { eth_rx = cb; }
 
 static volatile int link_up, keyed, join_done, join_fail;
 static int joining;                                             /* a join under way: deauth = failed */
-static int scanning;
+static int scanning, scan_tries;
+static uint64_t scan_again_at;
 static uint16_t scan_sync;
 static uint64_t scan_t;
 
@@ -918,6 +921,13 @@ static void handle_event(const uint8_t *e, uint32_t n)
                 bi += bl; left -= bl;
             }
         } else if (status != 8) {
+            if (status != 0) kprintf("[WLAN] scan ended with status %u\n", status);
+            if (w_ntmp == 0 && scan_tries < 2) {               /* aborted (the chip was busy): once more */
+                scan_tries++;
+                scanning = 0;
+                scan_again_at = us_now() + 500000;
+                break;
+            }
             scan_finish();
         }
         break;
@@ -973,6 +983,7 @@ static void handle_frame(uint8_t *f, uint32_t len)
         p += bdc; n -= bdc;
         if (n < 14) return;
         if (p[12] == 0x88 && p[13] == 0x6c) { handle_event(p, n); return; }
+        if (p[12] == 0x88 && p[13] == 0x8e) { hs_rx(p, n); return; }   /* EAPOL: the key exchange */
         if (chan == 2 && eth_rx && link_up) eth_rx(p, n);
         else rx_drops++;
     }
@@ -1129,37 +1140,280 @@ static int start_scan(void)
     return rc;
 }
 
+/* ---- WPA2-PSK key exchange on our side (as wpa_supplicant does it for Linux):
+   for firmware that does not take the passphrase itself. IEEE 802.11-2016
+   12.7.6. The frames come in on core 2's poll (maybe inside an ioctl wait),
+   so they are only stored there and answered from the service loop. ---- */
+
+static int hs_on;                          /* this join: the exchange is ours */
+static uint8_t hs_pmk[32], hs_ptk[48], hs_anonce[32], hs_snonce[32], hs_aa[6];
+static int hs_have_ptk;
+static uint8_t hs_rsnie[64];
+static int hs_rsnie_len;
+static uint8_t hs_in[600];
+static volatile int hs_in_len;             /* a frame waiting for the service loop */
+static uint8_t hs_tk_install[48];
+static uint64_t hs_install_at;             /* 0 = nothing to install */
+static uint8_t hs_gtk[32], hs_gtk_rsc[8];
+static int hs_gtk_len, hs_gtk_id;
+static int hs_gtk_pending;
+
+static void hs_rx(const uint8_t *e, uint32_t n)
+{
+    if (!hs_on || n < 14 + 99 || n > sizeof hs_in || hs_in_len) return;
+    memcpy(hs_in, e, n);
+    hs_in_len = (int)n;
+}
+static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+static void pbe16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+
+static void hs_random(uint8_t *out, int n)
+{
+    static uint32_t ctr;
+    uint8_t m[32], h[20];
+    while (n > 0) {
+        uint64_t c; __asm__ volatile("mrs %0, cntpct_el0" : "=r"(c));
+        put32(m, (uint32_t)c); put32(m + 4, (uint32_t)(c >> 32)); put32(m + 8, ++ctr);
+        memcpy(m + 12, w_mac, 6); memcpy(m + 18, hs_anonce, 14);
+        bm_hmac_sha1(hs_pmk, 32, m, 32, h);
+        int k = n < 20 ? n : 20;
+        memcpy(out, h, (size_t)k);
+        out += k; n -= k;
+    }
+}
+static int ge(const uint8_t *a, const uint8_t *b, int n) { return memcmp(a, b, (size_t)n) > 0; }
+
+static void hs_make_ptk(void)
+{
+    uint8_t b[76];
+    const uint8_t *m1 = ge(hs_aa, w_mac, 6) ? w_mac : hs_aa, *m2 = m1 == w_mac ? hs_aa : w_mac;
+    memcpy(b, m1, 6); memcpy(b + 6, m2, 6);
+    const uint8_t *n1 = ge(hs_anonce, hs_snonce, 32) ? hs_snonce : hs_anonce, *n2 = n1 == hs_snonce ? hs_anonce : hs_snonce;
+    memcpy(b + 12, n1, 32); memcpy(b + 44, n2, 32);
+    bm_wpa_prf(hs_pmk, 32, "Pairwise key expansion", b, 76, hs_ptk, 48);
+    hs_have_ptk = 1;
+}
+
+/* an EAPOL-Key frame to the access point (not through lwIP: before the keys) */
+static void hs_send(uint8_t ver, uint16_t info, const uint8_t *replay, const uint8_t *nonce, const uint8_t *data, int dlen)
+{
+    uint8_t f[16 + 14 + 99 + 64];
+    uint8_t *e = f + 16;
+    memset(f, 0, sizeof f);
+    f[12] = 2u << 4;                                           /* BDC version 2 */
+    memcpy(e, hs_aa, 6); memcpy(e + 6, w_mac, 6);
+    e[12] = 0x88; e[13] = 0x8e;
+    uint8_t *k = e + 14;
+    int blen = 95 + dlen;
+    k[0] = ver ? ver : 1; k[1] = 3; pbe16(k + 2, (uint32_t)blen);
+    k[4] = 2;                                                  /* RSN descriptor */
+    pbe16(k + 5, info);
+    pbe16(k + 7, 0);
+    memcpy(k + 9, replay, 8);
+    if (nonce) memcpy(k + 17, nonce, 32);
+    pbe16(k + 97, (uint32_t)dlen);
+    if (dlen) memcpy(k + 99, data, (size_t)dlen);
+    uint8_t mic[20];
+    bm_hmac_sha1(hs_ptk, 16, k, (size_t)(99 + dlen), mic);       /* KCK, MIC field still 0 */
+    memcpy(k + 81, mic, 16);
+    uint64_t t0 = us_now();
+    while (!credit()) { poll(); if (us_now() - t0 > 300000) { kprintf("[WLAN] key exchange: no credit\n"); return; } }
+    send_frame(2, f, (uint32_t)(16 + 14 + 99 + dlen));
+}
+
+/* the key into the chip: pairwise (ea = the AP) or group (index = key id) */
+static int hs_set_key(int pairwise, int idx, const uint8_t *key, const uint8_t *rsc)
+{
+    uint8_t k[164];
+    memset(k, 0, sizeof k);
+    put32(k + 0, (uint32_t)idx);
+    put32(k + 4, 16);
+    memcpy(k + 8, key, 16);
+    put32(k + 112, 4);                                         /* CRYPTO_ALGO_AES_CCM */
+    put32(k + 116, pairwise ? 0 : 2);                          /* group: primary key */
+    if (rsc) {
+        put32(k + 132, 1);                                     /* rx IV known */
+        put32(k + 140, ((uint32_t)rsc[5] << 24) | ((uint32_t)rsc[4] << 16) | ((uint32_t)rsc[3] << 8) | rsc[2]);
+        put16(k + 144, ((uint32_t)rsc[1] << 8) | rsc[0]);
+    }
+    if (pairwise) memcpy(k + 156, hs_aa, 6);
+    return iovar_set3("wsec_key", k, sizeof k);
+}
+
+/* our RSN element as the chip sent it in the association request */
+static void hs_fetch_rsnie(void)
+{
+    uint8_t b[512];
+    hs_rsnie_len = 0;
+    memset(b, 0, sizeof b);
+    uint32_t req = 0;
+    if (iovar_get("assoc_info", b, 12) == 0) req = get32(b);
+    if (req && req <= sizeof b && iovar_get("assoc_req_ies", b, sizeof b) == 0) {
+        for (uint32_t i = 0; i + 2 <= req; i += 2u + b[i + 1])
+            if (b[i] == 0x30 && b[i + 1] + 2u <= sizeof hs_rsnie && i + 2u + b[i + 1] <= req) {
+                hs_rsnie_len = b[i + 1] + 2;
+                memcpy(hs_rsnie, b + i, (size_t)hs_rsnie_len);
+                break;
+            }
+    }
+    if (!hs_rsnie_len) {                                       /* the usual one: CCMP, PSK */
+        static const uint8_t d[] = { 0x30, 0x14, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4,
+                                     1, 0, 0x00, 0x0f, 0xac, 2, 0, 0 };
+        memcpy(hs_rsnie, d, sizeof d);
+        hs_rsnie_len = sizeof d;
+        kprintf("[WLAN] key exchange: own RSN element (the chip gave none)\n");
+    }
+}
+
+/* GTK out of the (unwrapped) key data */
+static int hs_find_gtk(const uint8_t *d, int n)
+{
+    for (int i = 0; i + 2 <= n; i += 2 + d[i + 1]) {
+        if (d[i] == 0xdd && d[i + 1] >= 6 && i + 2 + d[i + 1] <= n &&
+            d[i + 2] == 0x00 && d[i + 3] == 0x0f && d[i + 4] == 0xac && d[i + 5] == 1) {
+            int gl = d[i + 1] - 6;
+            if (gl < 16 || gl > 32) return -1;
+            hs_gtk_id = d[i + 6] & 3;
+            hs_gtk_len = gl;
+            memcpy(hs_gtk, d + i + 8, (size_t)gl);
+            return 0;
+        }
+        if (d[i] == 0xdd && d[i + 1] == 0) break;              /* padding */
+    }
+    return -1;
+}
+
+static void hs_service(void)
+{
+    if (hs_install_at && us_now() >= hs_install_at) {
+        /* message 4 is out: now the keys (afterwards the chip encrypts) */
+        hs_install_at = 0;
+        int r1 = hs_set_key(1, 0, hs_tk_install, 0);
+        int r2 = hs_gtk_pending ? hs_set_key(0, hs_gtk_id, hs_gtk, hs_gtk_rsc) : 0;
+        hs_gtk_pending = 0;
+        kprintf("[WLAN] key exchange: keys in the chip (%d/%d)\n", r1, r2);
+        if (!r1) keyed = 1;
+        else join_fail = 300;
+    }
+    if (!hs_in_len) return;
+    uint8_t *e = hs_in;
+    int n = hs_in_len;
+    uint8_t *k = e + 14;
+    int klen = n - 14;
+    if (k[1] != 3 || k[4] != 2 || klen < 99) { hs_in_len = 0; return; }
+    uint16_t info = (uint16_t)be16(k + 5);
+    int dlen = (int)be16(k + 97);
+    if (99 + dlen > klen) { hs_in_len = 0; return; }
+    int ver = info & 7;
+    if (ver != 2 && ver != 1) { kprintf("[WLAN] key exchange: descriptor %d not supported\n", ver); hs_in_len = 0; return; }
+    if ((info & 0x0008) && (info & 0x0080) && !(info & 0x0100)) {
+        /* message 1: ANonce */
+        memcpy(hs_aa, e + 6, 6);
+        memcpy(hs_anonce, k + 17, 32);
+        if (!hs_rsnie_len) hs_fetch_rsnie();
+        hs_random(hs_snonce, 32);
+        hs_make_ptk();
+        hs_send(k[0], 0x0108 | (uint16_t)ver, k + 9, hs_snonce, hs_rsnie, hs_rsnie_len);
+        kprintf("[WLAN] key exchange: 1 of 4 in, 2 of 4 out\n");
+    } else if ((info & 0x0008) && (info & 0x0100) && hs_have_ptk) {
+        /* message 3: check, GTK, answer, keys */
+        uint8_t mic[16], h[20];
+        memcpy(mic, k + 81, 16);
+        memset(k + 81, 0, 16);
+        bm_hmac_sha1(hs_ptk, 16, k, (size_t)(99 + dlen), h);
+        if (memcmp(h, mic, 16)) { kprintf("[WLAN] key exchange: 3 of 4 with a wrong MIC\n"); hs_in_len = 0; return; }
+        hs_gtk_pending = 0;
+        if ((info & 0x1000) && dlen >= 24 && dlen <= 256 && !(dlen & 7)) {
+            uint8_t plain[256];
+            if (bm_aes_unwrap(hs_ptk + 16, k + 99, (size_t)(dlen / 8 - 1), plain) == 0 &&
+                hs_find_gtk(plain, dlen - 8) == 0) {
+                memcpy(hs_gtk_rsc, k + 65, 8);
+                hs_gtk_pending = 1;
+            } else kprintf("[WLAN] key exchange: no group key in 3 of 4\n");
+        }
+        uint8_t zero[32];
+        memset(zero, 0, sizeof zero);
+        hs_send(k[0], (uint16_t)(0x0308 | ver), k + 9, zero, 0, 0);
+        memcpy(hs_tk_install, hs_ptk + 32, 16);
+        hs_install_at = us_now() + 30000;                       /* after message 4 has left */
+        kprintf("[WLAN] key exchange: 3 of 4 in, 4 of 4 out\n");
+    } else if (!(info & 0x0008) && (info & 0x0100) && hs_have_ptk) {
+        /* group key renewal */
+        uint8_t mic[16], h[20];
+        memcpy(mic, k + 81, 16);
+        memset(k + 81, 0, 16);
+        bm_hmac_sha1(hs_ptk, 16, k, (size_t)(99 + dlen), h);
+        if (!memcmp(h, mic, 16) && (info & 0x1000) && dlen >= 24 && dlen <= 256 && !(dlen & 7)) {
+            uint8_t plain[256];
+            if (bm_aes_unwrap(hs_ptk + 16, k + 99, (size_t)(dlen / 8 - 1), plain) == 0 && hs_find_gtk(plain, dlen - 8) == 0) {
+                uint8_t zero[32];
+                memset(zero, 0, sizeof zero);
+                hs_send(k[0], (uint16_t)(0x0300 | ver), k + 9, zero, 0, 0);
+                hs_set_key(0, hs_gtk_id, hs_gtk, k + 65);
+                kprintf("[WLAN] key exchange: new group key\n");
+            }
+        }
+    }
+    hs_in_len = 0;
+}
+
+static void disassoc(void)
+{
+    uint8_t sv[12];                                             /* scb_val: reason, address */
+    memset(sv, 0, sizeof sv);
+    put32(sv, 3);                                               /* leaving */
+    memcpy(sv + 4, hs_aa, 6);
+    ioctl_x(1, 52, sv, 10, 0, 0);
+}
+
 static uint64_t join_t;
 static int start_join(void)
 {
     if (!events_ok) events_set();
     link_up = keyed = join_done = join_fail = 0;
-    ioctl_x(1, 52, 0, 0, 0, 0);                                 /* disassociate first */
+    disassoc();                                                 /* first away from any old one */
     /* the order the chip makers' own host driver uses */
+    hs_on = 0; hs_have_ptk = 0; hs_rsnie_len = 0; hs_in_len = 0; hs_install_at = 0; hs_gtk_pending = 0;
+    uint8_t v[4];
+    /* the order of Linux's brcmfmac: wpa_auth, auth, wsec, then the key */
+    ioctl_set3(20, 1);                                          /* infrastructure */
+    ioctl_set3(165, w_join_secure ? 0x80 : 0);                  /* WPA2-PSK / none */
+    ioctl_set3(22, 0);                                          /* open system auth */
+    ioctl_set3(134, w_join_secure ? 4 | 2 : 0);                 /* wsec: AES (+ TKIP for an old group key) */
     if (w_join_secure) {
-        uint8_t v[4];
-        ioctl_set3(134, 4 | 2);                                 /* wsec: AES + TKIP */
-        put32(v, 1); iovar_set3("sup_wpa", v, 4);               /* the firmware's own supplicant */
-        put32(v, 0xffffffffu); iovar_set3("sup_wpa2_eapver", v, 4);
-        put32(v, 2500); iovar_set3("sup_wpa_tmo", v, 4);
-        us_wait(2000);
-        uint8_t pmk[68];                                        /* wsec_pmk_t: length, flags, 64 bytes */
-        memset(pmk, 0, sizeof pmk);
         uint32_t pl = (uint32_t)strlen(w_join_pw);
         if (pl > 64) pl = 64;
-        put16(pmk, pl);
-        put16(pmk + 2, pl == 64 ? 0 : 1);                       /* 64 hex digits: the key; else a passphrase */
-        memcpy(pmk + 4, w_join_pw, pl);
-        int rc = 0;
-        for (int k = 0; k < 3; k++) { rc = ioctl_x(1, 268, pmk, sizeof pmk, 0, 0); if (rc != -3) break; }
-        if (rc) kprintf("[WLAN] passphrase refused (%d)\n", rc);
+        /* the key from the passphrase, here: needed if the exchange is ours */
+        if (pl == 64) {
+            for (int i = 0; i < 32; i++) {
+                int a = hexv(w_join_pw[2 * i]), b = hexv(w_join_pw[2 * i + 1]);
+                hs_pmk[i] = (uint8_t)((a < 0 ? 0 : a) << 4 | (b < 0 ? 0 : b));
+            }
+        } else bm_wpa_psk(w_join_pw, (const uint8_t *)w_join_ssid, strlen(w_join_ssid), hs_pmk);
+        /* first the firmware's own supplicant; if it does not take the
+           passphrase, the exchange is done here */
+        put32(v, 1);
+        int r1 = iovar_set3("sup_wpa", v, 4);
+        int rc = -1;
+        if (!r1) {
+            put32(v, 0xffffffffu); iovar_set3("sup_wpa2_eapver", v, 4);
+            put32(v, 2500); iovar_set3("sup_wpa_tmo", v, 4);
+            us_wait(2000);
+            uint8_t pmk[68];                                    /* wsec_pmk_t: length, flags, 64 bytes */
+            memset(pmk, 0, sizeof pmk);
+            put16(pmk, pl);
+            put16(pmk + 2, pl == 64 ? 0 : 1);                   /* 64 hex digits: the key; else a passphrase */
+            memcpy(pmk + 4, w_join_pw, pl);
+            for (int k = 0; k < 3; k++) { rc = ioctl_x(1, 268, pmk, sizeof pmk, 0, 0); if (rc != -3) break; }
+        }
+        if (rc) {
+            put32(v, 0); iovar_set3("sup_wpa", v, 4);
+            hs_on = 1;
+            kprintf("[WLAN] key exchange by Pi4000 (firmware supplicant: %d/%d)\n", r1, rc);
+        } else kprintf("[WLAN] key exchange by the firmware\n");
     } else {
-        ioctl_set_int(134, 0);
-        iovar_set_int("sup_wpa", 0);
+        put32(v, 0); iovar_set3("sup_wpa", v, 4);
     }
-    ioctl_set3(20, 1);                                          /* infrastructure */
-    ioctl_set3(22, 0);                                          /* open system auth */
-    ioctl_set3(165, w_join_secure ? 0x80 : 0);                  /* WPA2-PSK / none */
     uint8_t ss[36];
     memset(ss, 0, sizeof ss);
     uint32_t sl = (uint32_t)strlen(w_join_ssid);
@@ -1185,7 +1439,7 @@ void bm_wlan_request_join(const char *ssid, const char *pw, int secure)
     w_join_secure = secure;
     w_want_join = 1;
 }
-int bm_wlan_scanning(void) { return scanning || w_want_scan; }
+int bm_wlan_scanning(void) { return scanning || w_want_scan || scan_again_at; }
 
 /* WL_ON through the firmware's mailbox: busy right after the start (the USB
    chip's code is loaded then), so up to three tries */
@@ -1389,10 +1643,20 @@ void bm_wlan_service(void)
         poll();
         tx_drain();
     }
+    hs_service();
+    if (w_want_scan && !scanning && w_state == BM_WLAN_JOINING && !w_want_join) {
+        /* a search asked for while joining: the search wins */
+        kprintf("[WLAN] search asked for - stopping the join\n");
+        joining = 0; hs_on = 0;
+        disassoc();
+        w_state = BM_WLAN_READY;
+    }
     if (w_want_scan && !scanning && w_state != BM_WLAN_JOINING) {
         w_want_scan = 0;
+        scan_tries = 0;
         start_scan();
     }
+    if (scan_again_at && t >= scan_again_at && !scanning) { scan_again_at = 0; start_scan(); }
     if (scanning && t - scan_t > 15000000) scan_finish();
     if (w_want_join && !scanning) {
         w_want_join = 0;
@@ -1418,7 +1682,8 @@ void bm_wlan_service(void)
                     w_join_secure && (join_done || join_fail == 215 || join_fail == 202) && !keyed ? "Passwort falsch?" :
                     "Verbindung fehlgeschlagen");
             w_state = BM_WLAN_READY;
-            ioctl_x(1, 52, 0, 0, 0, 0);
+            disassoc();
+            hs_on = 0;
         }
     } else if (w_state == BM_WLAN_CONNECTED && !link_up) {
         kprintf("[WLAN] connection lost - joining again\n");

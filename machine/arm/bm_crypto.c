@@ -1,4 +1,4 @@
-/* bm_crypto.c — Pi4000: the hashes SMB needs (v1.28): MD4 and MD5 (NTLM),
+/* bm_crypto.c — Pi4000: the hashes SMB and WPA2 need (v1.28): MD4 and MD5 (NTLM),
  * HMAC-MD5 (NTLMv2), RC4 (NTLM key exchange), SHA-256 and HMAC-SHA256 (SMB2
  * message signing). Written from RFC 1320, RFC 1321, RFC 2104, FIPS 180-4.
  * Byte-order independent (the kernel runs big-endian).
@@ -221,4 +221,197 @@ void bm_hmac_sha256(const uint8_t *key, size_t kl, const void *m, size_t n, uint
     bm_sha256_t s;
     bm_sha256_init(&s); bm_sha256_update(&s, ip, 64); bm_sha256_update(&s, m, n); bm_sha256_final(&s, in);
     bm_sha256_init(&s); bm_sha256_update(&s, op, 64); bm_sha256_update(&s, in, 32); bm_sha256_final(&s, out);
+}
+
+/* ==== v1.28: WPA2 (bm_wpa.c) - SHA-1, HMAC-SHA1, PBKDF2, the 802.11 PRF,
+   AES-128 and the AES key unwrap. FIPS 180-4, RFC 2104, RFC 2898, IEEE
+   802.11-2016 12.7.1.2, FIPS 197, RFC 3394. ==== */
+
+static void sha1_block(uint32_t h[5], const uint8_t *b)
+{
+    uint32_t w[80];
+    for (int i = 0; i < 16; i++) w[i] = be32(b + 4 * i);
+    for (int i = 16; i < 80; i++) w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+    uint32_t a = h[0], bb = h[1], c = h[2], d = h[3], e = h[4];
+    for (int i = 0; i < 80; i++) {
+        uint32_t f, k;
+        if (i < 20)      { f = (bb & c) | (~bb & d);           k = 0x5a827999u; }
+        else if (i < 40) { f = bb ^ c ^ d;                     k = 0x6ed9eba1u; }
+        else if (i < 60) { f = (bb & c) | (bb & d) | (c & d);  k = 0x8f1bbcdcu; }
+        else             { f = bb ^ c ^ d;                     k = 0xca62c1d6u; }
+        uint32_t t = rol(a, 5) + f + e + k + w[i];
+        e = d; d = c; c = rol(bb, 30); bb = a; a = t;
+    }
+    h[0] += a; h[1] += bb; h[2] += c; h[3] += d; h[4] += e;
+}
+void bm_sha1_init(bm_sha1_t *s)
+{
+    s->h[0] = 0x67452301u; s->h[1] = 0xefcdab89u; s->h[2] = 0x98badcfeu; s->h[3] = 0x10325476u; s->h[4] = 0xc3d2e1f0u;
+    s->n = 0; s->len = 0;
+}
+void bm_sha1_update(bm_sha1_t *s, const void *m, size_t n)
+{
+    const uint8_t *p = m;
+    s->len += n;
+    while (n) {
+        size_t k = 64 - s->n;
+        if (k > n) k = n;
+        memcpy(s->buf + s->n, p, k);
+        s->n += k; p += k; n -= k;
+        if (s->n == 64) { sha1_block(s->h, s->buf); s->n = 0; }
+    }
+}
+void bm_sha1_final(bm_sha1_t *s, uint8_t out[20])
+{
+    uint64_t bits = s->len * 8;
+    uint8_t z = 0x80;
+    bm_sha1_update(s, &z, 1);
+    z = 0;
+    while (s->n != 56) bm_sha1_update(s, &z, 1);
+    uint8_t l[8];
+    for (int i = 0; i < 8; i++) l[i] = (uint8_t)(bits >> (56 - 8 * i));
+    bm_sha1_update(s, l, 8);
+    for (int i = 0; i < 5; i++) pbe32(out + 4 * i, s->h[i]);
+}
+void bm_hmac_sha1(const uint8_t *key, size_t kl, const void *m, size_t n, uint8_t out[20])
+{
+    uint8_t k[64], t[20];
+    memset(k, 0, sizeof k);
+    if (kl > 64) { bm_sha1_t s; bm_sha1_init(&s); bm_sha1_update(&s, key, kl); bm_sha1_final(&s, k); }
+    else memcpy(k, key, kl);
+    bm_sha1_t s;
+    for (int i = 0; i < 64; i++) k[i] ^= 0x36;
+    bm_sha1_init(&s); bm_sha1_update(&s, k, 64); bm_sha1_update(&s, m, n); bm_sha1_final(&s, t);
+    for (int i = 0; i < 64; i++) k[i] ^= 0x36 ^ 0x5c;
+    bm_sha1_init(&s); bm_sha1_update(&s, k, 64); bm_sha1_update(&s, t, 20); bm_sha1_final(&s, out);
+}
+/* the WPA2 key from the passphrase: PBKDF2-HMAC-SHA1, 4096 rounds, 32 bytes */
+void bm_wpa_psk(const char *pass, const uint8_t *ssid, size_t sl, uint8_t out[32])
+{
+    size_t pl = strlen(pass);
+    for (uint32_t blk = 1; blk <= 2; blk++) {
+        uint8_t m[36], u[20], t[20];
+        memcpy(m, ssid, sl);
+        pbe32(m + sl, blk);
+        bm_hmac_sha1((const uint8_t *)pass, pl, m, sl + 4, u);
+        memcpy(t, u, 20);
+        for (int i = 1; i < 4096; i++) {
+            bm_hmac_sha1((const uint8_t *)pass, pl, u, 20, u);
+            for (int j = 0; j < 20; j++) t[j] ^= u[j];
+        }
+        memcpy(out + (blk - 1) * 20, t, blk == 1 ? 20 : 12);
+    }
+}
+/* PRF-n (IEEE 802.11): HMAC-SHA1(K, A || 0 || B || i) */
+void bm_wpa_prf(const uint8_t *key, size_t kl, const char *label, const uint8_t *b, size_t bl, uint8_t *out, size_t ol)
+{
+    uint8_t m[128], h[20];
+    size_t ll = strlen(label);
+    memcpy(m, label, ll);
+    m[ll] = 0;
+    memcpy(m + ll + 1, b, bl);
+    for (uint8_t i = 0; ol; i++) {
+        m[ll + 1 + bl] = i;
+        bm_hmac_sha1(key, kl, m, ll + 2 + bl, h);
+        size_t k = ol < 20 ? ol : 20;
+        memcpy(out, h, k);
+        out += k; ol -= k;
+    }
+}
+
+/* ---- AES-128 ---- */
+static uint8_t sbox[256], isbox[256];
+static int aes_ready;
+static uint8_t xt(uint8_t x) { return (uint8_t)((x << 1) ^ ((x & 0x80) ? 0x1b : 0)); }
+static uint8_t gmul(uint8_t a, uint8_t b) { uint8_t r = 0; while (b) { if (b & 1) r ^= a; a = xt(a); b >>= 1; } return r; }
+static void aes_tables(void)
+{
+    /* the S-box from the inverse in GF(2^8) and the affine map */
+    uint8_t p = 1, q = 1;
+    do {
+        p = (uint8_t)(p ^ (p << 1) ^ ((p & 0x80) ? 0x1b : 0));
+        q ^= (uint8_t)(q << 1); q ^= (uint8_t)(q << 2); q ^= (uint8_t)(q << 4);
+        if (q & 0x80) q ^= 0x09;
+        uint8_t x = (uint8_t)(q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4));
+        sbox[p] = x ^ 0x63;
+    } while (p != 1);
+    sbox[0] = 0x63;
+    for (int i = 0; i < 256; i++) isbox[sbox[i]] = (uint8_t)i;
+    aes_ready = 1;
+}
+void bm_aes128_key(bm_aes_t *a, const uint8_t key[16])
+{
+    if (!aes_ready) aes_tables();
+    uint8_t *w = a->rk;
+    memcpy(w, key, 16);
+    uint8_t rc = 1;
+    for (int i = 16; i < 176; i += 4) {
+        uint8_t t[4] = { w[i - 4], w[i - 3], w[i - 2], w[i - 1] };
+        if (i % 16 == 0) {
+            uint8_t u = t[0];
+            t[0] = (uint8_t)(sbox[t[1]] ^ rc); t[1] = sbox[t[2]]; t[2] = sbox[t[3]]; t[3] = sbox[u];
+            rc = xt(rc);
+        }
+        for (int j = 0; j < 4; j++) w[i + j] = w[i - 16 + j] ^ t[j];
+    }
+}
+void bm_aes128_enc(const bm_aes_t *a, const uint8_t in[16], uint8_t out[16])
+{
+    uint8_t s[16];
+    for (int i = 0; i < 16; i++) s[i] = in[i] ^ a->rk[i];
+    for (int r = 1; r <= 10; r++) {
+        uint8_t t[16];
+        for (int i = 0; i < 16; i++) t[i] = sbox[s[(i + 4 * (i % 4)) % 16]];   /* SubBytes + ShiftRows */
+        if (r < 10)
+            for (int c = 0; c < 4; c++) {
+                uint8_t *x = t + 4 * c, a0 = x[0], a1 = x[1], a2 = x[2], a3 = x[3];
+                x[0] = (uint8_t)(xt(a0) ^ xt(a1) ^ a1 ^ a2 ^ a3);
+                x[1] = (uint8_t)(a0 ^ xt(a1) ^ xt(a2) ^ a2 ^ a3);
+                x[2] = (uint8_t)(a0 ^ a1 ^ xt(a2) ^ xt(a3) ^ a3);
+                x[3] = (uint8_t)(xt(a0) ^ a0 ^ a1 ^ a2 ^ xt(a3));
+            }
+        for (int i = 0; i < 16; i++) s[i] = t[i] ^ a->rk[16 * r + i];
+    }
+    memcpy(out, s, 16);
+}
+void bm_aes128_dec(const bm_aes_t *a, const uint8_t in[16], uint8_t out[16])
+{
+    uint8_t s[16];
+    for (int i = 0; i < 16; i++) s[i] = in[i] ^ a->rk[160 + i];
+    for (int r = 9; r >= 0; r--) {
+        uint8_t t[16];
+        for (int i = 0; i < 16; i++) t[(i + 4 * (i % 4)) % 16] = isbox[s[i]];   /* InvShiftRows + InvSubBytes */
+        for (int i = 0; i < 16; i++) t[i] ^= a->rk[16 * r + i];
+        if (r > 0)
+            for (int c = 0; c < 4; c++) {
+                uint8_t *x = t + 4 * c, a0 = x[0], a1 = x[1], a2 = x[2], a3 = x[3];
+                x[0] = (uint8_t)(gmul(a0, 14) ^ gmul(a1, 11) ^ gmul(a2, 13) ^ gmul(a3, 9));
+                x[1] = (uint8_t)(gmul(a0, 9) ^ gmul(a1, 14) ^ gmul(a2, 11) ^ gmul(a3, 13));
+                x[2] = (uint8_t)(gmul(a0, 13) ^ gmul(a1, 9) ^ gmul(a2, 14) ^ gmul(a3, 11));
+                x[3] = (uint8_t)(gmul(a0, 11) ^ gmul(a1, 13) ^ gmul(a2, 9) ^ gmul(a3, 14));
+            }
+        memcpy(s, t, 16);
+    }
+    memcpy(out, s, 16);
+}
+/* RFC 3394 unwrap: n 64-bit blocks of plain text from n + 1 of cipher; 0 = ok */
+int bm_aes_unwrap(const uint8_t kek[16], const uint8_t *in, size_t n, uint8_t *out)
+{
+    bm_aes_t a;
+    bm_aes128_key(&a, kek);
+    uint8_t A[8], B[16];
+    memcpy(A, in, 8);
+    memcpy(out, in + 8, n * 8);
+    for (int j = 5; j >= 0; j--)
+        for (size_t i = n; i >= 1; i--) {
+            uint64_t t = (uint64_t)n * (uint64_t)j + i;
+            memcpy(B, A, 8);
+            for (int k = 0; k < 8; k++) B[7 - k] ^= (uint8_t)(t >> (8 * k));
+            memcpy(B + 8, out + (i - 1) * 8, 8);
+            bm_aes128_dec(&a, B, B);
+            memcpy(A, B, 8);
+            memcpy(out + (i - 1) * 8, B + 8, 8);
+        }
+    for (int k = 0; k < 8; k++) if (A[k] != 0xa6) return -1;
+    return 0;
 }
