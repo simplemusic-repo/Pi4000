@@ -142,7 +142,7 @@ Gehaltene Pfeiltasten wiederholen sich.
 |---|---|
 | System | Kickstart, CPU (immer 68040-JIT), Pi-Takt, gemessener Takt und Temperatur, Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
 | Speicher | Chip-RAM, Fast-RAM (Zorro III) |
-| Bild | Scanlines, Form, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, Bildlage, HDMI-Ausgabe |
+| Bild | Scanlines, Form, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, Weichzeichnen (Soft H/V), HDMI-Ausgabe |
 | Laufwerke | Anzahl Diskettenlaufwerke, Disketten-Turbo, Festplatten DH0–DH3, neue Festplatte anlegen |
 | Controller | Amiga-Port, Tastenbelegung (Feuer, Feuer 2, Springen), Dauerfeuer, Tastatur-Joystick, Maus-Tempo |
 | Bluetooth | Controller suchen, koppeln, gekoppelte anzeigen |
