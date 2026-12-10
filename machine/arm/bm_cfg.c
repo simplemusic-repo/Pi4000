@@ -500,9 +500,9 @@ static int load_rom(int k)
 /* HDMI refresh follows the video standard: PAL 50 Hz, NTSC 60 Hz. The Pi
    firmware sets the mode from config.txt (boot partition) before the kernel
    runs, so the line is rewritten there. Only CEA modes the image uses:
-   1080p 31 <-> 16, 720p 19 <-> 4. Returns 1 when config.txt was changed.
+   1080p 31 <-> 16, 720p 19 <-> 4, 576p 18 <-> 480p 3 (v1.14). Returns 1 when config.txt was changed.
    Leaves partition 2 mounted again. */
-static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 0 1080p, 1 the monitor's own resolution, 2 720p (v1.13) */
+static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 0 1080p, 1 the monitor's own resolution, 2 720p (v1.13), 3 576p/480p (v1.14) */
 
 /* v1.07: the monitor's own resolution, but at most 1920x1200 - Pi4000 (and
    gpu_mem=32) does not drive a 4K picture: with hdmi_group=0 the firmware
@@ -556,7 +556,8 @@ static int sync_hdmi(int ntsc)
             /* native: the old hdmi_group=0, or group 2 mode 87 with hdmi_cvt (v1.07) */
             int is_native = grp == 0 || (grp == 2 && mode == 87);
             int is_720 = grp == 1 && (mode == 19 || mode == 4);
-            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = is_native ? 1 : is_720 ? 2 : 0;
+            int is_576 = grp == 1 && (mode == 17 || mode == 18 || mode == 2 || mode == 3);
+            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = is_native ? 1 : is_720 ? 2 : is_576 ? 3 : 0;
             int want_grp = 1, want_mode;
             if (hdmi_native == 1) {
                 int w = 0, h = 0, hz = 0;
@@ -576,6 +577,7 @@ static int sync_hdmi(int ntsc)
                 }
             }
             if (want_grp == 2) want_mode = 87;
+            else if (hdmi_native == 3) want_mode = ntsc ? 3 : 18;     /* v1.14: 480p 60 / 576p 50 Hz, 16:9 */
             else if (hdmi_native == 2) want_mode = ntsc ? 4 : 19;     /* 720p 60 / 50 Hz */
             else want_mode = ntsc ? 16 : 31;                         /* 1080p 60 / 50 Hz */
             int cvt_bad = want_grp == 2 && strcmp(cvt, want_cvt) != 0;
@@ -1363,9 +1365,9 @@ const char *bm_osd_model_name(int i)
 }
 int  bm_osd_model(void) { return sel_cfg; }
 int  bm_osd_model_changed(void) { return sel_cfg != cur_cfg; }
-int  bm_osd_hdmi_native(void) { return hdmi_native > 0 ? hdmi_native : 0; }   /* 0 1080p, 1 monitor, 2 720p */
+int  bm_osd_hdmi_native(void) { return hdmi_native > 0 ? hdmi_native : 0; }   /* 0 1080p, 1 monitor, 2 720p, 3 576p */
 int  bm_osd_hdmi_changed(void) { return hdmi_native != hdmi_native_boot; }
-void bm_osd_hdmi_native_set(int on) { if (hdmi_native >= 0) hdmi_native = on >= 0 && on <= 2 ? on : 0; }
+void bm_osd_hdmi_native_set(int on) { if (hdmi_native >= 0) hdmi_native = on >= 0 && on <= 3 ? on : 0; }
 int  bm_osd_needs_restart(void)
 {
     return sel_cfg != cur_cfg || hd_changed || nfloppy != nfloppy_boot || hdmi_native != hdmi_native_boot ||
@@ -1409,6 +1411,7 @@ void bm_osd_kick_step(int dir)
 int  bm_osd_ecs(void) { return msys.ecs; }
 void bm_osd_ecs_set(int on) { msys.ecs = !!on; }
 int  bm_osd_ntsc(void) { return msys.ntsc; }
+int  bm_osd_ntsc_pending(void) { return msys.ntsc != msys_boot.ntsc; }   /* v1.14: HDMI could not follow live - restart */
 /* v1.09: PAL/NTSC straight away - HDMI 50/60 Hz and the Amiga (reset into
    the new standard), by core 2 (bm_ntsc_service); when HDMI cannot follow
    without a restart, nothing changes until the restart: PAL never shows on

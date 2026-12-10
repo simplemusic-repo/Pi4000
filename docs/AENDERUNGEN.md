@@ -4,6 +4,8 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.14
 
+- **576p als Standard:** Pi4000 gibt jetzt 576p mit 50 Hz aus (720×576), die PAL-Fernsehnorm, bei NTSC 480p mit 60 Hz. Ein PAL-Amiga hat 288 Zeilen, jede wird zu genau zwei HDMI-Zeilen. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich 576p, 720p, 1080p oder die Auflösung des Monitors wählen (Neustart). Zeigt ein Monitor kein 576p, steht in der `config.txt` die Alternative `hdmi_mode=19` (720p).
+- **PAL/NTSC bei 576p:** 576p und 480p haben unterschiedliche Zeilenzahlen, deshalb wechselt die Videonorm hier erst nach einem Neustart. Im Menü steht dann „(Neustart)“ hinter PAL bzw. NTSC. Bei 720p und 1080p wechselt sie wie bisher sofort.
 - **Menü-Seitenverhältnis bei 720p:** Das F11-Menü, das Willkommensfenster, die Hilfe und das Ausschalt-Fenster wirkten bei 720p schmal und hoch. Die Vergrößerung wurde für Breite und Höhe getrennt gerundet. Bei 720p ergab das 1:3 statt etwa 1:2. Jetzt wählt Pi4000 die Vergrößerung für beide Richtungen gemeinsam, sodass das Menü dieselben Proportionen wie das Amiga-Bild hat. Das gilt bei 720p, 1080p und der Monitor-Auflösung.
 
 ## v1.13

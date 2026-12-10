@@ -2273,7 +2273,12 @@ static void osd_value_text(int item, char *buf)
     case OI_KICK: bm_osd_kick_text(buf, 19); return;
     case OI_CPU: s = "68040 JIT"; break;
     case OI_CHIPSET: s = bm_osd_ecs() ? "ECS" : "AGA"; break;
-    case OI_VIDEO: s = bm_osd_ntsc() ? "NTSC" : "PAL"; break;
+    case OI_VIDEO: {
+        extern int bm_osd_ntsc_pending(void);
+        s = bm_osd_ntsc() ? (bm_osd_ntsc_pending() ? (osd_en() ? "NTSC (restart)" : "NTSC (Neustart)") : "NTSC")
+                          : (bm_osd_ntsc_pending() ? (osd_en() ? "PAL (restart)" : "PAL (Neustart)") : "PAL");
+        break;
+    }
     case OI_CHIPRAM: v = bm_osd_chip_kb(); s = v == 512 ? "512 KB" : v == 1024 ? "1 MB" : "2 MB"; break;
     case OI_FASTRAM: {
         /* Pi4000: what AmigaOS has, like the Workbench title - free and
@@ -2438,6 +2443,7 @@ static void osd_value_text(int item, char *buf)
     case OI_HDMIMODE: {
         int hm = bm_osd_hdmi_native();
         const char *t = hm == 1 ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
+                      : hm == 3 ? (bm_osd_ntsc() ? "480p 60 Hz" : "576p 50 Hz")
                       : hm == 2 ? (bm_osd_ntsc() ? "720p 60 Hz" : "720p 50 Hz")
                                 : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
         char *p = buf;
@@ -2601,10 +2607,10 @@ static void osd_change(int item, int dir)
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
     case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
-    case OI_HDMIMODE: {   /* v1.13: 720p, 1080p, the monitor's own - in that order */
-        static const int ord[3] = { 2, 0, 1 };
-        int cur = bm_osd_hdmi_native(), i = cur == 2 ? 0 : cur == 0 ? 1 : 2;
-        bm_osd_hdmi_native_set(ord[(i + 3 + dir) % 3]);
+    case OI_HDMIMODE: {   /* v1.14: 576p, 720p, 1080p, the monitor's own - in that order */
+        static const int ord[4] = { 3, 2, 0, 1 };
+        int cur = bm_osd_hdmi_native(), i = cur == 3 ? 0 : cur == 2 ? 1 : cur == 0 ? 2 : 3;
+        bm_osd_hdmi_native_set(ord[(i + 4 + dir) % 4]);
         return;
     }
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; bm_pad_port1 = !bm_pad_port1; return; }
