@@ -1564,6 +1564,8 @@ static void hud_compose(uintptr_t frame_phys)
 static volatile int osd_amiga_shown;           /* core 3 presented a picture */
 volatile uint64_t bm_m68k_start_tick;           /* start.c: when the 68k began */
 static volatile uint32_t show_lock;            /* core 2 and core 3 in show_frame */
+static volatile uint32_t flip_drops;           /* v1.16: presents dropped, the last list not latched yet (log) */
+uint32_t aga_video_flip_drops(void) { return flip_drops; }
 static void show_frame_nl(uintptr_t frame_phys, int compose_hud);
 static volatile uint64_t last_present_t;        /* core 3 last offered a frame */
 static uintptr_t last_phys;                     /* core 3's last page, and when */
@@ -1599,42 +1601,40 @@ static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
     int same_geometry = cur_is_windowed == win_mode && cur_x == win_x && cur_y == win_y && cur_w == win_w && cur_h == win_h
                         && cur_zoom_gen == zoom_gen;
     if (cur_list && live == cur_list && same_geometry && !cur_black) {
-        if (hvs_gen == 4) {
-            /* Pi 3 / VC4 tear-free page flip.
+        /* Tear-free page flip, Pi 3 (VC4) and since v1.16 Pi 4 (VC6) too.
 
-               The old fast path rewrote PTR0 in the display list that the HVS
-               was already scanning.  A static background hid the split, while
-               moving objects visibly combined frame N above the write point
-               with frame N+1 below it.
+           The old fast path rewrote PTR0 in the display list that the HVS
+           was already scanning. The HVS reads the list's words every line,
+           so frame N showed above the write point and N+1 below it. A
+           static picture or a vertical scroll hid that; a sideways scroll
+           showed it as a split, jerking picture - Turrican's levels on the
+           Pi 400, while its intro (scrolling up) was smooth (2026-12-10). And
+           HDMI sync steers every present to the middle of the picture, so
+           the split sat there all the time.
 
-               Never touch a pending or active list.  If the previous requested
-               list has not latched yet, keep showing it and drop this present;
-               triple buffering prevents the renderer from immediately drawing
-               over the page currently being scanned. */
-            uint32_t active = reg_rd(REG_DISPLACT1);
-            if (active != cur_list)
-                return;
+           Never touch a pending or active list. If the previous requested
+           list has not latched yet, keep showing it and drop this present;
+           triple buffering prevents the renderer from immediately drawing
+           over the page currently being scanned. */
+        uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
+        uint32_t active = reg_rd(REG_DISPLACT1);
+        static int drop_run;   /* VC6: should DISPLACT1 not follow, never drop more than two in a row */
+        if (active == block && (hvs_gen == 4 || drop_run < 2)) { drop_run++; flip_drops++; return; }
+        drop_run = 0;
 
-            /* The current HDMI refresh is now committed to cur_list.  The
-               completed render page is still a back buffer; compose the HUD
-               here, at the END of frame production, before the alternate list
-               can make the page visible on the next refresh. */
-            if (compose_hud) hud_compose(frame_phys);
-            osd_plane_update();
-
-            uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
-            if (win_mode && list_len(saved_list) > 0)
-                build_windowed_list(block, saved_list, frame_phys, win_x, win_y, win_w, win_h);
-            else
-                build_list(block, frame_phys);
-            reg_wr(REG_DISPLIST1, block);   /* VC4 latches this at display frame start */
-            cur_list = block;
-            return;
-        }
-
-        /* VC6 keeps its proven cheap pointer flip. */
+        /* The current HDMI refresh is now committed to cur_list. The
+           completed render page is still a back buffer; compose the HUD
+           here, at the END of frame production, before the alternate list
+           can make the page visible on the next refresh. */
         if (compose_hud) hud_compose(frame_phys);
-        dl_wr(ptr0_word, 0xc0000000UL | (uint32_t)(frame_phys + (cur_is_windowed ? win_off() : crop_off)));
+        if (hvs_gen == 4) osd_plane_update();
+
+        if (win_mode && list_len(saved_list) > 0)
+            build_windowed_list(block, saved_list, frame_phys, win_x, win_y, win_w, win_h);
+        else
+            build_list(block, frame_phys);
+        reg_wr(REG_DISPLIST1, block);   /* latched at display frame start */
+        cur_list = block;
         return;
     }
     /* someone else's list is live: remember it to hand back / build on */

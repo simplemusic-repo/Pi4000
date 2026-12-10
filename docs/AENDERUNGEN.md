@@ -2,6 +2,12 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.16
+
+- **Seitliches Scrollen auf Pi 4 und Pi 400 ohne Ruckeln:** Der Pi 4 tauschte das Amiga-Bild, während HDMI es gerade zeichnete. Oben war dann noch das alte Bild zu sehen, unten schon das neue. Bei stehendem Bild oder Scrollen nach oben fällt das kaum auf, beim Scrollen zur Seite ruckelt das Bild (z. B. in Turrican). Jetzt wechselt das Bild wie beim Pi 3 erst am Anfang eines HDMI-Bildes, ohne Riss.
+- **HDMI-Ton auf Pi 4 und Pi 400 stabiler:** Der Pi 4 schrieb den Ton nur 21 ms im Voraus. Eine kurze Pause des Chipsatzes reichte für einen Aussetzer. Jetzt sind es 48 ms im Voraus, wie beim Pi 3.
+- **Protokoll:** Die Sekundenzeile zeigt jetzt „Bildwechsel verworfen“ und „HDMI-Ton-Aussetzer“, wenn es in dieser Sekunde welche gab.
+
 ## v1.15
 
 - **HDMI-Ausgabe automatisch:** 576p ist nicht mehr Standard und nicht mehr im Menü. Neu ist „Automatisch“ (Standard): Pi4000 liest beim Start die Auflösung des Monitors (EDID). Ab 1920×1080, auch bei 4K und größer, gibt es 1080p. Ab 1280×720 gibt es 720p. Nur kleinere Monitore bekommen 576p (NTSC 480p). Ändert sich die Wahl, startet der Pi einmal neu. Kann die EDID nicht gelesen werden, bleibt die bisherige Auflösung. Im F11-Menü unter Bild → HDMI-Ausgabe stehen Automatisch, 720p, 1080p und Monitor-Auflösung; bei Automatisch steht die gewählte Auflösung in Klammern dahinter.

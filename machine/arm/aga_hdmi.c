@@ -917,7 +917,7 @@ void aga_hdmi_boot(uint8_t *fb_va, uintptr_t fb_phys)
     hw = pi3 ? &hw_pi3 : &hw_pi4;
     _Static_assert(RING_MAX * 8 + 32 <= AGA_HDMI_AUDIO_SIZE, "the ring and its control block fit AGA_HDMI_AUDIO_OFF's room");
     _Static_assert(AGA_D_HDMI_MAI_ERRS == 499 && AGA_D_HDMI_SCAN_MOVES == 501, "agastat names these by index");
-    if (pi3) {                                           /* vidi bilješku o ringu iznad */
+    {   /* vidi bilješku o ringu iznad - v1.16: Pi 4 jednako, 21 ms leada imao je ispade zvuka u igrama (2026-12-10) */
         base_ring   = 30 * 192;                          /* 120 ms */
         base_lead   = 2304;                              /* 48 ms */
         base_high   = 4800;
@@ -1346,6 +1346,7 @@ static struct mon_hdr *volatile mon_live;
 static uint32_t mon_latch;
 static struct mon_hdr *mon_cur;                  /* jezgre 3: ring koji feed piše */
 static uint32_t mon_wr, mon_mask, mon_pk_l, mon_pk_r, mon_resyncs, mon_beat;
+uint32_t aga_hdmi_audio_resyncs(void) { return mon_resyncs; }   /* v1.16: Pi4000's log */
 static uint32_t *mon_vring, mon_vmask, mon_vwr, mon_vrd;   /* Paulini glasovi u drugi ring prozora */
 static uint64_t mon_beat_t;                      /* kad se beat zadnji put pomaknuo */
 static int16_t *mon_pcm;

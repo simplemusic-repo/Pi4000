@@ -236,6 +236,14 @@ static void second_line(void)
     p = lstr(p, " ms, Tastenabholung-Pause "); p = num(p, c / 1000u, 1);
     p = lstr(p, " ms, Maus-Meldungen "); p = num(p, mr, 1);
     if (ev_lost) { p = lstr(p, ", verloren "); p = num(p, ev_lost, 1); }
+    {   /* v1.16: HDMI picture flips not taken, HDMI sound dropouts (resyncs) this second */
+        extern uint32_t aga_video_flip_drops(void), aga_hdmi_audio_resyncs(void);
+        static uint32_t fd_was, ar_was;
+        uint32_t fd = aga_video_flip_drops(), ar = aga_hdmi_audio_resyncs();
+        if (fd != fd_was) { p = lstr(p, ", Bildwechsel verworfen "); p = num(p, fd - fd_was, 1); }
+        if (ar != ar_was) { p = lstr(p, ", HDMI-Ton-Aussetzer "); p = num(p, ar - ar_was, 1); }
+        fd_was = fd; ar_was = ar;
+    }
     {   /* Pi4000: Bluetooth controllers - reports this second, bytes lost so far */
         extern void bm_bt_logcounts(uint32_t out[4]);
         uint32_t b[4];
