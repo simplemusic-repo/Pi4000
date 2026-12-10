@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.15
+
+- **HDMI-Ausgabe automatisch:** 576p ist nicht mehr Standard und nicht mehr im Menü. Neu ist „Automatisch“ (Standard): Pi4000 liest beim Start die Auflösung des Monitors (EDID). Ab 1920×1080, auch bei 4K und größer, gibt es 1080p. Ab 1280×720 gibt es 720p. Nur kleinere Monitore bekommen 576p (NTSC 480p). Ändert sich die Wahl, startet der Pi einmal neu. Kann die EDID nicht gelesen werden, bleibt die bisherige Auflösung. Im F11-Menü unter Bild → HDMI-Ausgabe stehen Automatisch, 720p, 1080p und Monitor-Auflösung; bei Automatisch steht die gewählte Auflösung in Klammern dahinter.
+
 ## v1.14
 
 - **576p als Standard:** Pi4000 gibt jetzt 576p mit 50 Hz aus (720×576), die PAL-Fernsehnorm, bei NTSC 480p mit 60 Hz. Ein PAL-Amiga hat 288 Zeilen, jede wird zu genau zwei HDMI-Zeilen. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich 576p, 720p, 1080p oder die Auflösung des Monitors wählen (Neustart). Zeigt ein Monitor kein 576p, steht in der `config.txt` die Alternative `hdmi_mode=19` (720p).

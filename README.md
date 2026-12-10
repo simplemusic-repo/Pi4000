@@ -44,7 +44,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - USB-Tastatur, -Maus und -Controller (Pi 3)
 - RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
   installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit
-- Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (576p, 720p, 1080p oder Monitor-Auflösung) im Menü
+- Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (Automatisch, 720p, 1080p oder Monitor-Auflösung) im Menü
 - solange ein Menü offen ist, steht der Amiga still
 - Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
 - F11 → **AUSSCHALTEN**: wartet, bis der Amiga seine Laufwerke in Ruhe lässt,
@@ -167,10 +167,10 @@ die einen langsamen 68000 erwarten, startet man über WHDLoad.
 
 ## Bild
 
-Ausgegeben wird 576p mit 50 Hz, die PAL-Fernsehnorm (bei NTSC 480p mit
-60 Hz): jede der 288 PAL-Zeilen des Amiga wird zu genau zwei HDMI-Zeilen.
-Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch 720p, 1080p oder die
-Auflösung des Monitors wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
+Die HDMI-Ausgabe richtet sich automatisch nach dem Monitor: ab 1920×1080
+(auch 4K) 1080p, ab 1280×720 720p, nur kleinere Monitore bekommen 576p
+(bei NTSC 480p). Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch
+720p, 1080p oder die Auflösung des Monitors fest wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
 60 Hz, und das HDMI-Bild läuft im Gleichtakt mit dem Amiga (PAL hat genau
 49,92 Bilder/s). Die Videonorm lässt sich im F11-Menü (System)
 sofort umschalten (bei 720p und 1080p): das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
@@ -178,8 +178,8 @@ der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
 Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten
 Einschalten. Bei 576p/480p und „Monitor-Aufloesung“ braucht der Wechsel einen Neustart. Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
 werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
-Zeigt ein Monitor kein 576p, steht in der `config.txt` die Alternative
-720p50 (`hdmi_mode=19`).
+Bleibt ein Monitor dunkel, lässt sich in der `config.txt` `pi4000_hdmi=720p`
+und `hdmi_mode=19` (720p50) eintragen.
 
 ## Hardware
 

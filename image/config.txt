@@ -12,15 +12,16 @@ hdmi_drive=2
 gpu_mem=32
 temp_soft_limit=70
 
-# Ausgabe 576p mit 50 Hz (Pi4000 v1.14), die PAL-Fernsehnorm: der Amiga
-# (PAL) hat 288 Zeilen, jede wird zu genau zwei HDMI-Zeilen. NTSC: 480p
-# mit 60 Hz. Im F11-Menü (Bild, HDMI-Ausgabe) lassen sich 720p, 1080p oder
-# die Auflösung des Monitors wählen.
+# HDMI-Ausgabe (Pi4000 v1.15): Automatisch nach dem Monitor - ab 1920x1080
+# (auch 4K) 1080p, ab 1280x720 720p, kleinere Monitore 576p. PAL immer
+# 50 Hz, NTSC 60 Hz. Im F11-Menü (Bild, HDMI-Ausgabe) lassen sich auch
+# 720p, 1080p oder die Auflösung des Monitors fest wählen (pi4000_hdmi).
 # Auf 5:4- und 4:3-Monitoren, die das Signal auf ihr Format stauchen,
 # gleicht Pi4000 das Seitenverhältnis selbst aus (EDID des Monitors).
 #   1080p 50 Hz: hdmi_mode=31   720p 50 Hz: hdmi_mode=19   576p 50 Hz: hdmi_mode=18
+pi4000_hdmi=auto
 hdmi_group=1
-hdmi_mode=18
+hdmi_mode=31
 
 # Kickstart ROM (+ optionale Boot-ADF) als initramfs an Emu68 übergeben.
 # Erstellt mit: scripts/build-initramfs.sh

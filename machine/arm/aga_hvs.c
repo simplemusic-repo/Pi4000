@@ -2441,12 +2441,22 @@ static void osd_value_text(int item, char *buf)
         return;
     }
     case OI_HDMIMODE: {
-        int hm = bm_osd_hdmi_native();
-        const char *t = hm == 1 ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
-                      : hm == 3 ? (bm_osd_ntsc() ? "480p 60 Hz" : "576p 50 Hz")
-                      : hm == 2 ? (bm_osd_ntsc() ? "720p 60 Hz" : "720p 50 Hz")
-                                : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
+        extern int bm_osd_hdmi_auto_res(void);
+        int hm = bm_osd_hdmi_native(), ar = hm == 4 && !bm_osd_hdmi_changed() ? bm_osd_hdmi_auto_res() : -1;
         char *p = buf;
+        const char *t;
+        if (hm == 4) {   /* v1.15: Automatisch (what it picked for this monitor) */
+            t = osd_en() ? "Auto" : "Automatisch";
+            while (*t) *p++ = *t++;
+            if (ar >= 0) {
+                t = ar == 3 ? (bm_osd_ntsc() ? " (480p)" : " (576p)") : ar == 2 ? " (720p)" : " (1080p)";
+                while (*t) *p++ = *t++;
+            }
+            t = "";
+        } else
+            t = hm == 1 ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
+              : hm == 2 ? (bm_osd_ntsc() ? "720p 60 Hz" : "720p 50 Hz")
+                        : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
         while (*t) *p++ = *t++;
         if (bm_osd_hdmi_changed()) { t = osd_en() ? " (restart)" : " (Neustart)"; while (*t) *p++ = *t++; }
         *p = 0;
@@ -2607,9 +2617,9 @@ static void osd_change(int item, int dir)
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
     case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
-    case OI_HDMIMODE: {   /* v1.14: 576p, 720p, 1080p, the monitor's own - in that order */
-        static const int ord[4] = { 3, 2, 0, 1 };
-        int cur = bm_osd_hdmi_native(), i = cur == 3 ? 0 : cur == 2 ? 1 : cur == 0 ? 2 : 3;
+    case OI_HDMIMODE: {   /* v1.15: Automatisch, 720p, 1080p, the monitor's own - in that order */
+        static const int ord[4] = { 4, 2, 0, 1 };
+        int cur = bm_osd_hdmi_native(), i = cur == 4 ? 0 : cur == 2 ? 1 : cur == 0 ? 2 : 3;
         bm_osd_hdmi_native_set(ord[(i + 4 + dir) % 4]);
         return;
     }

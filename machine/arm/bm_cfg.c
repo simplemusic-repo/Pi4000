@@ -502,7 +502,25 @@ static int load_rom(int k)
    runs, so the line is rewritten there. Only CEA modes the image uses:
    1080p 31 <-> 16, 720p 19 <-> 4, 576p 18 <-> 480p 3 (v1.14). Returns 1 when config.txt was changed.
    Leaves partition 2 mounted again. */
-static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 0 1080p, 1 the monitor's own resolution, 2 720p (v1.13), 3 576p/480p (v1.14) */
+static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 0 1080p, 1 the monitor's own resolution, 2 720p (v1.13), 4 automatic (v1.15, default) */
+static int hdmi_auto_res = -1;   /* v1.15: what Automatisch picked this boot - 0 1080p, 2 720p, 3 576p */
+
+/* v1.15: Automatisch - by the monitor's own panel (the EDID's preferred
+   mode, uncapped): 1920x1080 or more (4K too) 1080p, 1280x720 or more 720p,
+   anything smaller 576p (480p NTSC). -1 when the EDID cannot be read: then
+   the mode in force stays, so a flaky read never flips it and restarts. */
+static int edid_native_res(void)
+{
+    extern int get_edid_block(uint32_t block, uint8_t *out);
+    static uint8_t e[128];
+    if (get_edid_block(0, e) || e[0] != 0 || e[1] != 0xff) return -1;
+    const uint8_t *d = e + 54;
+    if (!(d[0] | d[1])) return -1;
+    int w = d[2] | ((d[4] & 0xF0) << 4), h = d[5] | ((d[7] & 0xF0) << 4);
+    if (d[17] & 0x80) h *= 2;                                   /* interlaced: field lines */
+    kprintf("[BM-CFG] Monitor: %dx%d\n", w, h);
+    return (w >= 1920 && h >= 1080) ? 0 : (w >= 1280 && h >= 720) ? 2 : 3;
+}
 
 /* v1.07: the monitor's own resolution, but at most 1920x1200 - Pi4000 (and
    gpu_mem=32) does not drive a 4K picture: with hdmi_group=0 the firmware
@@ -557,7 +575,16 @@ static int sync_hdmi(int ntsc)
             int is_native = grp == 0 || (grp == 2 && mode == 87);
             int is_720 = grp == 1 && (mode == 19 || mode == 4);
             int is_576 = grp == 1 && (mode == 17 || mode == 18 || mode == 2 || mode == 3);
-            if (hdmi_native < 0) hdmi_native = hdmi_native_boot = is_native ? 1 : is_720 ? 2 : is_576 ? 3 : 0;
+            char pm[16];
+            kv_get(t, "pi4000_hdmi", pm, sizeof pm);              /* v1.15: the menu's choice; none = Automatisch */
+            if (hdmi_native < 0)
+                hdmi_native = hdmi_native_boot = ieq(pm, "1080p") ? 0 : ieq(pm, "monitor") ? 1 : ieq(pm, "720p") ? 2
+                                              : (!pm[0] && is_native) ? 1 : 4;
+            if (hdmi_native == 4) {
+                int r = edid_native_res();
+                if (r < 0) r = is_720 ? 2 : is_576 ? 3 : 0;           /* no EDID: keep what runs */
+                hdmi_auto_res = r;
+            }
             int want_grp = 1, want_mode;
             if (hdmi_native == 1) {
                 int w = 0, h = 0, hz = 0;
@@ -577,10 +604,16 @@ static int sync_hdmi(int ntsc)
                 }
             }
             if (want_grp == 2) want_mode = 87;
-            else if (hdmi_native == 3) want_mode = ntsc ? 3 : 18;     /* v1.14: 480p 60 / 576p 50 Hz, 16:9 */
-            else if (hdmi_native == 2) want_mode = ntsc ? 4 : 19;     /* 720p 60 / 50 Hz */
+            else if (hdmi_native == 4 && hdmi_auto_res == 3) want_mode = ntsc ? 3 : 18;   /* 480p 60 / 576p 50 Hz, 16:9 */
+            else if (hdmi_native == 2 || (hdmi_native == 4 && hdmi_auto_res == 2)) want_mode = ntsc ? 4 : 19;   /* 720p 60 / 50 Hz */
             else want_mode = ntsc ? 16 : 31;                         /* 1080p 60 / 50 Hz */
             int cvt_bad = want_grp == 2 && strcmp(cvt, want_cvt) != 0;
+            const char *want_pm = hdmi_native == 0 ? "1080p" : hdmi_native == 1 ? "monitor" : hdmi_native == 2 ? "720p" : "auto";
+            if (!ieq(pm, want_pm)) {                               /* the choice itself: no restart for it */
+                kv_set(t, &len, cap, "pi4000_hdmi", want_pm);
+                if (want_grp == grp && want_mode == mode && !cvt_bad && bm_fat_rewrite(&f, t, len) == 0)
+                    kprintf("[BM-CFG] config.txt: pi4000_hdmi=%s\n", want_pm);
+            }
             if (want_grp != grp || want_mode != mode || cvt_bad) {
                 char b[12];
                 itoa_s(b, want_grp); kv_set(t, &len, cap, "hdmi_group", b);
@@ -1365,9 +1398,10 @@ const char *bm_osd_model_name(int i)
 }
 int  bm_osd_model(void) { return sel_cfg; }
 int  bm_osd_model_changed(void) { return sel_cfg != cur_cfg; }
-int  bm_osd_hdmi_native(void) { return hdmi_native > 0 ? hdmi_native : 0; }   /* 0 1080p, 1 monitor, 2 720p, 3 576p */
+int  bm_osd_hdmi_native(void) { return hdmi_native > 0 ? hdmi_native : 0; }   /* 0 1080p, 1 monitor, 2 720p, 4 auto */
+int  bm_osd_hdmi_auto_res(void) { return hdmi_auto_res; }
 int  bm_osd_hdmi_changed(void) { return hdmi_native != hdmi_native_boot; }
-void bm_osd_hdmi_native_set(int on) { if (hdmi_native >= 0) hdmi_native = on >= 0 && on <= 3 ? on : 0; }
+void bm_osd_hdmi_native_set(int on) { if (hdmi_native >= 0) hdmi_native = on >= 0 && on <= 4 && on != 3 ? on : 4; }
 int  bm_osd_needs_restart(void)
 {
     return sel_cfg != cur_cfg || hd_changed || nfloppy != nfloppy_boot || hdmi_native != hdmi_native_boot ||
