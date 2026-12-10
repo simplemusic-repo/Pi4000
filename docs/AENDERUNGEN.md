@@ -2,6 +2,13 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.28
+
+- **WLAN:** Neuer Bereich F11 → WLAN. Pi4000 startet den Funkchip des Pi selbst (eigener SDIO- und Chiptreiber, Firmware aus `amiga/wlan`), zeigt die Netzwerke in Reichweite als Liste, und nach Enter kommt die Passworteingabe (deutsche oder US-Tastatur, je nach Menüsprache). WPA2-Personal und offene Netze. Der Schalter „WLAN An/Aus“ und das gewählte Netz werden in `amiga/sys/wlan.txt` gemerkt; beim nächsten Start verbindet sich Pi4000 von selbst.
+- **Dateien per Browser:** Sobald das WLAN verbunden ist, steht unter `http://pi4000.local` (Windows auch `http://pi4000`, sonst die IP aus dem Menü) eine Seite bereit: Dateien hochladen (auch per Ziehen und Ablegen), herunterladen, löschen und Ordner anlegen – nur in `amiga/rom`, `adf`, `hdf` und `hdd`. Ein HDF, das der Amiga gerade eingebunden hat, und eine eingelegte Diskette lassen sich dabei nicht überschreiben oder löschen.
+- **Uhrzeit aus dem Internet:** Mit WLAN stellt Pi4000 die Batterie-Uhr des A4000 nach der Zeit aus dem Internet (deutsche Zeit, mit Sommerzeit). AmigaOS übernimmt sie beim nächsten Start (oder sofort mit `SetClock LOAD`).
+- **Tasten # und <:** Die Tasten `#` und `<` einer deutschen USB-Tastatur kommen jetzt beim Amiga an (bisher kein Signal).
+
 ## v1.27
 
 - **USB-Soundkarte auch an Monitoren ohne HDMI-Ton:** Der USB-Ton hing bisher am HDMI-Ton. An einem Monitor, der über HDMI keinen Ton annimmt (DVI-Monitor wie der Dell P190S, HDMI-DVI-Adapter), blieb deshalb auch die USB-Soundkarte stumm. Jetzt bekommt sie den Ton auch dann.

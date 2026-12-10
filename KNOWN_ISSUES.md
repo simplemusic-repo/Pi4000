@@ -9,6 +9,13 @@
   nicht; das Datum neuer Dateien kommt von der Uhr des Amiga. Dateien über 4 GB in einem
   Ordner kann AmigaOS nicht öffnen (als `.hdf` geht es).
 - **Ton über die Klinke:** nur auf dem Pi 3.
+- **WLAN (seit v1.28, neu):** Nur WPA2-Personal (Passwort) und offene Netze,
+  kein reines WPA3 und kein WPA2-Enterprise. Der Pi 3B funkt nur im 2,4-GHz-Band.
+  Versteckte Netze erscheinen nicht in der Liste. Das Passwort steht im Klartext
+  in `amiga/sys/wlan.txt`. Über die Dateiseite lassen sich nur Dateien in
+  `amiga/rom`, `adf`, `hdf` und `hdd` ablegen, ändern und löschen; ein
+  eingebundenes HDF und eine eingelegte Diskette sind gesperrt. Ein abgebrochener
+  Upload hinterlässt eine unvollständige Datei. Noch wenig getestet.
 - **USB-Soundkarte (seit v1.22):** nur auf Pi 4/400, nur Geräte nach USB Audio
   Class 1 (die meisten USB-Sticks und kleinen Soundkarten) mit 16 Bit Stereo
   und 48 oder 44,1 kHz. Die Karte muss beim Start eingesteckt sein oder wird

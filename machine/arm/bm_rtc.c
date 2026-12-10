@@ -217,6 +217,14 @@ void bm_rtc_boot(void)
     kprintf("[BM-RTC] clock: %04d-%02d-%02d %02d:%02d:%02d\n", t.year, t.mon, t.day, t.hour, t.min, t.sec);
 }
 
+/* v1.28: the time from the internet (bm_net.c, SNTP), already local */
+void bm_rtc_set_unix(uint64_t unix_local)
+{
+    if (unix_local < 252460800u) return;              /* before 1978 */
+    set_secs(unix_local - 252460800u);
+    dirty = 1;
+}
+
 int bm_rtc_save(void)
 {
     struct tm6 t;

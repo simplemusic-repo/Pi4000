@@ -1351,6 +1351,14 @@ void bm_flp_eject(int drive)
     flp_remember(drive);
 }
 
+/* v1.28 (bm_net.c): the inserted disk's whole path, "" = none */
+const char *bm_flp_path(int drive)
+{
+    extern int aga_disk_drive_present(int drive);
+    if (drive < 0 || drive > 3 || !aga_disk_drive_present(drive)) return "";
+    return drv_path[drive];
+}
+
 const char *bm_flp_drive_name(int drive)
 {
     extern int aga_disk_drive_present(int drive);

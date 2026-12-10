@@ -240,6 +240,13 @@ volatile struct bmhd_rtg *bm_hd_rtg(void)
     return s ? &s->rtg : 0;
 }
 
+/* v1.28 (bm_net.c): the whole path, "amiga/hdf/x.hdf" - not to be overwritten */
+const char *bm_hd_unit_path(int u)
+{
+    if (u < 0 || u >= nunits) return "";
+    return units[u].file;
+}
+
 const char *bm_hd_unit_file(int u)
 {
     if (u < 0 || u >= nunits) return "";

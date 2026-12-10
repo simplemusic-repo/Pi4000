@@ -610,6 +610,24 @@ if(AGA_PISTORM)
             set_source_files_properties(${AGA_PISTORM}/arm/bm_xhci.c
                 PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         endif()
+        # v1.28: WLAN (bm_wlan.c) and the network on it (bm_net.c, lwIP - BSD)
+        set(PI4000_LWIP ${AGA_PISTORM}/arm/ext/lwip)
+        file(GLOB PI4000_LWIP_SRC
+            ${PI4000_LWIP}/src/core/*.c
+            ${PI4000_LWIP}/src/core/ipv4/*.c
+            ${PI4000_LWIP}/src/netif/ethernet.c
+            ${PI4000_LWIP}/src/apps/mdns/*.c
+            ${PI4000_LWIP}/src/apps/netbiosns/*.c
+            ${PI4000_LWIP}/src/apps/sntp/*.c)
+        target_sources(Emu68.elf PRIVATE
+            ${AGA_PISTORM}/arm/bm_wlan.c
+            ${AGA_PISTORM}/arm/bm_net.c
+            ${PI4000_LWIP_SRC})
+        target_include_directories(Emu68.elf PRIVATE ${PI4000_LWIP}/port ${PI4000_LWIP}/src/include)
+        set_source_files_properties(${AGA_PISTORM}/arm/bm_wlan.c ${AGA_PISTORM}/arm/bm_net.c
+            PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
+        set_source_files_properties(${PI4000_LWIP_SRC}
+            PROPERTIES COMPILE_FLAGS "-Wno-error -w -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         # stb_image inside: third-party code, its warnings are not ours
         set_source_files_properties(${AGA_PISTORM}/arm/bm_splash.c
             PROPERTIES COMPILE_FLAGS "-Wno-error -w -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")

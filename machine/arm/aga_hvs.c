@@ -2004,8 +2004,9 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
+       OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
-       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_N };
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_N };
 static const char *const osd_label[OI_N] = {
     "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
     "Flicker fixer", "Monitor", "Save for this game", "State slot", "Save state",
@@ -2017,8 +2018,9 @@ static const char *const osd_label[OI_N] = {
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
+    "WLAN", "Network", "Status", "File page",
     "Save", "Defaults", "Restart", "Power off", "Help",
-    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth",
+    "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth", "WLAN",
 };
 static const char *const osd_label_de[OI_N] = {
     "Scanlines", "Form", "CRT-Maske", "Look", "Groesse", "Skalierung", "Helligkeit", "Gamma",
@@ -2031,14 +2033,15 @@ static const char *const osd_label_de[OI_N] = {
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
+    "WLAN", "Netzwerk", "Status", "Dateiseite",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
-    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth",
+    "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth", "WLAN",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
 /* F11. The floppy rows are not here: they are F12's own menu. */
 static const uint8_t osd_list_top[] = { OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY,
-                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_BT, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE, OI_HELP };
+                                        OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_BT, OI_CAT_WLAN, OI_CAT_SOUND, OI_CAT_MENU, OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_CLOSE, OI_HELP };
 static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_PICLOCK, OI_PI_MHZ, OI_PI_TEMP, OI_CHIPSET, OI_VIDEO,
                                            OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
@@ -2046,7 +2049,8 @@ static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, O
                                         OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
-static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM, OI_EMURAM };   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
+static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM, OI_EMURAM };
+static const uint8_t osd_list_wlan[] = { OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR };   /* v1.28 */   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
@@ -2210,6 +2214,232 @@ static char *osd_dots(char *p, uint32_t v)
     *p = 0;
     return p;
 }
+/* ---- v1.28: WLAN (bm_wlan.c, bm_net.c) - the area and its two windows ----
+   F11 > WLAN: on/off, the network, the state, the address of the file page.
+   Enter on "Netzwerk" opens the list of the networks in range (osd_direct 6);
+   Enter on one asks for its password (7), as in BMCA. */
+#include "bm_wlan.h"
+#include <string.h>
+static int wl_row, wl_top;
+static char wl_pw[65];
+static int wl_pwlen, wl_hide;
+static char wl_ssid[33];
+static int wl_secure;
+static int osd_ralt;
+
+/* for the 7-bit font: umlauts spelled out, other non-ASCII as '?' */
+static void wlan_shown(char *o, const char *s, int max)
+{
+    int n = 0;
+    for (int i = 0; s[i] && n < max - 2; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x80) { o[n++] = (char)c; continue; }
+        if (c == 0xC3 && s[i + 1]) {
+            unsigned char d = (unsigned char)s[++i];
+            const char *r = d == 0xA4 ? "ae" : d == 0xB6 ? "oe" : d == 0xBC ? "ue" : d == 0x84 ? "Ae" :
+                            d == 0x96 ? "Oe" : d == 0x9C ? "Ue" : d == 0x9F ? "ss" : "?";
+            while (*r && n < max - 1) o[n++] = *r++;
+            continue;
+        }
+        while (s[i + 1] && ((unsigned char)s[i + 1] & 0xC0) == 0x80) i++;
+        o[n++] = '?';
+    }
+    o[n] = 0;
+}
+static void wlan_state_text(char *o)
+{
+    const int en = osd_en();
+    const char *s;
+    switch (bm_wlan_state()) {
+    case BM_WLAN_OFF:       s = en ? "off" : "aus"; break;
+    case BM_WLAN_STARTING:  s = en ? "starting ..." : "startet ..."; break;
+    case BM_WLAN_READY:     s = bm_wlan_error()[0] ? bm_wlan_error() : bm_wlan_scanning() ? (en ? "searching ..." : "sucht ...") : (en ? "not connected" : "nicht verbunden"); break;
+    case BM_WLAN_JOINING:   s = en ? "connecting ..." : "verbindet ..."; break;
+    case BM_WLAN_CONNECTED: { char ip[16]; s = bm_net_ip(ip) ? (en ? "connected" : "verbunden") : (en ? "getting an address ..." : "holt Adresse ..."); break; }
+    default:                s = bm_wlan_error()[0] ? bm_wlan_error() : (en ? "error" : "Fehler"); break;
+    }
+    int i = 0;
+    while (s[i] && i < 40) { o[i] = s[i]; i++; }
+    o[i] = 0;
+}
+static void wlan_open_list(void)
+{
+    if (!bm_wlan_cfg_on()) bm_wlan_cfg_set_on(1);
+    if (!bm_wlan_count() && bm_wlan_state() == BM_WLAN_READY) bm_wlan_request_scan();
+    wl_row = 0; wl_top = 0;
+    osd_direct = 6;
+}
+/* row 0 = "search again", then the networks */
+static void wlan_pick(void)
+{
+    if (wl_row == 0) { bm_wlan_request_scan(); return; }
+    const bm_wlan_net_t *n = bm_wlan_net(wl_row - 1);
+    if (!n) return;
+    int i = 0;
+    while (n->ssid[i] && i < 32) { wl_ssid[i] = n->ssid[i]; i++; }
+    wl_ssid[i] = 0;
+    wl_secure = n->secure;
+    if (!wl_secure) {
+        bm_wlan_cfg_save(wl_ssid, "");
+        bm_wlan_request_join(wl_ssid, "", 0);
+        osd_direct = 0;
+        return;
+    }
+    char sv[33], pw[65];
+    wl_pwlen = 0; wl_pw[0] = 0;
+    if (bm_wlan_cfg_saved(sv, pw) && !strcmp(sv, wl_ssid)) {
+        while (pw[wl_pwlen] && wl_pwlen < 64) { wl_pw[wl_pwlen] = pw[wl_pwlen]; wl_pwlen++; }
+        wl_pw[wl_pwlen] = 0;
+    }
+    wl_hide = 0;
+    osd_direct = 7;
+}
+static void wlan_connect(void)
+{
+    if (wl_pwlen < 8) return;                     /* WPA2: 8 to 63 characters */
+    bm_wlan_cfg_save(wl_ssid, wl_pw);
+    bm_wlan_request_join(wl_ssid, wl_pw, 1);
+    osd_direct = 0;
+}
+/* a key typed into the password: Amiga raw code -> UTF-8, German layout
+   unless the menu is English (then US), as in BMCA */
+static const char *wlan_char(int code, int shift, int altgr)
+{
+    static const char *const de_n[0x3b] = {
+        "^","1","2","3","4","5","6","7","8","9","0","\xC3\x9F","\xC2\xB4","","","0",
+        "q","w","e","r","t","z","u","i","o","p","\xC3\xBC","+","","1","2","3",
+        "a","s","d","f","g","h","j","k","l","\xC3\xB6","\xC3\xA4","#","","4","5","6",
+        "<","y","x","c","v","b","n","m",",",".","-" };
+    static const char *const de_s[0x3b] = {
+        "\xC2\xB0","!","\"","\xC2\xA7","$","%","&","/","(",")","=","?","`","","","0",
+        "Q","W","E","R","T","Z","U","I","O","P","\xC3\x9C","*","","1","2","3",
+        "A","S","D","F","G","H","J","K","L","\xC3\x96","\xC3\x84","'","","4","5","6",
+        ">","Y","X","C","V","B","N","M",";",":","_" };
+    static const char *const us_n[0x3b] = {
+        "`","1","2","3","4","5","6","7","8","9","0","-","=","\\","","0",
+        "q","w","e","r","t","y","u","i","o","p","[","]","","1","2","3",
+        "a","s","d","f","g","h","j","k","l",";","'","\\","","4","5","6",
+        "\\","z","x","c","v","b","n","m",",",".","/" };
+    static const char *const us_s[0x3b] = {
+        "~","!","@","#","$","%","^","&","*","(",")","_","+","|","","0",
+        "Q","W","E","R","T","Y","U","I","O","P","{","}","","1","2","3",
+        "A","S","D","F","G","H","J","K","L",":","\"","|","","4","5","6",
+        "|","Z","X","C","V","B","N","M","<",">","?" };
+    if (code == 0x40) return " ";
+    if (code >= 0x3d && code <= 0x3f) return code == 0x3d ? "7" : code == 0x3e ? "8" : "9";
+    if (code < 0 || code >= 0x3b) return "";
+    if (!osd_en() && altgr) {
+        switch (code) {
+        case 0x10: return "@";  case 0x12: return "\xE2\x82\xAC"; case 0x36: return "\xC2\xB5";
+        case 0x02: return "\xC2\xB2"; case 0x03: return "\xC2\xB3";
+        case 0x07: return "{";  case 0x08: return "[";  case 0x09: return "]";  case 0x0A: return "}";
+        case 0x0B: return "\\"; case 0x1B: return "~";  case 0x30: return "|";
+        default: return "";
+        }
+    }
+    if (osd_en()) return (shift ? us_s : us_n)[code];
+    return (shift ? de_s : de_n)[code];
+}
+static void wlan_type(int code, int shift)
+{
+    const char *c = wlan_char(code, shift, osd_ralt);
+    int l = osd_len(c);
+    if (!l || wl_pwlen + l > 63) return;
+    for (int i = 0; i < l; i++) wl_pw[wl_pwlen++] = c[i];
+    wl_pw[wl_pwlen] = 0;
+}
+static void wlan_backspace(void)
+{
+    while (wl_pwlen > 0 && ((unsigned char)wl_pw[wl_pwlen - 1] & 0xC0) == 0x80) wl_pwlen--;
+    if (wl_pwlen > 0) wl_pwlen--;
+    wl_pw[wl_pwlen] = 0;
+}
+
+static void osd_menu_box(const struct osd_fb *f, int *left_w, int *px, int *py, int *pw, int *ph);
+static void wlan_draw(const struct osd_fb *f)
+{
+    const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u, orange = 0xFFFF8800u;
+    const int cw = OSD_CW, ch = OSD_CH, rh = OSD_CH + 1;
+    const int en = osd_en();
+    int lw, x, y, w, h;
+    osd_menu_box(f, &lw, &x, &y, &w, &h);
+    osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
+    osd_fill(f, x, y, w, h, back);
+    osd_text(f, x + cw, y + ch / 2 + 1, en ? "WLAN - networks" : "WLAN - Netzwerke", white);
+    int y_top = y + 2 * ch;
+    osd_fill(f, x + cw, y_top - 3, w - 2 * cw, 1, orange);
+    int y_bot = y + h - 2 * ch;
+    int ly = y_top + ch / 2;
+    char b[80];
+    const char *help;
+    if (osd_direct == 7) {
+        char sh[40];
+        wlan_shown(sh, wl_ssid, 34);
+        osd_text(f, x + 2 * cw, ly, en ? "Network:" : "Netzwerk:", dim);
+        osd_text(f, x + 12 * cw, ly, sh, white);
+        ly += 2 * rh;
+        osd_text(f, x + 2 * cw, ly, en ? "Password:" : "Passwort:", dim);
+        ly += rh + ch / 2;
+        int n = 0;
+        if (wl_hide) { for (int i = 0; i < wl_pwlen && n < 64; i++) if (((unsigned char)wl_pw[i] & 0xC0) != 0x80) b[n++] = '*'; b[n] = 0; }
+        else wlan_shown(b, wl_pw, 66);
+        n = osd_len(b);
+        b[n] = '_'; b[n + 1] = 0;
+        osd_fill(f, x + 2 * cw, ly - 2, w - 4 * cw, ch + 4, white);
+        osd_text(f, x + 3 * cw, ly, b, back);
+        ly += 2 * rh;
+        osd_text(f, x + 2 * cw, ly, en ? "Keyboard: US layout" : "Tastatur: deutsche Belegung (AltGr+Q = @)", dim);
+        ly += rh;
+        if (wl_pwlen && wl_pwlen < 8) osd_text(f, x + 2 * cw, ly, en ? "At least 8 characters" : "Mindestens 8 Zeichen", orange);
+        help = en ? "Enter connect  Tab hide/show  Esc back" : "Enter verbinden  Tab verbergen/zeigen  Esc zurueck";
+    } else {
+        int n = bm_wlan_count();
+        int rows = (y_bot - 4 - ly) / rh;
+        if (rows < 3) rows = 3;
+        if (wl_row > n) wl_row = n;
+        if (wl_row < wl_top) wl_top = wl_row;
+        if (wl_row >= wl_top + rows) wl_top = wl_row - rows + 1;
+        for (int r = 0; r < rows && wl_top + r <= n; r++, ly += rh) {
+            int i = wl_top + r;
+            int sel = i == wl_row;
+            if (i == 0) {
+                char st[48];
+                wlan_state_text(st);
+                const char *t = bm_wlan_scanning() ? (en ? "[ searching ... ]" : "[ suche ... ]") : (en ? "[ search again ]" : "[ neu suchen ]");
+                if (sel) osd_fill(f, x + cw, ly - 1, w - 2 * cw, ch + 1, white);
+                osd_text(f, x + 2 * cw, ly, t, sel ? back : white);
+                osd_text(f, x + 2 * cw + 20 * cw, ly, st, sel ? back : dim);
+                continue;
+            }
+            const bm_wlan_net_t *nt = bm_wlan_net(i - 1);
+            if (!nt) break;
+            int bars = nt->rssi >= -55 ? 4 : nt->rssi >= -65 ? 3 : nt->rssi >= -75 ? 2 : 1;
+            char sh[40];
+            wlan_shown(sh, nt->ssid, 34);
+            int k = 0;
+            for (int q = 0; q < 4; q++) b[k++] = q < bars ? '#' : '.';
+            b[k++] = ' ';
+            const char *o = nt->secure ? "        " : (en ? "(open)  " : "(offen) ");
+            while (*o) b[k++] = *o++;
+            for (int q = 0; sh[q]; q++) b[k++] = sh[q];
+            b[k] = 0;
+            if (sel) osd_fill(f, x + cw, ly - 1, w - 2 * cw, ch + 1, white);
+            int cur = !strcmp(nt->ssid, bm_wlan_ssid()) && bm_wlan_state() == BM_WLAN_CONNECTED;
+            osd_text(f, x + 2 * cw, ly, b, sel ? back : cur ? orange : white);
+        }
+        if (!n && !bm_wlan_scanning() && bm_wlan_state() == BM_WLAN_READY)
+            osd_text(f, x + 2 * cw, y_top + ch / 2 + 2 * rh, en ? "No network found." : "Kein Netzwerk gefunden.", dim);
+        if (bm_wlan_state() == BM_WLAN_STARTING || bm_wlan_state() == BM_WLAN_FAILED) {
+            char st[48];
+            wlan_state_text(st);
+            osd_text(f, x + 2 * cw, y_top + ch / 2 + 2 * rh, st, orange);
+        }
+        help = en ? "Up/Down choose  Enter connect  Esc back" : "Hoch/Runter waehlen  Enter verbinden  Esc zurueck";
+    }
+    osd_fill(f, x + cw, y_bot - 3, w - 2 * cw, 1, dim);
+    osd_text(f, x + cw, y_bot + ch / 2, help, dim);
+}
+
 /* "870 frei / 880 MB" - short, the value column is narrow */
 static void osd_mem_text(char *buf, uint32_t fr, uint32_t tot)
 {
@@ -2323,6 +2553,26 @@ static void osd_value_text(int item, char *buf)
         if (osd_amiga_fastmem(0, &fr, &tot) && tot) { osd_mem_text(buf, fr, tot); return; }
         s = osd_en() ? "- (no AmigaOS)" : "- (kein AmigaOS)";
         break;
+    }
+    case OI_WLAN_ON: s = bm_wlan_cfg_on() ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
+    case OI_WLAN_NET: {
+        const char *c = bm_wlan_ssid();
+        char sv[33], pw[65];
+        if (!c[0] && bm_wlan_cfg_saved(sv, pw)) c = sv;
+        if (!c[0]) { s = osd_en() ? "choose ..." : "waehlen ..."; break; }
+        wlan_shown(buf, c, 30);
+        return;
+    }
+    case OI_WLAN_STATE: wlan_state_text(buf); return;
+    case OI_WLAN_ADDR: {
+        char ip[16];
+        if (!bm_net_ip(ip)) { s = "-"; break; }
+        const char *a = "http://";
+        char *p = buf;
+        while (*a) *p++ = *a++;
+        for (int i = 0; ip[i]; i++) *p++ = ip[i];
+        *p = 0;
+        return;
     }
     case OI_LANG: s = osd_en() ? "English" : "Deutsch"; break;
     case OI_AUDIO_OUT: {
@@ -2671,6 +2921,8 @@ static void osd_change(int item, int dir)
     case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
     case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;
     case OI_BT_STATE: return;
+    case OI_WLAN_ON: bm_wlan_cfg_set_on(!bm_wlan_cfg_on()); return;
+    case OI_WLAN_NET: case OI_WLAN_STATE: case OI_WLAN_ADDR: return;
     case OI_BT_SCAN: { extern void bm_bt_scan(void); extern int bm_bt_scanning(void); if (!bm_bt_scanning()) bm_bt_scan(); return; }
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
@@ -2755,6 +3007,7 @@ static const uint8_t *osd_cat_list(int cat, int *n)
     case OI_CAT_PAD:     *n = (int)sizeof osd_list_pad;     return osd_list_pad;
     case OI_CAT_SOUND:   *n = (int)sizeof osd_list_sound;   return osd_list_sound;
     case OI_CAT_BT:      return osd_bt_rows(n);
+    case OI_CAT_WLAN:    *n = (int)sizeof osd_list_wlan;    return osd_list_wlan;
     default:             *n = (int)sizeof osd_list_top;     return osd_list_top;
     }
 }
@@ -2950,6 +3203,8 @@ static void osd_back(void)
 {
     if (osd_direct == 3) return;
     if (osd_direct == 4) { osd_direct = 0; return; }
+    if (osd_direct == 6) { osd_direct = 0; return; }
+    if (osd_direct == 7) { osd_direct = 6; return; }
     if (osd_learn) { osd_learn = 0; return; }
     if (osd_pick >= 0) { osd_pick = -1; return; }
     if (osd_direct == 1) { osd_set_open(0); return; }
@@ -2964,6 +3219,8 @@ static void osd_enter(void)
 {
     if (osd_direct == 3) { welcome_do(); return; }
     if (osd_direct == 4) { osd_direct = 0; return; }
+    if (osd_direct == 6) { wlan_pick(); return; }
+    if (osd_direct == 7) { wlan_connect(); return; }
     if (osd_direct == 1) { flp_enter(); return; }
     if (osd_pick >= 0) {                           /* take it, stay in the menu */
         bm_osd_hd_set(osd_pick, osd_pick_row);
@@ -2999,6 +3256,8 @@ static void osd_enter(void)
     }
     if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ || it == OI_FASTRAM || it == OI_EMURAM) return;
     if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
+    if (it == OI_WLAN_NET) { wlan_open_list(); return; }
+    if (it == OI_WLAN_STATE || it == OI_WLAN_ADDR) return;
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
     else osd_change(it, +1);
@@ -3006,7 +3265,8 @@ static void osd_enter(void)
 
 static void osd_move(int d)
 {
-    if (osd_direct == 3 || osd_direct == 4) return;
+    if (osd_direct == 3 || osd_direct == 4 || osd_direct == 7) return;
+    if (osd_direct == 6) { int n = bm_wlan_count() + 1; wl_row = (wl_row + n + d) % n; return; }
     if (osd_pick >= 0) {
         int n = bm_osd_hd_choices();
         osd_pick_row = (osd_pick_row + n + d) % n;
@@ -3029,6 +3289,7 @@ static void osd_lr(int d)
 {
     if (osd_direct == 3) { welcome_sel = d > 0; return; }
     if (osd_direct == 4) { help_page = (help_page + 3 + d) % 3; return; }
+    if (osd_direct == 6 || osd_direct == 7) return;
     if (osd_pick >= 0) return;
     if (osd_direct == 1) {
         int was_dh = flp_is_dh();
@@ -3117,7 +3378,7 @@ int aga_osd_key(int code, int up)
     static int lctrl, lalt, lshift, rshift;
     if (code == 0x63) { lctrl = !up; return 0; }  /* Left Ctrl only; RCtrl translated afterward */
     if (code == 0x64) { lalt = !up; return 0; }    /* Left Alt only */
-    if (code == 0x65) return 0;                   /* Right Alt is not a shortcut modifier */
+    if (code == 0x65) { osd_ralt = !up; return 0; }   /* Right Alt is not a shortcut modifier (AltGr when typing) */
     if (code == 0x60) { lshift = !up; return 0; }
     if (code == 0x61) { rshift = !up; return 0; } /* Right Shift */
     /* v0.90: keyboards without F11/F12 (Pi 400): Ctrl+Esc = F11, Ctrl+Tab = F12 */
@@ -3150,6 +3411,18 @@ int aga_osd_key(int code, int up)
         return 0;
     }
     if (!up && osd_open) osd_keys_seen++;
+    if (osd_direct == 7) {                       /* v1.28: the WLAN password */
+        if (up) return 1;
+        switch (code) {
+        case 0x44: case 0x43: wlan_connect(); return 1;       /* Return, Enter */
+        case 0x45: osd_direct = 6; return 1;                  /* Esc */
+        case 0x41: wlan_backspace(); return 1;
+        case 0x42: wl_hide = !wl_hide; return 1;              /* Tab */
+        case 0x7e: case 0x7f: osd_set_open(0); return 1;
+        case 0x4c: case 0x4d: case 0x4e: case 0x4f: return 1;
+        default: wlan_type(code, lshift || rshift); return 1;
+        }
+    }
     if (osd_direct == 4) {                       /* F11 > Hilfe: back to the menu */
         if (up) return 1;
         if (code == 0x4F) help_page = (help_page + 2) % 3;                       /* Left */
@@ -3947,6 +4220,7 @@ static void osd_draw(const struct osd_fb *f)
     if (osd_direct == 1) { flp_draw(f); return; }
     if (osd_direct == 3 || osd_direct == 4) { welcome_draw(f); return; }
     if (osd_direct == 5) { off_draw(f); return; }
+    if (osd_direct == 6 || osd_direct == 7) { wlan_draw(f); return; }
     if (osd_pick >= 0) { pick_draw(f); return; }
     const uint32_t back = 0xFF0055AAu, white = 0xFFFFFFFFu, dim = 0xFFB0C8E8u,
                    orange = 0xFFFF8800u, sel_fg = 0xFF0055AAu;
@@ -4031,7 +4305,7 @@ static void osd_draw(const struct osd_fb *f)
                    Fast RAM, ...) greyed and without the < > */
                 int ro = it == OI_CPU || it == OI_FASTRAM || it == OI_EMURAM || it == OI_HDINFO || it == OI_KBINFO ||
                          it == OI_KBTIME || it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP ||
-                         it == OI_PI_MHZ || it == OI_BT_STATE;
+                         it == OI_PI_MHZ || it == OI_BT_STATE || it == OI_WLAN_NET || it == OI_WLAN_STATE || it == OI_WLAN_ADDR;
                 int k = 0, maxv = rcols - lab - 4;
                 if (maxv < 4) maxv = 4;
                 if (!ro) { vv[k++] = '<'; vv[k++] = ' '; }

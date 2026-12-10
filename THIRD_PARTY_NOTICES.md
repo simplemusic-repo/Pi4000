@@ -63,12 +63,20 @@ folgende Mitwirkende und Quellen, die hier erhalten und ergänzt werden:
 - **FRF-Tests:** Gennaro gtv3000 für Kernel- und Joypad-Tests.
 - **TinyUSB:** Ha Thach und Mitwirkende; MIT-lizenzierte USB-Host-Quellen,
   verwendet im eigenständigen DWC2-Treiber.
+- **lwIP** (v1.28): Swedish Institute of Computer Science, Adam Dunkels und
+  Mitwirkende; BSD-lizenzierter TCP/IP-Stack für das WLAN, unverändert unter
+  `machine/arm/ext/lwip` (Lizenz in `machine/arm/ext/lwip/COPYING`).
+- **WLAN-Firmware** (v1.28): Cypress/Infineon und Synaptics, unveränderte
+  Binärdateien aus RPi-Distro/firmware-nonfree, nur umbenannt; die Lizenz liegt
+  im Image unter `amiga/wlan/LICENCE.txt` (im Repo `image/wlan/LICENCE.txt`).
 
 Quellen:
 - README und beigelegte Credits/Lizenzen von AGA-Storm v1.121
 - https://github.com/michalsc/Emu68
 - https://github.com/tonioni/WinUAE
 - https://github.com/hathach/tinyusb
+- https://github.com/lwip-tcpip/lwip
+- https://github.com/RPi-Distro/firmware-nonfree
 
 Der AGA-Storm-Chipsatz behält seine GPL-2.0-only-Kopfzeilen, Emu68 steht
 weiterhin unter den MPL-2.0-Bedingungen der einzelnen Dateien, TinyUSB unter

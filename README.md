@@ -49,7 +49,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   (erscheint im Menü unter Ton → Ton-Ausgang, sobald eine erkannt ist),
   Tastatur-Joystick (Pfeile + linke Strg u. a.)
 - Einstellungsmenü **F11** (Pi 400: **Strg + Esc**) wie bei BMCA: Bereiche links
-  (System, Speicher, Bild, Laufwerke, Controller, Bluetooth, Ton, Menü),
+  (System, Speicher, Bild, Laufwerke, Controller, Bluetooth, WLAN, Ton, Menü),
   Einstellungen rechts; Diskettenmenü **F12** (Pi 400: **Strg + Tab**)
 - Chip-RAM 512 KB / 1 MB / 2 MB, rund 1 GB Fast-RAM (128 MB Zorro III plus das RAM
   vom Pi, das Emu68 dazugibt), AGA oder ECS
@@ -63,6 +63,11 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - USB-Tastatur und -Maus (Pi 3, Pi 4/400), USB-Controller (Pi 3)
 - Bluetooth-Controller koppeln (F11 → Bluetooth), gekoppelte verbinden sich
   beim nächsten Start von selbst
+- **WLAN** (F11 → WLAN): Netzwerk aus der Liste wählen, Passwort eingeben (WPA2),
+  fertig. Dann lassen sich Dateien vom PC, Mac, Tablet oder Handy im Browser
+  nach `amiga/rom`, `adf`, `hdf` und `hdd` hochladen (`http://pi4000.local`,
+  unter Windows auch `http://pi4000`, oder die IP aus dem Menü). Die
+  Batterie-Uhr des A4000 stellt sich dabei nach der Internetzeit
 - RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
   installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit,
   mit Hardware-Mauszeiger (Pi 4/400)
@@ -120,6 +125,8 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/sys/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
 | `amiga/sys/log.txt` | Zur Fehlersuche: solange es diese Datei gibt, schreibt Pi4000 alle 5 s ein Protokoll hinein |
 | `amiga/sys/monitor.txt`, `bluetooth.txt` | Bildschirmgröße und gekoppelte Controller – legt Pi4000 selbst an |
+| `amiga/sys/wlan.txt` | WLAN an/aus und das zuletzt gewählte Netz mit Passwort (im Klartext) – legt Pi4000 selbst an |
+| `amiga/bt`, `amiga/wlan` | Firmware für den Funkchip des Pi (Bluetooth und WLAN), mit Lizenz |
 
 Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten
 Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
@@ -161,6 +168,7 @@ Gehaltene Pfeiltasten wiederholen sich.
 | Laufwerke | Anzahl Diskettenlaufwerke, Disketten-Turbo, Festplatten DH0–DH3, neue Festplatte anlegen |
 | Controller | Amiga-Port, Tastenbelegung (Feuer, Feuer 2, Springen), Dauerfeuer, Tastatur-Joystick, Maus-Tempo |
 | Bluetooth | Controller suchen, koppeln, gekoppelte anzeigen |
+| WLAN | An/Aus, Netzwerk (Enter: Liste der Netze, dann Passwort), Status, Adresse der Dateiseite |
 | Ton | Ton-Ausgang (HDMI, Klinke, USB-Soundkarte), Lautstärke, Stereo, Audiofilter, Tonkanäle |
 | Menü | Sprache Deutsch / English |
 

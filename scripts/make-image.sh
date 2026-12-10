@@ -279,6 +279,14 @@ if true; then
     done
     info "  Bluetooth: Firmware in amiga/bt"
 
+    # v1.28: WLAN - Firmware fuer den Funkchip (Cypress/Synaptics, Lizenz
+    # liegt daneben), aus RPi-Distro/firmware-nonfree, nur umbenannt
+    mmd -i "$D" "$R/amiga/wlan" 2>/dev/null || true
+    for f in "$REPO_ROOT/image/wlan/"*; do
+        mcopy -i "$D" "$f" "$R/amiga/wlan/"
+    done
+    info "  WLAN: Firmware in amiga/wlan"
+
     info "Daten fertig."
 fi
 
