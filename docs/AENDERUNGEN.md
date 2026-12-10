@@ -6,7 +6,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 - **Kein Flackern mehr bei offenem Menü (Pi 4/400):** Liefen Amiga-Bild und HDMI-Bild gerade leicht gegeneinander (seit v1.25 erlaubt), wurde ab und zu ein Bild verworfen. Der Pi 4 zeichnete das nächste dann in genau die Seite, die gerade noch auf dem Bildschirm war – ohne das Menü. Jetzt wartet er in diesem Fall den Bildwechsel ab (höchstens ein Bild lang), statt zu verwerfen. Menü und Bild bleiben ruhig.
 - **Tastenhilfe berichtigt:** Die Zeile „Strg+Shift+F12 beim Start: Early Startup“ ist aus F11 → Hilfe → Tasten verschwunden – diese Kombination gab es so nie.
-- **Fast-RAM im Menü stimmt:** F11 → Speicher → Fast-RAM zeigt jetzt, was AmigaOS wirklich hat – die Zorro-III-Karte und das RAM vom Pi zusammen, etwa 1 GB, als „… MB frei von … MB“. Bisher stand dort immer nur die 128-MB-Karte, weil Pi4000 die Speicherliste von AmigaOS nicht lesen konnte.
+- **Speicher im Menü vollständig:** F11 → Speicher zeigt jetzt zwei Zeilen: **Fast-RAM** ist die Zorro-III-Karte (128 MB), **Emu68-RAM** das RAM vom Pi, das Emu68 AmigaOS zusätzlich direkt gibt (rund 880 MB). Beide als „… frei / … MB“, so wie AmigaOS sie gerade sieht. Bisher war die Speicherliste von AmigaOS für das Menü nicht lesbar, dort stand immer nur „128 MB“.
 
 ## v1.25
 

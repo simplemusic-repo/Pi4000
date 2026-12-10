@@ -45,7 +45,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Einstellungsmenü **F11** (Pi 400: **Strg + Esc**) wie bei BMCA: Bereiche links
   (System, Speicher, Bild, Laufwerke, Controller, Bluetooth, Ton, Menü),
   Einstellungen rechts; Diskettenmenü **F12** (Pi 400: **Strg + Tab**)
-- Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
+- Chip-RAM 512 KB / 1 MB / 2 MB, rund 1 GB Fast-RAM (128 MB Zorro III plus das RAM
+  vom Pi, das Emu68 dazugibt), AGA oder ECS
 - PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der
   Einstellung; bei 720p und 1080p lässt sich die Norm im laufenden Betrieb
   umschalten
@@ -149,7 +150,7 @@ Gehaltene Pfeiltasten wiederholen sich.
 | Bereich | Inhalt |
 |---|---|
 | System | Kickstart, CPU (immer 68040-JIT), Pi-Takt, gemessener Takt und Temperatur, Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
-| Speicher | Chip-RAM, Fast-RAM (Zorro III) |
+| Speicher | Chip-RAM, Fast-RAM (Zorro-III-Karte, 128 MB), Emu68-RAM (das RAM vom Pi, rund 880 MB) – jeweils frei / gesamt |
 | Bild | Scanlines, Form, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, Weichzeichnen (Soft H/V), HDMI-Ausgabe |
 | Laufwerke | Anzahl Diskettenlaufwerke, Disketten-Turbo, Festplatten DH0–DH3, neue Festplatte anlegen |
 | Controller | Amiga-Port, Tastenbelegung (Feuer, Feuer 2, Springen), Dauerfeuer, Tastatur-Joystick, Maus-Tempo |

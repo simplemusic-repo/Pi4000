@@ -2002,7 +2002,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
-       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH,
+       OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_N };
@@ -2015,7 +2015,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Fast RAM", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
-    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels",
+    "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
     "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth",
@@ -2029,7 +2029,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Fast-RAM", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
-    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele",
+    "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth",
@@ -2046,7 +2046,7 @@ static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, O
                                         OI_PAD_AUTO, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
-static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM };   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
+static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM, OI_EMURAM };   /* Fast RAM: always the most (bm_cfg.c) - shown, not changeable */
 static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
@@ -2174,8 +2174,12 @@ static int osd_peek68k(uint32_t a, uint32_t *v)
 }
 /* AmigaOS's memory list (ExecBase->MemList): free and total of everything
    that is not Chip RAM. 0 while no OS runs (a WHDLoad game). */
-static int osd_amiga_fastmem(uint32_t *fr, uint32_t *tot)
+/* v1.26: zorro = 1 the Zorro III board's memory, 0 the rest - the Pi's RAM
+   Emu68 hands AmigaOS directly (devicetree, "expansion memory") */
+static int osd_amiga_fastmem(int zorro, uint32_t *fr, uint32_t *tot)
 {
+    extern uint32_t frf_z3ram_size, frf_z3ram_guest_base;
+    const uint32_t zb = frf_z3ram_guest_base, ze = zb + frf_z3ram_size;
     uint32_t eb, node;
     if (!osd_peek68k(4, &eb) || !eb || (eb & 1)) return 0;
     if (!osd_peek68k(eb + 322, &node)) return 0;             /* MemList.lh_Head */
@@ -2188,10 +2192,12 @@ static int osd_amiga_fastmem(uint32_t *fr, uint32_t *tot)
         if (!osd_peek68k(node + 12, &attr) || !osd_peek68k(node + 20, &lo) ||
             !osd_peek68k(node + 24, &hi) || !osd_peek68k(node + 28, &fre)) return 0;
         attr &= 0xFFFF;                                       /* mh_Attributes at +14 */
-        if (!(attr & 2) && hi > lo) { t += hi - lo; f += fre; n++; }   /* not MEMF_CHIP */
+        int inz = zb && lo >= zb && lo < ze;
+        if (!(attr & 2) && hi > lo && inz == !!zorro) { t += hi - lo; f += fre; n++; }   /* not MEMF_CHIP */
         node = succ;
     }
-    if (!n || f > t) return 0;
+    if (f > t) return 0;
+    if (!n && zorro) return 0;
     *fr = f; *tot = t;
     return 1;
 }
@@ -2203,6 +2209,15 @@ static char *osd_dots(char *p, uint32_t v)
     for (int i = n - 1; i >= 0; i--) { *p++ = d[i]; if (i && i % 3 == 0) *p++ = '.'; }
     *p = 0;
     return p;
+}
+/* "870 frei / 880 MB" - short, the value column is narrow */
+static void osd_mem_text(char *buf, uint32_t fr, uint32_t tot)
+{
+    char *p = osd_dots(buf, fr >> 20);
+    const char *t = osd_en() ? " free / " : " frei / ";
+    while (*t) *p++ = *t++;
+    p = osd_dots(p, (tot + (1u << 19)) >> 20);
+    p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0;
 }
 static void osd_value_text(int item, char *buf)
 {
@@ -2297,20 +2312,18 @@ static void osd_value_text(int item, char *buf)
         /* Pi4000: what AmigaOS has, like the Workbench title - free and
            total of every memory that is not Chip RAM, in bytes */
         uint32_t fr, tot;
-        if (osd_amiga_fastmem(&fr, &tot)) {
-            /* v1.26: in MB - a Pi gives AmigaOS about 1 GB, too long in bytes */
-            char *p = osd_dots(buf, fr >> 20);
-            const char *t = osd_en() ? " MB free of " : " MB frei von ";
-            while (*t) *p++ = *t++;
-            p = osd_dots(p, (tot + (1u << 19)) >> 20);
-            p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0;
-            return;
-        }
+        if (osd_amiga_fastmem(1, &fr, &tot)) { osd_mem_text(buf, fr, tot); return; }
     }
         v = bm_osd_z3_mb();
         if (!v) { s = osd_en() ? "None" : "Keins"; break; }
         { char *p = osd_num(buf, v); p[0] = ' '; p[1] = 'M'; p[2] = 'B'; p[3] = 0; }
         return;
+    case OI_EMURAM: {   /* v1.26: the Pi's RAM that Emu68 gives AmigaOS beside the board */
+        uint32_t fr, tot;
+        if (osd_amiga_fastmem(0, &fr, &tot) && tot) { osd_mem_text(buf, fr, tot); return; }
+        s = osd_en() ? "- (no AmigaOS)" : "- (kein AmigaOS)";
+        break;
+    }
     case OI_LANG: s = osd_en() ? "English" : "Deutsch"; break;
     case OI_AUDIO_OUT: {
         extern int bm_osd_audio_out(void);
@@ -2628,7 +2641,7 @@ static void osd_change(int item, int dir)
     case OI_CHIPSET: bm_osd_ecs_set(!bm_osd_ecs()); return;
     case OI_VIDEO:   bm_osd_ntsc_set(!bm_osd_ntsc()); return;
     case OI_CHIPRAM: bm_osd_chip_step(dir); return;
-    case OI_FASTRAM: return;                    /* Pi4000: only shown - always the most */
+    case OI_FASTRAM: case OI_EMURAM: return;    /* Pi4000: only shown - always the most */
     case OI_LANG:    bm_osd_lang_set(!bm_osd_lang_en()); return;
     case OI_AUDIO_OUT: {   /* v1.22: HDMI, Klinke, USB - USB only with a USB sound device there */
         extern int bm_osd_audio_out(void);
@@ -2984,7 +2997,7 @@ static void osd_enter(void)
         osd_learn_prev = bm_pad_raw;
         return;
     }
-    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ || it == OI_FASTRAM) return;
+    if (it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP || it == OI_PI_MHZ || it == OI_FASTRAM || it == OI_EMURAM) return;
     if (it == OI_HDFNEW) { bm_osd_hdfnew_start(); return; }
     if (it == OI_DISPLAY_DETAIL) aga_video_set_look(osd_value(OI_DISPLAY_DETAIL) ? 2 : 0);
     else if (it == OI_CPU) {}
@@ -4016,7 +4029,7 @@ static void osd_draw(const struct osd_fb *f)
             if (v[0]) {
                 /* v1.10: values the menu only shows (temperature, clock, CPU,
                    Fast RAM, ...) greyed and without the < > */
-                int ro = it == OI_CPU || it == OI_FASTRAM || it == OI_HDINFO || it == OI_KBINFO ||
+                int ro = it == OI_CPU || it == OI_FASTRAM || it == OI_EMURAM || it == OI_HDINFO || it == OI_KBINFO ||
                          it == OI_KBTIME || it == OI_PAD_INFO || it == OI_PAD_HELD || it == OI_PI_TEMP ||
                          it == OI_PI_MHZ || it == OI_BT_STATE;
                 int k = 0, maxv = rcols - lab - 4;
