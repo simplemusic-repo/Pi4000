@@ -2449,7 +2449,7 @@ static void osd_value_text(int item, char *buf)
             t = osd_en() ? "Auto" : "Automatisch";
             while (*t) *p++ = *t++;
             if (ar >= 0) {
-                t = ar == 3 ? (bm_osd_ntsc() ? " (480p)" : " (576p)") : ar == 2 ? " (720p)" : " (1080p)";
+                t = ar == 5 ? (osd_en() ? " (monitor)" : " (Monitor)") : ar == 3 ? (bm_osd_ntsc() ? " (480p)" : " (576p)") : ar == 2 ? " (720p)" : " (1080p)";
                 while (*t) *p++ = *t++;
             }
             t = "";

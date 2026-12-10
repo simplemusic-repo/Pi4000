@@ -503,23 +503,50 @@ static int load_rom(int k)
    1080p 31 <-> 16, 720p 19 <-> 4, 576p 18 <-> 480p 3 (v1.14). Returns 1 when config.txt was changed.
    Leaves partition 2 mounted again. */
 static int hdmi_native = -1, hdmi_native_boot = -1;   /* Pi4000: 0 1080p, 1 the monitor's own resolution, 2 720p (v1.13), 4 automatic (v1.15, default) */
-static int hdmi_auto_res = -1;   /* v1.15: what Automatisch picked this boot - 0 1080p, 2 720p, 3 576p */
+static int hdmi_auto_res = -1;   /* what Automatisch picked this boot - 0 1080p, 2 720p, 3 576p, 5 the monitor's own default (v1.19) */
 
-/* v1.15: Automatisch - by the monitor's own panel (the EDID's preferred
-   mode, uncapped): 1920x1080 or more (4K too) 1080p, 1280x720 or more 720p,
-   anything smaller 576p (480p NTSC). -1 when the EDID cannot be read: then
-   the mode in force stays, so a flaky read never flips it and restarts. */
-static int edid_native_res(void)
+/* v1.19: Automatisch - every monitor gets a picture first. A 50/60 Hz TV
+   mode only when the monitor lists it itself (the EDID's CTA block, its
+   video data block): 1080p when its panel is 1920x1080 or more and it
+   lists 1080p50 (PAL) / 1080p60 (NTSC), else 720p, else 576p/480p. A
+   monitor that lists none of them - a DVI one, an old PC monitor without
+   50 Hz - gets what the firmware picks from its EDID itself (hdmi_group=0),
+   as the Pi does with no card. -1 when the EDID cannot be read: then the
+   mode in force stays, so a flaky read never flips it and restarts. */
+static int edid_auto(int ntsc)
 {
     extern int get_edid_block(uint32_t block, uint8_t *out);
-    static uint8_t e[128];
+    static uint8_t e[256];
     if (get_edid_block(0, e) || e[0] != 0 || e[1] != 0xff) return -1;
+    int w = 0, h = 0;
     const uint8_t *d = e + 54;
-    if (!(d[0] | d[1])) return -1;
-    int w = d[2] | ((d[4] & 0xF0) << 4), h = d[5] | ((d[7] & 0xF0) << 4);
-    if (d[17] & 0x80) h *= 2;                                   /* interlaced: field lines */
-    kprintf("[BM-CFG] Monitor: %dx%d\n", w, h);
-    return (w >= 1920 && h >= 1080) ? 0 : (w >= 1280 && h >= 720) ? 2 : 3;
+    if (d[0] | d[1]) {
+        w = d[2] | ((d[4] & 0xF0) << 4); h = d[5] | ((d[7] & 0xF0) << 4);
+        if (d[17] & 0x80) h *= 2;
+    }
+    uint8_t vic[64]; int nv = 0;
+    if (e[126] && get_edid_block(1, e + 128) == 0 && e[128] == 0x02) {      /* CTA extension */
+        int end = e[130] >= 4 && e[130] <= 127 ? e[130] : 4;
+        for (int o = 4; o < end; ) {
+            int tag = e[128 + o] >> 5, l = e[128 + o] & 31;
+            if (tag == 2)                                                    /* video data block */
+                for (int i = 1; i <= l && o + i < end && nv < 64; i++) {
+                    uint8_t v = e[128 + o + i];
+                    vic[nv++] = (v >= 129 && v <= 192) ? (uint8_t)(v & 0x7f) : v;   /* bit 7: native */
+                }
+            o += 1 + l;
+        }
+    }
+    int has1080 = 0, has720 = 0, has576 = 0;
+    for (int i = 0; i < nv; i++) {
+        if (vic[i] == (ntsc ? 16 : 31)) has1080 = 1;
+        if (vic[i] == (ntsc ? 4 : 19))  has720 = 1;
+        if (vic[i] == (ntsc ? 2 : 17) || vic[i] == (ntsc ? 3 : 18)) has576 = 1;
+    }
+    int r = (w >= 1920 && h >= 1080 && has1080) ? 0 : has720 ? 2 : has576 ? 3 : has1080 ? 0 : 5;
+    kprintf("[BM-CFG] Monitor: %dx%d, %d TV-Modi, %s %d Hz: %s\n", w, h, nv, ntsc ? "NTSC" : "PAL", ntsc ? 60 : 50,
+            r == 0 ? "1080p" : r == 2 ? "720p" : r == 3 ? (ntsc ? "480p" : "576p") : "keiner - Monitor-Standard");
+    return r;
 }
 
 /* v1.07: the monitor's own resolution, but at most 1920x1200 - Pi4000 (and
@@ -581,8 +608,8 @@ static int sync_hdmi(int ntsc)
                 hdmi_native = hdmi_native_boot = ieq(pm, "1080p") ? 0 : ieq(pm, "monitor") ? 1 : ieq(pm, "720p") ? 2
                                               : (!pm[0] && is_native) ? 1 : 4;
             if (hdmi_native == 4) {
-                int r = edid_native_res();
-                if (r < 0) r = is_720 ? 2 : is_576 ? 3 : 0;           /* no EDID: keep what runs */
+                int r = edid_auto(ntsc);
+                if (r < 0) r = grp == 0 ? 5 : is_720 ? 2 : is_576 ? 3 : 0;   /* no EDID: keep what runs */
                 hdmi_auto_res = r;
             }
             int want_grp = 1, want_mode;
@@ -604,6 +631,7 @@ static int sync_hdmi(int ntsc)
                 }
             }
             if (want_grp == 2) want_mode = 87;
+            else if (hdmi_native == 4 && hdmi_auto_res == 5) { want_grp = 0; want_mode = mode; }   /* v1.19: the firmware's own pick */
             else if (hdmi_native == 4 && hdmi_auto_res == 3) want_mode = ntsc ? 3 : 18;   /* 480p 60 / 576p 50 Hz, 16:9 */
             else if (hdmi_native == 2 || (hdmi_native == 4 && hdmi_auto_res == 2)) want_mode = ntsc ? 4 : 19;   /* 720p 60 / 50 Hz */
             else want_mode = ntsc ? 16 : 31;                         /* 1080p 60 / 50 Hz */

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.19
+
+- **Jeder Monitor zeigt ein Bild, auch über DVI:** Pi4000 hat bisher immer einen HDMI-Fernsehmodus mit 50 Hz erzwungen. Ältere PC-Monitore und Monitore an einem HDMI-DVI-Adapter können das oft nicht und blieben schwarz. Jetzt nimmt der erste Start, was der Monitor selbst als Standard meldet, so wie der Pi ohne Karte. Danach wählt „Automatisch“ einen 50-Hz-Modus (NTSC 60 Hz) nur, wenn der Monitor ihn selbst anbietet: 1080p ab 1920×1080, sonst 720p, sonst 576p. Sonst bleibt sein Standard, im Menü steht dann „Automatisch (Monitor)“. 4K-Monitore bekommen höchstens 1080p.
+- `hdmi_drive=2` steht nicht mehr fest in der `config.txt`. Der Pi erkennt selbst, ob HDMI (mit Ton) oder DVI (ohne Ton) angeschlossen ist.
+
 ## v1.18
 
 - **Bildbreite wie in v1.16:** Die ganzzahlige Bildbreite aus v1.17 ist wieder entfernt. Sie hat das Ruckeln am 4K-Monitor nicht behoben.
