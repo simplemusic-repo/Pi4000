@@ -44,8 +44,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   Diskettenmenü **F12**
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
 - PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der
-  Einstellung, das HDMI-Bild läuft im Gleichtakt mit dem Amiga; bei 720p und
-  1080p lässt sich die Norm im laufenden Betrieb umschalten
+  Einstellung; bei 720p und 1080p lässt sich die Norm im laufenden Betrieb
+  umschalten
 - Bild auf jedem Monitor, auch über HDMI-DVI-Adapter; HDMI-Ausgabe
   automatisch (höchstens 720p) oder fest 720p, 1080p oder Monitor-Auflösung
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
@@ -197,8 +197,8 @@ sonst 576p (480p). Bietet er keins an, wie viele ältere PC-Monitore, bleibt
 sein eigener Standard, höchstens in 720p-Größe. Im F11-Menü unter Bild →
 HDMI-Ausgabe lassen sich auch 720p, 1080p oder die Auflösung des Monitors fest
 wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
-60 Hz, und das HDMI-Bild läuft im Gleichtakt mit dem Amiga (PAL hat genau
-49,92 Bilder/s). Die Videonorm lässt sich im F11-Menü (System)
+60 Hz (PAL hat genau 49,92 Bilder/s: etwa alle 12 Sekunden wird ein Bild
+doppelt gezeigt, dafür ändert sich das HDMI-Timing nie). Die Videonorm lässt sich im F11-Menü (System)
 sofort umschalten (bei 720p und 1080p): das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
 der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
 Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten

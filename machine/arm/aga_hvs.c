@@ -4510,7 +4510,10 @@ static void calib_refresh(void)
 #define PV_V_CONTROL 0x04
 #define PV_VERTA     0x14
 #define PV_VERTB     0x18
-static volatile int hsync_on = 1;   /* v1.13: on - PAL 49.92 Hz on 50 Hz HDMI repeated a frame every 12.5 s */
+static volatile int hsync_on = 0;   /* v1.24: off again (v1.13-1.23 on): every change of the HDMI timing made
+                                      monitors such as a Dell P190S go black for a moment - opening the
+                                      menu, Auto size, a slow Pi. Off, PAL 49.92 Hz on 50 Hz HDMI shows a
+                                      frame twice every 12.5 s instead: a tiny hitch, never black */
 static uint32_t frame_len; /* last emulated frame's actual colour-clock length */
 static int pv_state;                    /* 0 not looked at, 1 good, -1 not to be written */
 static int pv_have;                     /* vfp0/vactive0 are the mode's own */

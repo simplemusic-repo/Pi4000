@@ -4,7 +4,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.24
 
-- **Kein schwarzes Bild mehr beim Menü im Spiel (Pi 3):** Der HDMI-Gleichtakt (seit v1.13) passte das HDMI-Timing auch dann an, wenn die Bilder unregelmäßig kamen: bei offenem Menü oder wenn der Pi Bilder auslassen musste. Er änderte das Timing dann Bild für Bild, und manche Monitore (z. B. Dell P190S) schalteten bei jeder Änderung kurz schwarz. Jetzt bleibt das Timing in solchen Momenten unverändert, und es ändert sich höchstens einmal pro Sekunde.
+- **Kein kurz schwarzes Bild mehr:** Der HDMI-Gleichtakt (v1.13 bis v1.23) ist wieder aus. Er hat die Dauer der HDMI-Bilder laufend minimal verändert, damit sie zum Amiga-Takt passen. Manche Monitore (z. B. Dell P190S) schalten aber bei jeder solchen Änderung kurz schwarz – beim Öffnen des Menüs, mit Größe „Auto“ oder wenn der Pi Bilder auslassen musste. Jetzt bleibt das HDMI-Timing immer gleich. Dafür wird bei PAL etwa alle 12 Sekunden ein Bild doppelt gezeigt, wie bis v1.12.
 - **Kein Protokoll ab Werk:** Beim ersten Start legt Pi4000 keine `amiga/sys/log.txt` mehr an. Wer ein Protokoll zur Fehlersuche braucht, legt dort selbst eine leere `log.txt` an.
 - **Mauszeiger auf dem Pi 3:** Der Hardware-Mauszeiger aus v1.21 war auf dem Pi 3 ein schwarzes Viereck. Auf dem Pi 3 zeichnet Picasso96 den Mauszeiger jetzt wieder selbst, wie vor v1.21, was dort immer einwandfrei funktioniert hat. Der Hardware-Mauszeiger bleibt auf Pi 4 und Pi 400, wo er richtig dargestellt wird.
 
