@@ -720,6 +720,7 @@ static int send_frame(int chan, uint8_t *buf, uint32_t len)
 }
 
 /* frames from the chip: as long as it says there are */
+static int rx_big;
 static int read_frames(int max)
 {
     int got = 0;
@@ -735,8 +736,19 @@ static int read_frames(int max)
             break;
         }
         if (len > 64) {
+            /* like brcmfmac: read the rest in ONE transfer; above the F2
+               block size pad it to whole blocks so no byte-mode tail
+               follows a block read (that desyncs the F2 FIFO) */
             uint32_t rest = (len - 64 + 3) & ~3u;
-            if (cmd53(2, 0, 0x8000, 0, rxb + 64, rest)) return -1;
+            if (rest > fn_blk[2]) rest = (rest + fn_blk[2] - 1) & ~(fn_blk[2] - 1);
+            if (cmd53(2, 0, 0x8000, 0, rxb + 64, rest)) {
+                kprintf("[WLAN] rx read error, frame %u bytes\n", len);
+                return -1;
+            }
+            if (len > 600 && rx_big < 5) {
+                rx_big++;
+                kprintf("[WLAN] big frame %u bytes (read %u)\n", len, rest + 64);
+            }
         }
         uint32_t sw2 = get32(rxb + 8);
         uint8_t mx = (uint8_t)(sw2 >> 8);
