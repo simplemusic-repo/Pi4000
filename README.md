@@ -35,7 +35,7 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Datenpartition **exFAT** (Laufwerk PI4000, am PC unter Windows, macOS und
   Linux lesbar) – legt Pi4000 beim ersten Start selbst an, über die ganze Karte
 - Ton über Klinke (Standard, Pi 3), HDMI oder – auf Pi 4/400 – eine USB-Soundkarte
-  (erscheint im Menü unter Ton → Ausgabe, sobald eine erkannt ist),
+  (erscheint im Menü unter Ton → Ton-Ausgang, sobald eine erkannt ist),
   Tastatur-Joystick (Pfeile + linke Strg u. a.)
 - Einstellungsmenü **F11** wie bei BMCA: Bereiche links (System, Speicher, Bild,
   Laufwerke, Menü), Einstellungen rechts; Diskettenmenü **F12**

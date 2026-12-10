@@ -4,7 +4,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 
 ## v1.22
 
-- **USB-Soundkarte (Pi 4/400):** Eine eingesteckte USB-Soundkarte (USB Audio Class 1, 16 Bit Stereo, 48 oder 44,1 kHz) wird erkannt. Erst dann bietet das F11-Menü unter Ton → Ausgabe zusätzlich „USB“ an. Gewählt bekommt sie dieselbe Mischung wie HDMI (mit Lautstärke und Effekten), HDMI bleibt dabei stumm. Die Wahl wird gespeichert; fehlt die Karte beim nächsten Start, kommt der Ton wieder über HDMI.
+- **USB-Soundkarte (Pi 4/400):** Eine eingesteckte USB-Soundkarte (USB Audio Class 1, 16 Bit Stereo, 48 oder 44,1 kHz) wird erkannt. Erst dann bietet das F11-Menü unter Ton → Ton-Ausgang zusätzlich „USB“ an. Gewählt bekommt sie dieselbe Mischung wie HDMI (mit Lautstärke und Effekten), HDMI bleibt dabei stumm. Die Wahl wird gespeichert; fehlt die Karte beim nächsten Start, kommt der Ton wieder über HDMI.
 - **RTG mit Vertikal-Sync:** Die Grafikkarte uaegfx wartet bei „WaitVerticalSync“ jetzt wirklich auf den Austastbereich des HDMI-Bildes und meldet ihn über „GetVSyncState“. Programme, die sich nach dem Bildaufbau richten, zeichnen und blättern damit im Takt des Bildschirms.
 
 ## v1.21

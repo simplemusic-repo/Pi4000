@@ -394,7 +394,7 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
 /* ---- v1.22: a USB sound device (USB Audio Class 1) ----------------------
    Sticks and small boxes: an AudioStreaming interface whose alternate
    setting has an isochronous OUT endpoint taking 16-bit stereo PCM at 48 or
-   44.1 kHz. Found at plug-in: the menu then offers "USB" under Ton - Ausgabe.
+   44.1 kHz. Found at plug-in: the menu then offers "USB" under Ton - Ton-Ausgang.
    Chosen: the same mix as HDMI (aga_hdmi.c's USB ring), one isochronous
    transfer a millisecond, 8 queued. The ring fills at the HDMI clock and
    empties at the USB one, so each packet carries one frame more or less
