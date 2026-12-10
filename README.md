@@ -10,7 +10,7 @@
 
 ![Pi4000 Startbildschirm](docs/bilder/startbild.png)
 
-![SysInfo auf Pi4000: 68040 mit FPU, AGA (Alice/Lisa), PAL](docs/bilder/sysinfo.png)
+<p align="center"><img src="docs/bilder/sysinfo.png" alt="SysInfo auf Pi4000: 68040 mit FPU, AGA (Alice/Lisa), PAL"></p>
 
 **Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
 
