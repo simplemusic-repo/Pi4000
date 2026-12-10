@@ -546,7 +546,6 @@ void secondary_boot(void)
         extern void aga_pwm_service(void);
         for (;;) {
             aga_hvs_service();
-            { extern void aga_rtg_vbl_service(void); aga_rtg_vbl_service(); }   /* v1.22: RTG WaitVerticalSync */
             aga_hdmi_service();
             bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
             { extern void bm_adf_service(void); bm_adf_service(); }   /* written floppies -> ADF files */
