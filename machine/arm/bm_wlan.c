@@ -880,6 +880,24 @@ static uint64_t scan_again_at;
 static uint16_t scan_sync;
 static uint64_t scan_t;
 
+/* every access point seen in this search (one name can come from several:
+   a repeater sends the same name and password as the router) */
+static uint8_t seen_ap[32][6];
+static int n_seen_ap;
+
+static void scan_rsn(bm_wlan_net_t *n, const uint8_t *bi, uint32_t blen)
+{
+    n->rsn_len = 0;
+    /* the RSN element among the beacon's elements (wl_bss_info: ie_offset 116, ie_length 120) */
+    uint32_t io = get16(bi + 116), il = get32(bi + 120);
+    if (io >= 128 && io + il <= blen)
+        for (uint32_t i = 0; i + 2 <= il; i += 2u + bi[io + i + 1]) {
+            const uint8_t *e = bi + io + i;
+            if (i + 2u + e[1] > il) break;
+            if (e[0] == 0x30 && e[1] + 2u <= sizeof n->rsn) { memcpy(n->rsn, e, e[1] + 2u); n->rsn_len = e[1] + 2; break; }
+        }
+}
+
 static void scan_add(const uint8_t *bi, uint32_t avail)
 {
     if (avail < 128) return;
@@ -894,24 +912,33 @@ static void scan_add(const uint8_t *bi, uint32_t avail)
     int secure = (get16(bi + 16) & 0x10) != 0;
     uint32_t cs = get16(bi + 72);
     int ch = (int)(cs & 0xff);
+    const uint8_t *bs = bi + 8;
+    int fresh = 1;
+    for (int i = 0; i < n_seen_ap; i++) if (!memcmp(seen_ap[i], bs, 6)) fresh = 0;
+    if (fresh && n_seen_ap < 32) memcpy(seen_ap[n_seen_ap++], bs, 6);
     for (int i = 0; i < w_ntmp; i++)
         if (!strcmp(w_scan_tmp[i].ssid, ssid)) {
-            if (rssi > w_scan_tmp[i].rssi) { w_scan_tmp[i].rssi = rssi; w_scan_tmp[i].channel = ch; }
+            bm_wlan_net_t *o = &w_scan_tmp[i];
+            if (fresh) {
+                o->aps++;
+                kprintf("[WLAN] \"%s\" from %d access points: %02x:%02x:%02x:%02x:%02x:%02x %d dBm channel %d, "
+                        "%02x:%02x:%02x:%02x:%02x:%02x %d dBm channel %d\n", ssid, o->aps,
+                        o->bssid[0], o->bssid[1], o->bssid[2], o->bssid[3], o->bssid[4], o->bssid[5], o->rssi, o->channel,
+                        bs[0], bs[1], bs[2], bs[3], bs[4], bs[5], rssi, ch);
+            }
+            if (rssi > o->rssi) {                          /* the stronger one wins */
+                o->rssi = rssi; o->channel = ch; o->secure = secure;
+                memcpy(o->bssid, bs, 6);
+                scan_rsn(o, bi, blen);
+            }
             return;
         }
     if (w_ntmp >= BM_WLAN_MAXNETS) return;
     bm_wlan_net_t *n = &w_scan_tmp[w_ntmp++];
     scpy(n->ssid, ssid, sizeof n->ssid);
-    n->rsn_len = 0;
-    {   /* the RSN element among the beacon's elements (wl_bss_info: ie_offset 116, ie_length 120) */
-        uint32_t io = get16(bi + 116), il = get32(bi + 120);
-        if (io >= 128 && io + il <= blen)
-            for (uint32_t i = 0; i + 2 <= il; i += 2u + bi[io + i + 1]) {
-                const uint8_t *e = bi + io + i;
-                if (i + 2u + e[1] > il) break;
-                if (e[0] == 0x30 && e[1] + 2u <= sizeof n->rsn) { memcpy(n->rsn, e, e[1] + 2u); n->rsn_len = e[1] + 2; break; }
-            }
-    }
+    memcpy(n->bssid, bs, 6);
+    n->aps = 1;
+    scan_rsn(n, bi, blen);
     n->rssi = rssi;
     n->secure = secure;
     n->channel = ch;
@@ -1170,6 +1197,7 @@ static int start_scan(void)
     put32(s + 60, 0);
     if (!events_ok) events_set();
     w_ntmp = 0;
+    n_seen_ap = 0;
     scanning = 1;
     scan_t = us_now();
     int rc = iovar_set("escan", p, sizeof p);
@@ -1479,12 +1507,26 @@ static int start_join(void)
     } else {
         put32(v, 0); iovar_set3("sup_wpa", v, 4);
     }
-    uint8_t ss[36];
+    /* join parameters (as Linux): the name, then the access point - the
+       strongest one with this name, picked by us; the firmware alone took
+       any of them (once a neighbour's repeater with its own address server) */
+    uint8_t ss[36 + 12];
     memset(ss, 0, sizeof ss);
     uint32_t sl = (uint32_t)strlen(w_join_ssid);
     put32(ss, sl);
     memcpy(ss + 4, w_join_ssid, sl);
-    int rc = ioctl_x(1, 26, ss, sizeof ss, 0, 0);
+    uint32_t jl = 36;
+    for (int i = 0; i < w_nnets; i++)
+        if (!strcmp(w_nets[i].ssid, w_join_ssid) && (w_nets[i].bssid[0] | w_nets[i].bssid[1] | w_nets[i].bssid[2] |
+                                                    w_nets[i].bssid[3] | w_nets[i].bssid[4] | w_nets[i].bssid[5])) {
+            const uint8_t *b = w_nets[i].bssid;
+            memcpy(ss + 36, b, 6);                                /* chanspec_num (ss+44) stays 0 */
+            jl = 36 + 12;
+            kprintf("[WLAN] access point %02x:%02x:%02x:%02x:%02x:%02x (%d dBm, channel %d, %d with this name)\n",
+                    b[0], b[1], b[2], b[3], b[4], b[5], w_nets[i].rssi, w_nets[i].channel, w_nets[i].aps);
+            break;
+        }
+    int rc = ioctl_x(1, 26, ss, jl, 0, 0);
     join_t = us_now();
     joining = 1;
     kprintf("[WLAN] joining \"%s\" (%s): %d\n", w_join_ssid, w_join_secure ? "WPA2" : "open", rc);

@@ -17,6 +17,8 @@ typedef struct {
     int  channel;
     unsigned char rsn[64];  /* the access point's RSN element (WPA2), for our own */
     int  rsn_len;
+    unsigned char bssid[6]; /* the strongest access point with this name */
+    int  aps;           /* how many access points send this name */
 } bm_wlan_net_t;
 
 /* the chip (core 2) */

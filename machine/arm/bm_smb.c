@@ -81,6 +81,10 @@ static inline void p64(uint8_t *p, uint64_t v) { p32(p, (uint32_t)v); p32(p + 4,
 #define ST_FS_DRIVER_REQUIRED  0xC000019Cu
 #define ST_INVALID_DEVICE_REQ  0xC0000010u
 #define ST_OBJECT_PATH_INVALID 0xC0000039u
+/* "not possible here" (outside the five folders, the folders themselves):
+   write protected instead of ACCESS_DENIED - the Mac Finder answers
+   ACCESS_DENIED with a request for the Mac's own admin password */
+#define ST_WRITE_PROTECTED     0xC00000A2u
 
 /* ---- the connection ---- */
 
@@ -725,8 +729,11 @@ static uint32_t do_create(ctx_t *x)
         if (tid != c->tree_disk || !tid) return err_body(x, ST_NETWORK_NAME_DELETED);
         int root = 0;
         int rc = name_in(x->rq + no, nl, h->path, sizeof h->path, &root);
-        if (rc == -2) return err_body(x, disp == 2 || disp == 3 || disp == 5 || disp == 0 ? ST_ACCESS_DENIED : ST_NOT_FOUND);
-        if (rc) return err_body(x, ST_OBJECT_NAME_INVALID);
+        if (rc == -2) {
+            if (disp == 2 || disp == 3 || disp == 5 || disp == 0) { kprintf("[SMB] refused: new file at the top (only rom, adf, hdf, hdd, config)\n"); return err_body(x, ST_WRITE_PROTECTED); }
+            return err_body(x, ST_NOT_FOUND);
+        }
+        if (rc) { kprintf("[SMB] refused: name not possible\n"); return err_body(x, ST_OBJECT_NAME_INVALID); }
         if (root) {
             if (opts & 0x40) return err_body(x, ST_FILE_IS_A_DIRECTORY);
             if (disp == 2) return err_body(x, ST_NAME_COLLISION);
@@ -741,7 +748,7 @@ static uint32_t do_create(ctx_t *x)
                 if (h->f.is_dir && (opts & 0x40)) return err_body(x, ST_FILE_IS_A_DIRECTORY);
                 if (!h->f.is_dir && want_dir) return err_body(x, ST_NOT_A_DIRECTORY);
                 if (!h->f.is_dir && (disp == 0 || disp == 4 || disp == 5)) {   /* supersede, overwrite */
-                    if (bm_smb_in_use(h->path)) return err_body(x, ST_SHARING_VIOLATION);
+                    if (bm_smb_in_use(h->path)) { kprintf("[SMB] refused: %s is in use by the Amiga\n", h->path); return err_body(x, ST_SHARING_VIOLATION); }
                     if (bm_fat_truncate(&h->f, 0)) return err_body(x, ST_ACCESS_DENIED);
                     action = disp == 0 ? 0 : 3;
                 }
@@ -756,7 +763,7 @@ static uint32_t do_create(ctx_t *x)
                     if (strcmp(up, "amiga") && (bm_fat_find(up, &uf) || !uf.is_dir)) return err_body(x, ST_PATH_NOT_FOUND);
                     return err_body(x, ST_NOT_FOUND);
                 }
-                if (is_root4(h->path)) return err_body(x, ST_ACCESS_DENIED);
+                if (is_root4(h->path)) return err_body(x, ST_WRITE_PROTECTED);
                 char dir[300];
                 strcpy(dir, h->path);
                 char *s = strrchr(dir, '/');
@@ -766,7 +773,7 @@ static uint32_t do_create(ctx_t *x)
                 if (r == BM_FAT_E_NOTFOUND) return err_body(x, ST_PATH_NOT_FOUND);
                 if (r == BM_FAT_E_FULL) return err_body(x, ST_DISK_FULL);
                 if (r == BM_FAT_E_EXISTS) return err_body(x, ST_NAME_COLLISION);
-                if (r) return err_body(x, ST_ACCESS_DENIED);
+                if (r) { kprintf("[SMB] refused: %s could not be made (%d)\n", h->path, r); return err_body(x, ST_ACCESS_DENIED); }
                 bm_fat_find(h->path, &h->f);
                 action = 2;
                 kprintf("[SMB] new %s %s\n", want_dir ? "folder" : "file", h->path);
@@ -775,7 +782,7 @@ static uint32_t do_create(ctx_t *x)
             h->kind = h->f.is_dir ? 1 : 2;
         }
         if (opts & 0x1000) {                           /* delete on close */
-            if (h->kind == 0 || is_root4(h->path) || bm_smb_in_use(h->path)) { h_free(h); return err_body(x, h->kind == 0 ? ST_ACCESS_DENIED : ST_SHARING_VIOLATION); }
+            if (h->kind == 0 || is_root4(h->path) || bm_smb_in_use(h->path)) { h_free(h); kprintf("[SMB] refused: delete %s\n", h->path); return err_body(x, h->kind == 0 || is_root4(h->path) ? ST_WRITE_PROTECTED : ST_SHARING_VIOLATION); }
             h->del = 1;
         }
     }
@@ -1092,7 +1099,7 @@ static uint32_t do_set_info(ctx_t *x)
     case 4: case 19: return 2;                                           /* times, allocation */
     case 13: case 64: {                                                  /* delete */
         int del = cls == 13 ? d[0] != 0 : (g32(d) & 1) != 0;
-        if (del && (h->kind == 0 || is_root4(h->path) || bm_smb_in_use(h->path))) return err_body(x, h->kind == 0 || is_root4(h->path) ? ST_ACCESS_DENIED : ST_SHARING_VIOLATION);
+        if (del && (h->kind == 0 || is_root4(h->path) || bm_smb_in_use(h->path))) { kprintf("[SMB] refused: delete %s\n", h->path); return err_body(x, h->kind == 0 || is_root4(h->path) ? ST_WRITE_PROTECTED : ST_SHARING_VIOLATION); }
         if (del && h->kind == 1) {
             lst_t l = { 0, 0, 0 };
             bm_fat_list(h->path, list_cb, &l);
@@ -1117,7 +1124,7 @@ static uint32_t do_set_info(ctx_t *x)
         char to[300];
         int root = 0;
         int rc = name_in(d + 20, fl, to, sizeof to, &root);
-        if (rc || root || is_root4(to) || h->kind == 0 || is_root4(h->path)) return err_body(x, ST_ACCESS_DENIED);
+        if (rc || root || is_root4(to) || h->kind == 0 || is_root4(h->path)) { kprintf("[SMB] refused: rename %s\n", h->path); return err_body(x, rc && rc != -2 ? ST_OBJECT_NAME_INVALID : ST_WRITE_PROTECTED); }
         if (bm_smb_in_use(h->path) || bm_smb_in_use(to)) return err_body(x, ST_SHARING_VIOLATION);
         bm_file_t tf;
         if (bm_fat_find(to, &tf) == 0) {
