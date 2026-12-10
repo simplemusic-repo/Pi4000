@@ -5,6 +5,7 @@ Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für 
 ## v1.26
 
 - **Kein Flackern mehr bei offenem Menü (Pi 4/400):** Liefen Amiga-Bild und HDMI-Bild gerade leicht gegeneinander (seit v1.25 erlaubt), wurde ab und zu ein Bild verworfen. Der Pi 4 zeichnete das nächste dann in genau die Seite, die gerade noch auf dem Bildschirm war – ohne das Menü. Jetzt wartet er in diesem Fall den Bildwechsel ab (höchstens ein Bild lang), statt zu verwerfen. Menü und Bild bleiben ruhig.
+- **Tastenhilfe berichtigt:** Die Zeile „Strg+Shift+F12 beim Start: Early Startup“ ist aus F11 → Hilfe → Tasten verschwunden – diese Kombination gab es so nie.
 
 ## v1.25
 

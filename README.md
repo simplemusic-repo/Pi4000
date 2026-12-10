@@ -31,7 +31,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
 - Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   Erkennung auch am Inhalt
-- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**;
+- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
+  bzw. **Strg + Tab**;
   was der Amiga auf eine Diskette schreibt (Spielstände …), landet in der `.adf`-Datei
 - Bis zu 4 Festplatten DH0–DH3: `.hdf`-Images aus `amiga/hdf` (auch mit RDB,
   PFS3/SFS aus dem Image, auch über 4 GB) und Unterordner von `amiga/hdd`
@@ -41,9 +42,9 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 - Ton über Klinke (Standard, Pi 3), HDMI oder – auf Pi 4/400 – eine USB-Soundkarte
   (erscheint im Menü unter Ton → Ton-Ausgang, sobald eine erkannt ist),
   Tastatur-Joystick (Pfeile + linke Strg u. a.)
-- Einstellungsmenü **F11** wie bei BMCA: Bereiche links (System, Speicher, Bild,
-  Laufwerke, Controller, Bluetooth, Ton, Menü), Einstellungen rechts;
-  Diskettenmenü **F12**
+- Einstellungsmenü **F11** (Pi 400: **Strg + Esc**) wie bei BMCA: Bereiche links
+  (System, Speicher, Bild, Laufwerke, Controller, Bluetooth, Ton, Menü),
+  Einstellungen rechts; Diskettenmenü **F12** (Pi 400: **Strg + Tab**)
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
 - PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der
   Einstellung; bei 720p und 1080p lässt sich die Norm im laufenden Betrieb
@@ -62,7 +63,11 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   (`.hdf`) direkt aus dem Menü anlegen
 - Bildschirmfoto mit **Druck** nach `amiga/scr`, eigenes Startbild aus
   `amiga/startbild`
-- solange ein Menü offen ist, steht der Amiga still
+- solange ein Menü offen ist, steht der Amiga still; mit **Shift + F11**
+  (**Strg + Shift + Esc**) lässt er sich auch ohne Menü anhalten und weiterlaufen lassen
+- Amiga-Reset mit **Strg + beide Amiga-Tasten** (Windows-Tasten), **Strg + linke Alt + F11**
+  oder im Menü unter System; Pi neu starten mit **Strg + linke Shift + F11** bzw.
+  **Strg + linke Shift + Rücktaste**
 - Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
 - F11 → **AUSSCHALTEN**, **Fn + F10** (Pi 400) oder **Strg + F10**: sperrt
   alle Eingaben, lässt den Amiga seine Laufwerke zu Ende schreiben, sichert
@@ -104,7 +109,7 @@ Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
 | `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
 | `amiga/scr` | Bildschirmfotos: die Taste **Druck** speichert das HDMI-Bild als `ShotNNN.png` hierher (ohne Menü und Meldungen) |
 | `amiga/sys` | Pi4000s eigene Dateien (in `amiga/` liegen nur Ordner): |
-| `amiga/sys/bm-amiga.ini` | Menüsprache, ob der Amiga bei offenem Menü anhält, Disketten-Turbo, Pi-Takt, Willkommensfenster |
+| `amiga/sys/bm-amiga.ini` | Menüsprache, Disketten-Turbo, Pi-Takt, Maus-Tempo, Ton (Ausgang, Stereo, Filter), Bluetooth an/aus, Willkommensfenster |
 | `amiga/sys/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
 | `amiga/sys/log.txt` | Zur Fehlersuche: solange es diese Datei gibt, schreibt Pi4000 alle 5 s ein Protokoll hinein |
 | `amiga/sys/monitor.txt`, `bluetooth.txt` | Bildschirmgröße und gekoppelte Controller – legt Pi4000 selbst an |
@@ -120,20 +125,21 @@ Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
 | **Shift + F11** oder **Strg + Shift + Esc** | Amiga anhalten / weiter |
 | **F12** oder **Strg + Tab** | Diskettenmenü (Tasten 1–4 = DF0–DF3) |
 | **Esc** | im Menü einen Schritt zurück |
-| **Strg + beide Amiga-Tasten** | Amiga-Reset |
+| **Strg + beide Amiga-Tasten** (Windows-Tasten) | Amiga-Reset |
 | **Strg + linke Alt + F11** | Amiga-Reset |
 | **Strg + linke Shift + F11** oder **Strg + linke Shift + Rücktaste** | Pi komplett neu starten |
 | **Fn + F10** (Pi 400) oder **Strg + F10** | Pi ausschalten: Eingaben gesperrt, der Amiga schreibt noch zu Ende, ein Fenster in der Mitte meldet, wann der Strom aus darf |
-| **Strg + Shift + F12** (beim Start) | Early-Startup-Menü |
 | **Druck** | Bildschirmfoto (PNG) nach `amiga/scr` |
 
-Tastaturen ohne F11/F12 (z. B. **Raspberry Pi 400**) nehmen die Kürzel mit **Strg + Esc** und **Strg + Tab**.
+Tastaturen ohne F11/F12 (z. B. **Raspberry Pi 400**) nehmen die Kürzel mit der **linken Strg** + **Esc** bzw. **Tab**.
+Ohne rechte Windows-Taste (Pi 400) gibt es den Amiga-Reset im F11-Menü unter **System**.
 Alle Tasten stehen auch im F11-Menü unter **Hilfe > Tasten**.
 
 ![F11 > Hilfe > Tasten](docs/bilder/hilfe-tasten.png)
 
 In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
-**Enter** öffnen/ausführen, **Rücktaste** zurück, **Esc** schließen.
+**Enter** (oder Leertaste) öffnen/ausführen, **Rücktaste** oder **Esc** einen Schritt
+zurück (ganz oben schließt Esc das Menü), **F11**/**F12** schließen sofort.
 Gehaltene Pfeiltasten wiederholen sich.
 
 ### Einstellungen (F11)
