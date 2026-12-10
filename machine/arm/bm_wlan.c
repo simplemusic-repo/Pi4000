@@ -749,6 +749,8 @@ static int read_frames(int max)
 }
 
 static uint32_t last_poll_us;
+static int rx_more;                 /* 16 frames read and maybe more waiting */
+static uint64_t rx_check_us;
 static void poll(void)
 {
     uint32_t is = bp_rd(c_sdio->base + SD_INTSTATUS);
@@ -759,7 +761,16 @@ static void poll(void)
         bp_wr(c_sdio->base + SD_TOSBMAILBOX, 2u);              /* INT_ACK */
         if (d & 0x10) kprintf("[WLAN] the chip's firmware halted (%08x)\n", d);
     }
-    if (is & I_HMB_FRAME) read_frames(16);
+    /* the chip raises "frame" once; frames left over after a round of 16
+       raise nothing more - read on until it says there are none (as Linux
+       does with rxpending), and look once every 100 ms anyway. Before, the
+       first burst of network traffic after connecting stopped all receiving. */
+    uint64_t now = us_now();
+    if ((is & I_HMB_FRAME) || rx_more || now - rx_check_us > 100000) {
+        rx_check_us = now;
+        int got = read_frames(16);
+        rx_more = got >= 16;
+    }
 }
 
 /* ---- ioctl / iovar ---- */
