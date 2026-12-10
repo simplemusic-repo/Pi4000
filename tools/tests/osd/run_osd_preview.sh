@@ -7,7 +7,7 @@ fl=$(find "$root/work/build" -name flags.make | head -1)
 D=$(grep -h C_DEFINES "$fl" | cut -d= -f2-); I=$(grep -h C_INCLUDES "$fl" | cut -d= -f2-)
 w=${TMPDIR:-/tmp}/pi4000-osd; mkdir -p "$w"; cd "$w"
 aarch64-linux-gnu-gcc -O0 -w -c $D $I "$here/osd_preview.c" -o main.o
-aarch64-linux-gnu-nm -u main.o | awk '{print $2}' | grep -v '^__\|^str\|^mem\|^printf\|^fopen\|^fclose\|^fputc\|^fprintf\|^atoi' > undef.txt
+aarch64-linux-gnu-nm -u main.o | awk '{print $2}' | grep -v '^__\|^str\|^mem\|^printf\|^fopen\|^fclose\|^fputc\|^fprintf\|^atoi\|^getenv' > undef.txt
 aarch64-linux-gnu-objdump -r main.o | awk '/CALL26|JUMP26/ {print $3}' | sed 's/[+-].*//' | sort -u > calls.txt
 python3 - <<'PY'
 u=open('undef.txt').read().split(); c=set(open('calls.txt').read().split())
