@@ -852,7 +852,7 @@ void bm_wlan_set_rx(void (*cb)(const uint8_t *, uint32_t)) { eth_rx = cb; }
 
 static volatile int link_up, keyed, join_done, join_fail;
 static int joining;                                             /* a join under way: deauth = failed */
-static int scanning, scan_tries;
+static int scanning, scan_tries, join_scanned;
 static uint64_t scan_again_at;
 static uint16_t scan_sync;
 static uint64_t scan_t;
@@ -879,6 +879,16 @@ static void scan_add(const uint8_t *bi, uint32_t avail)
     if (w_ntmp >= BM_WLAN_MAXNETS) return;
     bm_wlan_net_t *n = &w_scan_tmp[w_ntmp++];
     scpy(n->ssid, ssid, sizeof n->ssid);
+    n->rsn_len = 0;
+    {   /* the RSN element among the beacon's elements (wl_bss_info: ie_offset 116, ie_length 120) */
+        uint32_t io = get16(bi + 116), il = get32(bi + 120);
+        if (io >= 128 && io + il <= blen)
+            for (uint32_t i = 0; i + 2 <= il; i += 2u + bi[io + i + 1]) {
+                const uint8_t *e = bi + io + i;
+                if (i + 2u + e[1] > il) break;
+                if (e[0] == 0x30 && e[1] + 2u <= sizeof n->rsn) { memcpy(n->rsn, e, e[1] + 2u); n->rsn_len = e[1] + 2; break; }
+            }
+    }
     n->rssi = rssi;
     n->secure = secure;
     n->channel = ch;
@@ -1240,8 +1250,29 @@ static int hs_set_key(int pairwise, int idx, const uint8_t *key, const uint8_t *
     return iovar_set3("wsec_key", k, sizeof k);
 }
 
-/* our RSN element as the chip sent it in the association request */
-static void hs_fetch_rsnie(void)
+/* our RSN element: CCMP pairwise, PSK, the AP's group cipher. It goes into
+   the association request ("wpaie", as Linux does) and into message 2 -
+   the two must be the same, or the access point throws us out. */
+static void hs_make_rsnie(void)
+{
+    uint8_t grp[4] = { 0x00, 0x0f, 0xac, 4 };
+    for (int i = 0; i < w_nnets; i++)
+        if (!strcmp(w_nets[i].ssid, w_join_ssid) && w_nets[i].rsn_len >= 8) {
+            memcpy(grp, w_nets[i].rsn + 4, 4);
+            int capoff = 8 + 2 + 4 * get16(w_nets[i].rsn + 8);
+            if (capoff + 2 + 4 <= w_nets[i].rsn_len) capoff += 2 + 4 * get16(w_nets[i].rsn + capoff);
+            uint32_t cap = capoff + 2 <= w_nets[i].rsn_len ? get16(w_nets[i].rsn + capoff) : 0;
+            kprintf("[WLAN] access point: group cipher %u, capabilities %04x%s\n", grp[3], cap,
+                    (cap & 0x40) ? " (needs protected management frames - not supported)" : "");
+            break;
+        }
+    static const uint8_t t[] = { 0x30, 0x14, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4,
+                                 1, 0, 0x00, 0x0f, 0xac, 2, 0, 0 };
+    memcpy(hs_rsnie, t, sizeof t);
+    memcpy(hs_rsnie + 4, grp, 4);
+    hs_rsnie_len = sizeof t;
+}
+static void __attribute__((unused)) hs_fetch_rsnie(void)
 {
     uint8_t b[512];
     hs_rsnie_len = 0;
@@ -1310,7 +1341,7 @@ static void hs_service(void)
         /* message 1: ANonce */
         memcpy(hs_aa, e + 6, 6);
         memcpy(hs_anonce, k + 17, 32);
-        if (!hs_rsnie_len) hs_fetch_rsnie();
+        if (!hs_rsnie_len) hs_make_rsnie();
         hs_random(hs_snonce, 32);
         hs_make_ptk();
         hs_send(k[0], 0x0108 | (uint16_t)ver, k + 9, hs_snonce, hs_rsnie, hs_rsnie_len);
@@ -1363,7 +1394,11 @@ static void disassoc(void)
     memset(sv, 0, sizeof sv);
     put32(sv, 3);                                               /* leaving */
     memcpy(sv + 4, hs_aa, 6);
-    ioctl_x(1, 52, sv, 10, 0, 0);
+    if (ioctl_x(1, 52, sv, sizeof sv, 0, 0) == -3) {
+        /* no answer (the chip is busy joining again): down and up stops everything */
+        ioctl_x(1, 3, 0, 0, 0, 0);
+        ioctl_set3(2, 1);
+    }
 }
 
 static uint64_t join_t;
@@ -1409,7 +1444,10 @@ static int start_join(void)
         if (rc) {
             put32(v, 0); iovar_set3("sup_wpa", v, 4);
             hs_on = 1;
-            kprintf("[WLAN] key exchange by Pi4000 (firmware supplicant: %d/%d)\n", r1, rc);
+            hs_make_rsnie();
+            int rw = iovar_set3("wpaie", hs_rsnie, (uint32_t)hs_rsnie_len);
+            kprintf("[WLAN] key exchange by Pi4000 (firmware supplicant: %d/%d, element %d, password %u characters)\n",
+                    r1, rc, rw, pl);
         } else kprintf("[WLAN] key exchange by the firmware\n");
     } else {
         put32(v, 0); iovar_set3("sup_wpa", v, 4);
@@ -1658,7 +1696,16 @@ void bm_wlan_service(void)
     }
     if (scan_again_at && t >= scan_again_at && !scanning) { scan_again_at = 0; start_scan(); }
     if (scanning && t - scan_t > 15000000) scan_finish();
-    if (w_want_join && !scanning) {
+    if (w_want_join && !scanning && !scan_again_at) {
+        int known = 0;
+        for (int i = 0; i < w_nnets; i++) if (!strcmp(w_nets[i].ssid, w_join_ssid)) known = 1;
+        if (!known && !join_scanned) {                          /* first look at the network (its ciphers) */
+            join_scanned = 1;
+            scan_tries = 0;
+            start_scan();
+            return;
+        }
+        join_scanned = 0;
         w_want_join = 0;
         if (link_up) bm_net_link(0);
         w_cur_ssid[0] = 0;
@@ -1679,7 +1726,7 @@ void bm_wlan_service(void)
             kprintf("[WLAN] join failed (%d)\n", join_fail);
             joining = 0;
             set_err(join_fail == 4 ? "Netzwerk nicht gefunden" :
-                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202) && !keyed ? "Passwort falsch?" :
+                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed ? "Passwort falsch?" :
                     "Verbindung fehlgeschlagen");
             w_state = BM_WLAN_READY;
             disassoc();

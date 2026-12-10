@@ -15,6 +15,8 @@ typedef struct {
     int  rssi;          /* dBm */
     int  secure;        /* needs a password */
     int  channel;
+    unsigned char rsn[64];  /* the access point's RSN element (WPA2), for our own */
+    int  rsn_len;
 } bm_wlan_net_t;
 
 /* the chip (core 2) */
