@@ -24,6 +24,8 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
 
 ## Was er kann
 
+- Läuft auf **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4 und 400** (das Image
+  wählt den passenden Kernel selbst)
 - Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
 - Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   Erkennung auch am Inhalt
@@ -38,20 +40,33 @@ siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
   (erscheint im Menü unter Ton → Ton-Ausgang, sobald eine erkannt ist),
   Tastatur-Joystick (Pfeile + linke Strg u. a.)
 - Einstellungsmenü **F11** wie bei BMCA: Bereiche links (System, Speicher, Bild,
-  Laufwerke, Menü), Einstellungen rechts; Diskettenmenü **F12**
+  Laufwerke, Controller, Bluetooth, Ton, Menü), Einstellungen rechts;
+  Diskettenmenü **F12**
 - Chip-RAM 512 KB / 1 MB / 2 MB, Zorro-III-Fast-RAM bis 128 MB, AGA oder ECS
-- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der Einstellung
+- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der
+  Einstellung, das HDMI-Bild läuft im Gleichtakt mit dem Amiga; bei 720p und
+  1080p lässt sich die Norm im laufenden Betrieb umschalten
+- Bild auf jedem Monitor, auch über HDMI-DVI-Adapter; HDMI-Ausgabe
+  automatisch (höchstens 720p) oder fest 720p, 1080p oder Monitor-Auflösung
 - richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
-  des Monitors)
-- USB-Tastatur, -Maus und -Controller (Pi 3)
+  des Monitors); Scanlines, CRT-Maske, Flimmerfilter, Helligkeit, Gamma
+- USB-Tastatur und -Maus (Pi 3, Pi 4/400), USB-Controller (Pi 3)
+- Bluetooth-Controller koppeln (F11 → Bluetooth), gekoppelte verbinden sich
+  beim nächsten Start von selbst
 - RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
   installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit,
   mit Hardware-Mauszeiger
-- Disketten-Turbo, Pi-Takt (100–60 %) und HDMI-Ausgabe (Automatisch, 720p, 1080p oder Monitor-Auflösung) im Menü
+- Disketten-Turbo und Pi-Takt (100–60 %) im Menü, neue leere Festplatte
+  (`.hdf`) direkt aus dem Menü anlegen
+- Bildschirmfoto mit **Druck** nach `amiga/scr`, eigenes Startbild aus
+  `amiga/startbild`
 - solange ein Menü offen ist, steht der Amiga still
 - Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
-- F11 → **AUSSCHALTEN**: wartet, bis der Amiga seine Laufwerke in Ruhe lässt,
-  sichert Disketten und Uhr und meldet dann „JETZT AUSSCHALTEN“
+- F11 → **AUSSCHALTEN**, **Fn + F10** (Pi 400) oder **Strg + F10**: sperrt
+  alle Eingaben, lässt den Amiga seine Laufwerke zu Ende schreiben, sichert
+  Disketten und Uhr und meldet dann in einem Fenster, wann der Strom aus darf
+- beim allerersten Start ein Willkommensfenster mit den Ordnern für eigene
+  Dateien
 
 ## Schnellstart
 
@@ -125,10 +140,14 @@ Gehaltene Pfeiltasten wiederholen sich.
 
 | Bereich | Inhalt |
 |---|---|
-| System | Kickstart, CPU (immer 68040-JIT), Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
+| System | Kickstart, CPU (immer 68040-JIT), Pi-Takt, gemessener Takt und Temperatur, Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
 | Speicher | Chip-RAM, Fast-RAM (Zorro III) |
-| Display | Scanlines, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, HDMI-Lautstärke … |
-| Menü | Sprache Deutsch / English, Amiga bei offenem Menü anhalten |
+| Bild | Scanlines, Form, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, Bildlage, HDMI-Ausgabe |
+| Laufwerke | Anzahl Diskettenlaufwerke, Disketten-Turbo, Festplatten DH0–DH3, neue Festplatte anlegen |
+| Controller | Amiga-Port, Tastenbelegung (Feuer, Feuer 2, Springen), Dauerfeuer, Tastatur-Joystick, Maus-Tempo |
+| Bluetooth | Controller suchen, koppeln, gekoppelte anzeigen |
+| Ton | Ton-Ausgang (HDMI, Klinke, USB-Soundkarte), Lautstärke, Stereo, Audiofilter, Tonkanäle |
+| Menü | Sprache Deutsch / English |
 
 Darunter die Aktionen:
 
@@ -175,24 +194,27 @@ nimmt, was der Monitor selbst als Standard meldet, so wie der Pi ohne Karte:
 jeder Monitor zeigt ein Bild, auch über einen HDMI-DVI-Adapter. Danach wählt
 Pi4000 720p mit 50 Hz (bei NTSC 60 Hz), wenn der Monitor es selbst anbietet,
 sonst 576p (480p). Bietet er keins an, wie viele ältere PC-Monitore, bleibt
-sein eigener Standard, höchstens in 720p-Größe. 1080p lässt sich im Menü fest
-einstellen. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch
-720p, 1080p oder die Auflösung des Monitors fest wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
+sein eigener Standard, höchstens in 720p-Größe. Im F11-Menü unter Bild →
+HDMI-Ausgabe lassen sich auch 720p, 1080p oder die Auflösung des Monitors fest
+wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
 60 Hz, und das HDMI-Bild läuft im Gleichtakt mit dem Amiga (PAL hat genau
 49,92 Bilder/s). Die Videonorm lässt sich im F11-Menü (System)
 sofort umschalten (bei 720p und 1080p): das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
 der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
 Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten
-Einschalten. Bei 576p/480p und „Monitor-Aufloesung“ braucht der Wechsel einen Neustart. Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
+Einschalten. Bei 576p/480p, „Monitor-Auflösung“ und „Automatisch (Monitor)“
+braucht der Wechsel einen Neustart. Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
 werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
 Bleibt ein Monitor dunkel, lässt sich in der `config.txt` `pi4000_hdmi=auto`,
 `hdmi_group=0` eintragen: dann gilt der Standard des Monitors.
 
 ## Hardware
 
-- **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – volle Unterstützung
-- **Raspberry Pi 4 / 400** – startet (eigener Kernel, wird automatisch
-  gewählt), aber noch ohne USB und ohne Zugriff auf die SD-Karte
+- **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – volle Unterstützung, Ton auch über
+  die Klinke
+- **Raspberry Pi 4 / 400** – eigener Kernel (wird automatisch gewählt): SD-Karte,
+  USB-Tastatur und -Maus, Bluetooth-Controller, HDMI-Ton und USB-Soundkarte;
+  USB-Gamepads und USB-Sticks sind dort noch nicht getestet
 
 ## Stand
 
