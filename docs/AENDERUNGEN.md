@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.26
+
+- **Kein Flackern mehr bei offenem Menü (Pi 4/400):** Liefen Amiga-Bild und HDMI-Bild gerade leicht gegeneinander (seit v1.25 erlaubt), wurde ab und zu ein Bild verworfen. Der Pi 4 zeichnete das nächste dann in genau die Seite, die gerade noch auf dem Bildschirm war – ohne das Menü. Jetzt wartet er in diesem Fall den Bildwechsel ab (höchstens ein Bild lang), statt zu verwerfen. Menü und Bild bleiben ruhig.
+
 ## v1.25
 
 - **Kein kurz schwarzes Bild mehr:** Der HDMI-Gleichtakt (v1.13 bis v1.23) ist wieder aus. Er hat die Dauer der HDMI-Bilder laufend minimal verändert, damit sie zum Amiga-Takt passen. Manche Monitore (z. B. Dell P190S) schalten aber bei jeder solchen Änderung kurz schwarz – beim Öffnen des Menüs, mit Größe „Auto“ oder wenn der Pi Bilder auslassen musste. Jetzt bleibt das HDMI-Timing immer gleich. Dafür wird bei PAL etwa alle 12 Sekunden ein Bild doppelt gezeigt, wie bis v1.12.

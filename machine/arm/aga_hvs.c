@@ -1619,6 +1619,15 @@ static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
         uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
         uint32_t active = reg_rd(REG_DISPLACT1);
         static int drop_run;   /* VC6: should DISPLACT1 not follow, never drop more than two in a row */
+        /* v1.26, VC6: wait for the latch (at most one refresh) instead of
+           dropping. A dropped page sends the renderer on to the third page -
+           the one the HVS is still scanning - and a Pi 4 draws a whole frame
+           in about 6 ms, faster than the scan. That page then lost the menu
+           (composed only here) below the beam: with the menu open the Pi 400
+           flickered every time present and refresh drifted across each
+           other (2026-12-10, since v1.25 lets them drift). Core 3 has the
+           time - about 6 ms of work per 20 ms frame. */
+        if (active == block && hvs_gen != 4 && wait_latched(cur_list, 25000)) active = reg_rd(REG_DISPLACT1);
         if (active == block && (hvs_gen == 4 || drop_run < 2)) { drop_run++; flip_drops++; return; }
         drop_run = 0;
 
