@@ -167,8 +167,11 @@ die einen langsamen 68000 erwarten, startet man über WHDLoad.
 
 ## Bild
 
-Ausgegeben wird 1080p mit 50 Hz, damit PAL ruckelfrei läuft. PAL ist immer
-50 Hz, NTSC immer 60 Hz. Die Videonorm lässt sich im F11-Menü (System)
+Ausgegeben wird 720p mit 50 Hz (das kann jeder Monitor und Fernseher);
+im F11-Menü unter Bild → HDMI-Ausgabe lassen sich auch 1080p oder die
+Auflösung des Monitors wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
+60 Hz, und das HDMI-Bild läuft im Gleichtakt mit dem Amiga (PAL hat genau
+49,92 Bilder/s). Die Videonorm lässt sich im F11-Menü (System)
 sofort umschalten: das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
 der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
 Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.13
+
+- **720p als Standard:** Pi4000 gibt jetzt 720p aus, PAL mit 50 Hz und NTSC mit 60 Hz. 720p kann jeder Monitor und Fernseher. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich 720p, 1080p oder die Auflösung des Monitors wählen.
+- **HDMI im Gleichtakt mit dem Amiga:** Ein PAL-Amiga zeigt genau 49,92 Bilder pro Sekunde, HDMI läuft mit 50,00 Hz. Deshalb wurde etwa alle 12,5 Sekunden ein Bild doppelt gezeigt. In den Protokollen steht dann ab und zu „Bilder 49“. Jetzt verlängert Pi4000 jedes HDMI-Bild um ein bis zwei unsichtbare Zeilen, sodass HDMI genau mit dem Amiga läuft. Dafür gibt es keine Doppelbilder mehr. Die Funktion gab es schon im Code, sie war aber ausgeschaltet.
+
 ## v1.12
 
 - **Bluetooth-Controller neu koppeln:** War der Controller schon einmal gekoppelt und hat inzwischen einen anderen Schlüssel (an einem anderen Gerät gekoppelt oder zurückgesetzt), lehnte er den gespeicherten Schlüssel ab („pairing failed 05“). Er blieb dann halb verbunden und blinkte weiter. Jetzt löscht Pi4000 den alten Schlüssel und koppelt sofort neu wie bei einem neuen Controller. Scheitert auch das, trennt Pi4000 die Verbindung sauber. Ist der Controller beim Koppeln noch verbunden, koppelt Pi4000 direkt, statt erneut zu verbinden (vorher „status 0b“).

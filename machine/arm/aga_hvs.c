@@ -2436,8 +2436,10 @@ static void osd_value_text(int item, char *buf)
         return;
     }
     case OI_HDMIMODE: {
-        const char *t = bm_osd_hdmi_native() ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
-                                             : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
+        int hm = bm_osd_hdmi_native();
+        const char *t = hm == 1 ? (osd_en() ? "Monitor's own mode" : "Monitor-Aufloesung")
+                      : hm == 2 ? (bm_osd_ntsc() ? "720p 60 Hz" : "720p 50 Hz")
+                                : (bm_osd_ntsc() ? "1080p 60 Hz" : "1080p 50 Hz");
         char *p = buf;
         while (*t) *p++ = *t++;
         if (bm_osd_hdmi_changed()) { t = osd_en() ? " (restart)" : " (Neustart)"; while (*t) *p++ = *t++; }
@@ -2599,7 +2601,12 @@ static void osd_change(int item, int dir)
     case OI_KBJOY:     bm_osd_kbjoy_set((bm_osd_kbjoy() + 4 + dir) % 4); return;
     case OI_PICLOCK: bm_osd_clock_set(bm_osd_clock_pct() + 10 * dir); return;
     case OI_FLTURBO: bm_osd_turbo_set(!bm_osd_turbo()); return;
-    case OI_HDMIMODE: bm_osd_hdmi_native_set(!bm_osd_hdmi_native()); return;
+    case OI_HDMIMODE: {   /* v1.13: 720p, 1080p, the monitor's own - in that order */
+        static const int ord[3] = { 2, 0, 1 };
+        int cur = bm_osd_hdmi_native(), i = cur == 2 ? 0 : cur == 0 ? 1 : 2;
+        bm_osd_hdmi_native_set(ord[(i + 3 + dir) % 3]);
+        return;
+    }
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; bm_pad_port1 = !bm_pad_port1; return; }
     case OI_STEREO: bm_osd_stereo_set((bm_osd_stereo() + 5 + dir) % 5); return;
     case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
@@ -4452,7 +4459,7 @@ static void calib_refresh(void)
 #define PV_V_CONTROL 0x04
 #define PV_VERTA     0x14
 #define PV_VERTB     0x18
-static volatile int hsync_on;
+static volatile int hsync_on = 1;   /* v1.13: on - PAL 49.92 Hz on 50 Hz HDMI repeated a frame every 12.5 s */
 static uint32_t frame_len; /* last emulated frame's actual colour-clock length */
 static int pv_state;                    /* 0 not looked at, 1 good, -1 not to be written */
 static int pv_have;                     /* vfp0/vactive0 are the mode's own */

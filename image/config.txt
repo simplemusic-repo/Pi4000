@@ -12,13 +12,14 @@ hdmi_drive=2
 gpu_mem=32
 temp_soft_limit=70
 
-# Ausgabe 1080p mit 50 Hz: der Amiga (PAL) läuft mit 50 Bildern/s, also
-# ruckelfrei und ohne Streifen. Auf 5:4- und 4:3-Monitoren, die das Signal
-# auf ihr Format stauchen, gleicht Pi4000 das Seitenverhältnis selbst aus
-# (EDID des Monitors). Kann der Monitor kein 1080p50, z. B.:
-#   720p 50 Hz:  hdmi_mode=19
+# Ausgabe 720p mit 50 Hz (Pi4000 v1.13): der Amiga (PAL) läuft mit 50
+# Bildern/s; 720p kann jeder Monitor und Fernseher. Im F11-Menü (Bild,
+# HDMI-Ausgabe) lässt sich 1080p oder die Auflösung des Monitors wählen.
+# Auf 5:4- und 4:3-Monitoren, die das Signal auf ihr Format stauchen,
+# gleicht Pi4000 das Seitenverhältnis selbst aus (EDID des Monitors).
+#   1080p 50 Hz: hdmi_mode=31   720p 50 Hz: hdmi_mode=19
 hdmi_group=1
-hdmi_mode=31
+hdmi_mode=19
 
 # Kickstart ROM (+ optionale Boot-ADF) als initramfs an Emu68 übergeben.
 # Erstellt mit: scripts/build-initramfs.sh
