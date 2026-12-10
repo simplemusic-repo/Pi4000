@@ -786,7 +786,7 @@ static int ioctl_x(int set, uint32_t cmd, const void *in, uint32_t inlen, void *
     t0 = us_now();
     while (ioc_resp_len < 0) {
         poll();
-        if (us_now() - t0 > 800000) { ioc_waiting = 0; kprintf("[WLAN] ioctl %u: no answer\n", cmd); return -3; }
+        if (us_now() - t0 > 2000000) { ioc_waiting = 0; kprintf("[WLAN] ioctl %u: no answer\n", cmd); return -3; }
     }
     ioc_waiting = 0;
     if (out && outlen) {
@@ -807,6 +807,20 @@ static int iovar_set(const char *name, const void *data, uint32_t len)
     return ioctl_x(1, 263, b, n + len, 0, 0);
 }
 static int iovar_set_int(const char *name, uint32_t v) { uint8_t b[4]; put32(b, v); return iovar_set(name, b, 4); }
+/* settings the chip must take: up to three tries (right after the start the
+   firmware is busy now and then and lets a command go unanswered) */
+static int iovar_set3(const char *name, const void *data, uint32_t len)
+{
+    int rc = 0;
+    for (int k = 0; k < 3; k++) { rc = iovar_set(name, data, len); if (!rc) break; }
+    return rc;
+}
+static int ioctl_set3(uint32_t cmd, uint32_t v)
+{
+    int rc = 0;
+    for (int k = 0; k < 3; k++) { uint8_t b[4]; put32(b, v); rc = ioctl_x(1, cmd, b, 4, 0, 0); if (!rc) break; }
+    return rc;
+}
 static int iovar_get(const char *name, void *out, uint32_t len)
 {
     uint8_t b[1500];
@@ -835,6 +849,7 @@ void bm_wlan_set_rx(void (*cb)(const uint8_t *, uint32_t)) { eth_rx = cb; }
 #define EV_ESCAN 69
 
 static volatile int link_up, keyed, join_done, join_fail;
+static int joining;                                             /* a join under way: deauth = failed */
 static int scanning;
 static uint16_t scan_sync;
 static uint64_t scan_t;
@@ -922,6 +937,8 @@ static void handle_event(const uint8_t *e, uint32_t n)
     case EV_DEAUTH: case EV_DEAUTH_IND: case EV_DISASSOC: case EV_DISASSOC_IND:
         kprintf("[WLAN] event: %u (reason %u)\n", type, reason);
         link_up = 0;
+        /* thrown out while joining: reason 15 / 2 = the key exchange failed */
+        if (joining && !keyed) join_fail = 200 + (int)reason;
         break;
     default:
         break;
@@ -1041,6 +1058,19 @@ static int clm_load(void)
     return rc;
 }
 
+/* the events we need: without them no scan results and no key exchange */
+static int events_ok;
+static int events_set(void)
+{
+    uint8_t ev[16];
+    memset(ev, 0, sizeof ev);
+    const int evs[] = { EV_SET_SSID, EV_DEAUTH, EV_DEAUTH_IND, EV_DISASSOC, EV_DISASSOC_IND, EV_LINK, EV_PSK_SUP, EV_ESCAN };
+    for (unsigned i = 0; i < sizeof evs / sizeof evs[0]; i++) ev[evs[i] / 8] |= (uint8_t)(1u << (evs[i] % 8));
+    int rc = iovar_set3("event_msgs", ev, sizeof ev);
+    events_ok = rc == 0;
+    return rc;
+}
+
 static int proto_init(void)
 {
     char ver[128];
@@ -1061,20 +1091,18 @@ static int proto_init(void)
         cc[0] = 'D'; cc[1] = 'E';
         put32(cc + 4, 0xffffffffu);
         cc[8] = 'D'; cc[9] = 'E';
-        int rc = iovar_set("country", cc, 12);
+        int rc = iovar_set3("country", cc, 12);
         if (rc) kprintf("[WLAN] country DE: %d\n", rc);
     }
     /* events: join, link, deauth/disassoc, key exchange, scan results */
     uint8_t ev[16];
     memset(ev, 0, sizeof ev);
-    const int evs[] = { EV_SET_SSID, EV_DEAUTH, EV_DEAUTH_IND, EV_DISASSOC, EV_DISASSOC_IND, EV_LINK, EV_PSK_SUP, EV_ESCAN };
-    for (unsigned i = 0; i < sizeof evs / sizeof evs[0]; i++) ev[evs[i] / 8] |= (uint8_t)(1u << (evs[i] % 8));
-    if (iovar_set("event_msgs", ev, sizeof ev)) kprintf("[WLAN] event mask refused\n");
+    if (events_set()) kprintf("[WLAN] event mask refused - again before the next scan\n");
     /* every multicast frame to us: mDNS (Mac Finder, pi4000.local),
        WS-Discovery (Windows "Netzwerk"), NetBIOS broadcasts */
-    if (iovar_set_int("allmulti", 1)) kprintf("[WLAN] allmulti refused\n");
-    ioctl_set_int(86, 0);                                       /* PM off: answers at once */
-    if (ioctl_set_int(2, 1)) { kprintf("[WLAN] UP refused\n"); return -1; }
+    { uint8_t one[4]; put32(one, 1); if (iovar_set3("allmulti", one, 4)) kprintf("[WLAN] allmulti refused\n"); }
+    ioctl_set3(86, 0);                                          /* PM off: answers at once */
+    if (ioctl_set3(2, 1)) { kprintf("[WLAN] UP refused\n"); return -1; }
     return 0;
 }
 
@@ -1092,6 +1120,7 @@ static int start_scan(void)
     put32(s + 44, 0xffffffffu); put32(s + 48, 0xffffffffu);
     put32(s + 52, 0xffffffffu); put32(s + 56, 0xffffffffu);
     put32(s + 60, 0);
+    if (!events_ok) events_set();
     w_ntmp = 0;
     scanning = 1;
     scan_t = us_now();
@@ -1103,37 +1132,42 @@ static int start_scan(void)
 static uint64_t join_t;
 static int start_join(void)
 {
+    if (!events_ok) events_set();
     link_up = keyed = join_done = join_fail = 0;
     ioctl_x(1, 52, 0, 0, 0, 0);                                 /* disassociate first */
     /* the order the chip makers' own host driver uses */
     if (w_join_secure) {
-        ioctl_set_int(134, 4 | 2);                              /* wsec: AES + TKIP */
-        iovar_set_int("sup_wpa", 1);                            /* the firmware's own supplicant */
-        iovar_set_int("sup_wpa2_eapver", 0xffffffffu);
-        iovar_set_int("sup_wpa_tmo", 2500);
+        uint8_t v[4];
+        ioctl_set3(134, 4 | 2);                                 /* wsec: AES + TKIP */
+        put32(v, 1); iovar_set3("sup_wpa", v, 4);               /* the firmware's own supplicant */
+        put32(v, 0xffffffffu); iovar_set3("sup_wpa2_eapver", v, 4);
+        put32(v, 2500); iovar_set3("sup_wpa_tmo", v, 4);
         us_wait(2000);
-        uint8_t pmk[132];
+        uint8_t pmk[68];                                        /* wsec_pmk_t: length, flags, 64 bytes */
         memset(pmk, 0, sizeof pmk);
         uint32_t pl = (uint32_t)strlen(w_join_pw);
+        if (pl > 64) pl = 64;
         put16(pmk, pl);
         put16(pmk + 2, pl == 64 ? 0 : 1);                       /* 64 hex digits: the key; else a passphrase */
         memcpy(pmk + 4, w_join_pw, pl);
-        int rc = ioctl_x(1, 268, pmk, sizeof pmk, 0, 0);
+        int rc = 0;
+        for (int k = 0; k < 3; k++) { rc = ioctl_x(1, 268, pmk, sizeof pmk, 0, 0); if (rc != -3) break; }
         if (rc) kprintf("[WLAN] passphrase refused (%d)\n", rc);
     } else {
         ioctl_set_int(134, 0);
         iovar_set_int("sup_wpa", 0);
     }
-    ioctl_set_int(20, 1);                                       /* infrastructure */
-    ioctl_set_int(22, 0);                                       /* open system auth */
-    ioctl_set_int(165, w_join_secure ? 0x80 : 0);               /* WPA2-PSK / none */
+    ioctl_set3(20, 1);                                          /* infrastructure */
+    ioctl_set3(22, 0);                                          /* open system auth */
+    ioctl_set3(165, w_join_secure ? 0x80 : 0);                  /* WPA2-PSK / none */
     uint8_t ss[36];
     memset(ss, 0, sizeof ss);
     uint32_t sl = (uint32_t)strlen(w_join_ssid);
     put32(ss, sl);
     memcpy(ss + 4, w_join_ssid, sl);
-    join_t = us_now();
     int rc = ioctl_x(1, 26, ss, sizeof ss, 0, 0);
+    join_t = us_now();
+    joining = 1;
     kprintf("[WLAN] joining \"%s\" (%s): %d\n", w_join_ssid, w_join_secure ? "WPA2" : "open", rc);
     return rc;
 }
@@ -1153,9 +1187,34 @@ void bm_wlan_request_join(const char *ssid, const char *pw, int secure)
 }
 int bm_wlan_scanning(void) { return scanning || w_want_scan; }
 
+/* WL_ON through the firmware's mailbox: busy right after the start (the USB
+   chip's code is loaded then), so up to three tries */
+static void wl_on(int on, int config)
+{
+    for (int k = 0; k < 3; k++) {
+        int rc = config ? aga_fw_gpio_out(WL_ON_GPIO, (uint32_t)on) : aga_fw_gpio_set(WL_ON_GPIO, (uint32_t)on);
+        if (!rc) return;
+    }
+    kprintf("[WLAN] WL_ON %d: the firmware did not answer\n", on);
+}
+static int start_tries;
+/* the chip did not come up: once more from the start, with power off first */
+static int start_again(const char *why)
+{
+    if (start_tries++ >= 1) return 0;
+    kprintf("[WLAN] %s - starting once more\n", why);
+    if (fwb) { tlsf_free(tlsf, fwb); fwb = 0; }
+    if (nvb) { tlsf_free(tlsf, nvb); nvb = 0; }
+    wl_on(0, 0);
+    w_want_on = 1;
+    st = S_IDLE;
+    st_t = us_now();
+    return 1;
+}
+
 static void power_off(void)
 {
-    aga_fw_gpio_set(WL_ON_GPIO, 0);
+    wl_on(0, 0);
     link_up = keyed = 0;
     txq_rd = txq_wr;
     w_cur_ssid[0] = 0;
@@ -1189,13 +1248,13 @@ void bm_wlan_service(void)
         w_nnets = 0;
         w_state = BM_WLAN_STARTING;
         kprintf("[WLAN] starting\n");
-        aga_fw_gpio_out(WL_ON_GPIO, 0);
-        aga_fw_gpio_set(WL_ON_GPIO, 0);
+        wl_on(0, 1);
+        wl_on(0, 0);
         go(S_PWR_LOW);
         return;
     case S_PWR_LOW:
         if (t - st_t < 20000) return;
-        aga_fw_gpio_set(WL_ON_GPIO, 1);
+        wl_on(1, 0);
         go(S_PWR_HIGH);
         return;
     case S_PWR_HIGH:
@@ -1207,6 +1266,7 @@ void bm_wlan_service(void)
         int rc = sdio_card_init();
         if (rc) {
             kprintf("[WLAN] SDIO start: %d\n", rc);
+            if (start_again("no answer on SDIO")) return;
             fail("Kein WLAN-Chip gefunden");
             return;
         }
@@ -1215,7 +1275,7 @@ void bm_wlan_service(void)
     }
     case S_CHIP: {
         int rc = chip_attach();
-        if (rc) { kprintf("[WLAN] chip: %d\n", rc); fail("WLAN-Chip startet nicht"); return; }
+        if (rc) { kprintf("[WLAN] chip: %d\n", rc); if (start_again("chip did not start")) return; fail("WLAN-Chip startet nicht"); return; }
         fwname = fw_name();
         if (!fwname) { fail("Unbekannter WLAN-Chip"); return; }
         scpy(w_chip, fwname, sizeof w_chip);
@@ -1272,7 +1332,7 @@ void bm_wlan_service(void)
     case S_BOOT: {
         uint8_t c = rb(1, SB_CHIPCLKCSR);
         if (!(c & CLK_HT_AV)) {
-            if (t - st_t > 3000000) { kprintf("[WLAN] no HT clock (%02x)\n", c); fail("Firmware startet nicht"); }
+            if (t - st_t > 3000000) { kprintf("[WLAN] no HT clock (%02x)\n", c); if (!start_again("no HT clock")) fail("Firmware startet nicht"); }
             return;
         }
         wb(1, SB_CHIPCLKCSR, (uint8_t)(c | CLK_FORCE_HT));
@@ -1283,7 +1343,7 @@ void bm_wlan_service(void)
     }
     case S_F2: {
         if (!(rb(0, 0x03) & 0x04)) {
-            if (t - st_t > 3000000) fail("Firmware startet nicht (F2)");
+            if (t - st_t > 3000000 && !start_again("function 2 did not come up")) fail("Firmware startet nicht (F2)");
             return;
         }
         bp_wr(c_sdio->base + SD_HOSTINTMASK, 0xf0u | (1u << 29));
@@ -1310,8 +1370,9 @@ void bm_wlan_service(void)
     }
     case S_PROTO:
         if (t - st_t < 100000) { poll(); return; }
-        if (proto_init()) { fail("Firmware antwortet nicht"); return; }
+        if (proto_init()) { if (start_again("firmware did not answer")) return; fail("Firmware antwortet nicht"); return; }
         w_state = BM_WLAN_READY;
+        start_tries = 0;
         kprintf("[WLAN] ready (SDIO errors so far %u)\n", sd_errs);
         go(S_RUN);
         w_want_scan = w_want_scan || !w_want_join;
@@ -1342,16 +1403,20 @@ void bm_wlan_service(void)
         start_join();
     }
     if (w_state == BM_WLAN_JOINING) {
+        t = us_now();                                            /* start_join took time: t is from before */
         int ok = link_up && (!w_join_secure || keyed);
         if (ok) {
             scpy(w_cur_ssid, w_join_ssid, sizeof w_cur_ssid);
             w_state = BM_WLAN_CONNECTED;
             kprintf("[WLAN] connected to \"%s\"\n", w_cur_ssid);
+            joining = 0;
             bm_net_link(1);
         } else if (join_fail || t - join_t > 20000000) {
             kprintf("[WLAN] join failed (%d)\n", join_fail);
+            joining = 0;
             set_err(join_fail == 4 ? "Netzwerk nicht gefunden" :
-                    w_join_secure && join_done && !keyed ? "Passwort falsch?" : "Verbindung fehlgeschlagen");
+                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202) && !keyed ? "Passwort falsch?" :
+                    "Verbindung fehlgeschlagen");
             w_state = BM_WLAN_READY;
             ioctl_x(1, 52, 0, 0, 0, 0);
         }
