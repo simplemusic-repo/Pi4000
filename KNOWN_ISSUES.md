@@ -9,6 +9,11 @@
   nicht; das Datum neuer Dateien kommt von der Uhr des Amiga. Dateien über 4 GB in einem
   Ordner kann AmigaOS nicht öffnen (als `.hdf` geht es).
 - **Ton über die Klinke:** nur auf dem Pi 3.
+- **Manche Monitore und 50 Hz:** Einige PC-Monitore nehmen ein 50-Hz-Signal
+  an, zeigen es aber intern mit 60 Hz. Dann ruckeln scrollende Spiele, obwohl
+  Pi4000 gleichmäßig 50 Bilder pro Sekunde liefert. So verhält sich zum Beispiel
+  der Samsung U28E590 (4K), an anderen Monitoren und Fernsehern läuft dasselbe
+  flüssig. Abhilfe: ein anderer Monitor oder Fernseher, oder NTSC-Spiele.
 - **Pi-Register:** die Hardware des Pi ist für den Amiga weiter erreichbar
   (wie bei Emu68 üblich). Einen SD-Karten-Treiber hat der Amiga nicht mehr,
   ein Programm, das die Register gezielt anspricht, käme aber noch an die
