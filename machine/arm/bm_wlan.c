@@ -691,7 +691,7 @@ static uint8_t txb[2048 + 512] __attribute__((aligned(8)));
 static uint8_t ioc_resp[1600];
 static int ioc_resp_len, ioc_resp_status, ioc_waiting;
 static uint16_t ioc_want;
-static uint32_t rx_frames, tx_frames, rx_drops, tx_drops, ev_count;
+static uint32_t rx_frames, tx_frames, rx_drops, tx_drops, ev_count, rx_bcast, rx_mcast;
 
 static void handle_frame(uint8_t *f, uint32_t len);
 static void hs_rx(const uint8_t *e, uint32_t n);
@@ -994,6 +994,7 @@ static void handle_frame(uint8_t *f, uint32_t len)
         if (n < 14) return;
         if (p[12] == 0x88 && p[13] == 0x6c) { handle_event(p, n); return; }
         if (p[12] == 0x88 && p[13] == 0x8e) { hs_rx(p, n); return; }   /* EAPOL: the key exchange */
+        if (chan == 2 && (p[0] & 1)) { if (p[0] == 0xff) rx_bcast++; else rx_mcast++; }
         if (chan == 2 && eth_rx && link_up) eth_rx(p, n);
         else rx_drops++;
     }
@@ -1122,6 +1123,9 @@ static int proto_init(void)
     /* every multicast frame to us: mDNS (Mac Finder, pi4000.local),
        WS-Discovery (Windows "Netzwerk"), NetBIOS broadcasts */
     { uint8_t one[4]; put32(one, 1); if (iovar_set3("allmulti", one, 4)) kprintf("[WLAN] allmulti refused\n"); }
+    /* the firmware must not answer ARP itself (it does not know our address):
+       every ARP and neighbour request goes to lwIP */
+    { uint8_t z[4]; put32(z, 0); iovar_set3("arpoe", z, 4); iovar_set3("ndoe", z, 4); }
     ioctl_set3(86, 0);                                          /* PM off: answers at once */
     if (ioctl_set3(2, 1)) { kprintf("[WLAN] UP refused\n"); return -1; }
     return 0;
@@ -1406,7 +1410,7 @@ static int start_join(void)
 {
     if (!events_ok) events_set();
     link_up = keyed = join_done = join_fail = 0;
-    disassoc();                                                 /* first away from any old one */
+    { uint8_t sv[12]; memset(sv, 0, sizeof sv); put32(sv, 3); ioctl_x(1, 52, sv, sizeof sv, 0, 0); }   /* away from any old one */
     /* the order the chip makers' own host driver uses */
     hs_on = 0; hs_have_ptk = 0; hs_rsnie_len = 0; hs_in_len = 0; hs_install_at = 0; hs_gtk_pending = 0;
     uint8_t v[4];
@@ -1712,6 +1716,14 @@ void bm_wlan_service(void)
         w_state = BM_WLAN_JOINING;
         w_err[0] = 0;
         start_join();
+    }
+    {   /* every 30 s while connected: what comes in */
+        static uint64_t st_at;
+        if (w_state == BM_WLAN_CONNECTED && t - st_at > 30000000) {
+            st_at = t;
+            kprintf("[WLAN] %u s: frames in %u (broadcast %u, multicast %u), out %u, dropped %u/%u\n",
+                    (uint32_t)(t / 1000000), rx_frames, rx_bcast, rx_mcast, tx_frames, rx_drops, tx_drops);
+        }
     }
     if (w_state == BM_WLAN_JOINING) {
         t = us_now();                                            /* start_join took time: t is from before */
