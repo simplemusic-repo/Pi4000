@@ -4058,18 +4058,34 @@ static void osd_plane_update(void)
     osd_paint(&f);
     if (m.x1 <= m.x0 || m.y1 <= m.y0) { osd_pl_on = 0; return; }
     int lw = m.x1 - m.x0, lh = m.y1 - m.y0;
-    int sx = (int)((dst_w + crop_w / 2) / crop_w), sy = (int)((dst_h + crop_h / 2) / crop_h);
-    if (sx < 1) sx = 1;
-    if (sy < 1) sy = 1;
     /* inside the Amiga picture (a 4:3 monitor may not show the display's
        sides), and never larger than the display */
     int aw = (int)(dst_w < disp_w ? dst_w : disp_w), ah = (int)(dst_h < disp_h ? dst_h : disp_h);
-    while (sx > 1 && lw * sx > aw) sx--;
-    while (sy > 1 && lh * sy > ah) sy--;
-    for (;;) {
-        uint32_t pitch = ((uint32_t)(lw * sx) + 3u) & ~3u;
-        if (pitch * (uint32_t)(lh * sy) * 4u <= OSD_BUF_BYTES) break;
-        if (sy > sx && sy > 1) sy--; else if (sx > 1) sx--; else { osd_pl_on = 0; return; }
+    /* v1.14: whole display pixels per menu pixel, but sx:sy chosen as a
+       pair so the menu keeps the Amiga picture's shape. Rounding each axis
+       alone gave 1:3 at 720p (picture 1.33 x 2.52) - a narrow, tall box.
+       Among the pairs that fit: within 12 % of the right shape, the one
+       nearest the picture's own size; else the best shape there is. */
+    int sx = 1, sy = 1;
+    {
+        uint64_t best_t = ~0ull, best_s = ~0ull;
+        for (int ty = 1; ty <= 8; ty++)
+            for (int tx = 1; tx <= 8; tx++) {
+                if (lw * tx > aw && tx > 1) continue;
+                if (lh * ty > ah && ty > 1) continue;
+                uint32_t pt = ((uint32_t)(lw * tx) + 3u) & ~3u;
+                if ((uint64_t)pt * (uint32_t)(lh * ty) * 4u > OSD_BUF_BYTES) continue;
+                uint64_t a = (uint64_t)tx * dst_h * crop_w, b = (uint64_t)ty * dst_w * crop_h;
+                uint64_t err = a > b ? a * 1000 / b : b * 1000 / a;          /* shape, 1000 = exact */
+                uint64_t c = (uint64_t)tx * crop_w, d = dst_w;
+                uint64_t dev = c > d ? c * 1000 / d : d * 1000 / c;          /* size vs the picture */
+                uint64_t tier = err <= 1120 ? 0 : 1, score = tier ? err : dev;
+                if (tier < best_t || (tier == best_t && score < best_s)) { best_t = tier; best_s = score; sx = tx; sy = ty; }
+            }
+    }
+    {
+        uint32_t pt = ((uint32_t)(lw * sx) + 3u) & ~3u;
+        if ((uint64_t)pt * (uint32_t)(lh * sy) * 4u > OSD_BUF_BYTES) { osd_pl_on = 0; return; }
     }
     uint32_t bw = (uint32_t)(lw * sx), bh = (uint32_t)(lh * sy), pitch = (bw + 3u) & ~3u;
     /* centred where the frame's own pixels would put it */

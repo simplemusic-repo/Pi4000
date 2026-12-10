@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.14
+
+- **Menü-Seitenverhältnis bei 720p:** Das F11-Menü, das Willkommensfenster, die Hilfe und das Ausschalt-Fenster wirkten bei 720p schmal und hoch. Die Vergrößerung wurde für Breite und Höhe getrennt gerundet. Bei 720p ergab das 1:3 statt etwa 1:2. Jetzt wählt Pi4000 die Vergrößerung für beide Richtungen gemeinsam, sodass das Menü dieselben Proportionen wie das Amiga-Bild hat. Das gilt bei 720p, 1080p und der Monitor-Auflösung.
+
 ## v1.13
 
 - **720p als Standard:** Pi4000 gibt jetzt 720p aus, PAL mit 50 Hz und NTSC mit 60 Hz. 720p kann jeder Monitor und Fernseher. Im F11-Menü unter Bild → HDMI-Ausgabe lassen sich 720p, 1080p oder die Auflösung des Monitors wählen.
