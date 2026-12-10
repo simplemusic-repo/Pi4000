@@ -1515,6 +1515,7 @@ struct feed {
     uint32_t lead;
     struct mon_hdr *mon;                 /* Sound monitorov ring, ili nijedan */
     int fx;                              /* efekti rade (aga_fx.h) */
+    int usb_only;                        /* v1.26: HDMI ne svira (DVI, nema linka) - samo USB ring */
 };
 
 /* Feedov start: 0 kad sada ne smije raditi. Broji se unutra, resynca na
@@ -1524,9 +1525,28 @@ struct feed {
 static int feed_begin(struct feed *f)
 {
     /* acquiring: ringovi brojevi koje je set_rate upisao prije starta se vide */
-    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != H_RUNNING) return 0;
     int c = dma_ch;                      /* housekeeper može ispustiti kanal uzet od mene */
-    if (c < 0) return 0;
+    f->usb_only = 0;
+    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != H_RUNNING || c < 0) {
+        /* v1.26: HDMI does not play - a DVI monitor (Dell P190S) or no link -
+           but a USB sound device does: the same mix, into its ring only. Its
+           side keeps its own pace (bm_xhci.c ua_packet, by the ring's fill),
+           so no lead and no rate trim here. Before, USB stayed silent on a
+           monitor without HDMI sound (2026-12-10). */
+        if (!__atomic_load_n(&ua_on, __ATOMIC_ACQUIRE)) return 0;
+        f->usb_only = 1;
+        __atomic_add_fetch(&feed_seq, 1, __ATOMIC_SEQ_CST);  /* neparno: feed radi */
+        f->ri = rate_i;
+        f->resynced = 0;
+        if ((int64_t)(cntvct() - last_feed) > (int64_t)(cntfrq() * idle_ms / 1000)) {
+            for (int c2 = 0; c2 < 2; c2++)
+                for (int k = 0; k < 5; k++) filt[c2].rc[k] = 0;
+            f->resynced = 1;
+        }
+        f->ppm = 0;
+        f->lead = 0;
+        goto common;
+    }
     __atomic_add_fetch(&feed_seq, 1, __ATOMIC_SEQ_CST);  /* neparno: feed radi */
     __asm__ volatile("dmb ish" ::: "memory");
     while (__atomic_load_n(&fill_busy, __ATOMIC_SEQ_CST)) __asm__ volatile("yield");
@@ -1564,6 +1584,7 @@ static int feed_begin(struct feed *f)
     aga_diag_set(AGA_D_HDMI_LEAD, lead);
     aga_diag_set(AGA_D_HDMI_PPM, (uint32_t)ppm);
     f->lead = lead;
+common:
     f->fm = filt_mode;
     f->fl = filt_led;
     f->fk = hf_k[f->ri];
@@ -1703,6 +1724,7 @@ static inline void feed_emit(struct feed *f, int32_t pl, int32_t pr)
         __atomic_store_n(&ua_wr, ua_wr + 1, __ATOMIC_RELEASE);
         l = r = 0;                                       /* HDMI silent meanwhile */
     }
+    if (f->usb_only) return;                             /* v1.26: no HDMI ring to write */
     put_frame(wpos, l, r);
     if (++wpos >= ring_frames) wpos = 0;
 }
@@ -1712,10 +1734,12 @@ static inline void feed_emit(struct feed *f, int32_t pl, int32_t pr)
 static void feed_end(struct feed *f)
 {
     /* drži horizon frameova tišine iza zvuka, u slučaju da stane ovdje */
-    uint32_t have = (sil_end + ring_frames - wpos) % ring_frames;
-    if (have > horizon) have = 0;                        /* prešao sam ga */
-    silence((wpos + have) % ring_frames, horizon - have);
-    sil_end = (wpos + horizon) % ring_frames;
+    if (!f->usb_only) {                                  /* v1.26: USB alone has no HDMI ring */
+        uint32_t have = (sil_end + ring_frames - wpos) % ring_frames;
+        if (have > horizon) have = 0;                    /* prešao sam ga */
+        silence((wpos + have) % ring_frames, horizon - have);
+        sil_end = (wpos + horizon) % ring_frames;
+    }
     if (f->ah) {
         __atomic_store_n(&f->ah->rd, ahi_rd, __ATOMIC_RELEASE);   /* driver se njime tempira */
         ahi_report(f->ahi_wr - ahi_rd);
