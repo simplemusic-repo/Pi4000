@@ -4786,7 +4786,9 @@ static uint32_t cur_plane(uint32_t o)
     uint32_t start = o++;
     if (hvs_gen == 4) {
         dl_wr(o++, VC4_POS0(cur_pl_x, cur_pl_y));
-        dl_wr(o++, VC4_POS2(cur_pl_w, cur_pl_h));
+        /* alpha from the pixels (mode 0, pipeline) - VC4_POS2's mode 2 left the
+           clear ones black (Pi 3, v1.21-1.23) */
+        dl_wr(o++, (cur_pl_w & 0xfffu) | ((cur_pl_h & 0xfffu) << 16));
     } else {
         dl_wr(o++, POS0_X(cur_pl_x) | POS0_Y(cur_pl_y));
         dl_wr(o++, POS2_ALPHA(0xfff));
