@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.12
+
+- **Bluetooth-Controller neu koppeln:** War der Controller schon einmal gekoppelt und hat inzwischen einen anderen Schlüssel (an einem anderen Gerät gekoppelt oder zurückgesetzt), lehnte er den gespeicherten Schlüssel ab („pairing failed 05“). Er blieb dann halb verbunden und blinkte weiter. Jetzt löscht Pi4000 den alten Schlüssel und koppelt sofort neu wie bei einem neuen Controller. Scheitert auch das, trennt Pi4000 die Verbindung sauber. Ist der Controller beim Koppeln noch verbunden, koppelt Pi4000 direkt, statt erneut zu verbinden (vorher „status 0b“).
+
 ## v1.11
 
 - **Fortschrittsstreifen beim allerersten Start wieder sichtbar:** Der Chipsatz zeigte seine noch leeren Bilder schon, bevor die Datenpartition fertig war, und ersetzte damit das Startbild samt Streifen. Jetzt bleibt das Startbild stehen, bis die Karte vorbereitet ist und „fertig“ eine Sekunde zu sehen war.

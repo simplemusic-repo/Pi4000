@@ -129,6 +129,7 @@ typedef struct {
     uint8_t  addr[6];
     int      outgoing;                /* we paged it (pairing from the menu) */
     int      encrypted;
+    int      auth_retried;            /* v1.12: an old link key was refused, paired anew once */
     uint16_t ctl_l, ctl_r, int_l, int_r;   /* local / remote CIDs */
     uint8_t  ctl_cfg, int_cfg;        /* bit 0: our config answered, bit 1: theirs answered */
     int      pad;
@@ -1092,7 +1093,29 @@ static void on_event(const uint8_t *e, int n)
     case 0x06: {                                  /* authentication complete */
         conn_t *c = conn_by_handle((uint16_t)((p[1] | p[2] << 8) & 0x0fff));
         if (!c) break;
-        if (p[0]) { kprintf("[BT] pairing failed (%02x)\n", p[0]); say("Koppeln fehlgeschlagen", "pairing failed", p[0]); break; }
+        if (p[0]) {
+            /* v1.12: 05 authentication failure / 06 key missing - the pad
+               forgot us (paired elsewhere, reset): our stored key is stale.
+               Drop it and pair anew once, Secure Simple Pairing as for a
+               new pad. Else hang up, so the pad does not stay half-connected
+               (blinking) while the menu says "connected". */
+            lkey_t *k = key_find(c->addr);
+            if ((p[0] == 0x05 || p[0] == 0x06) && k && !c->auth_retried) {
+                int i = (int)(k - keys);
+                memmove(&keys[i], &keys[i + 1], sizeof keys[0] * (size_t)(nkeys - i - 1));
+                nkeys--; keys_dirty = 1;
+                c->auth_retried = 1;
+                kprintf("[BT] old key refused (%02x) - pairing anew\n", p[0]);
+                say("koppelt neu...", "pairing anew...", -1);
+                auth_start(c);
+                break;
+            }
+            kprintf("[BT] pairing failed (%02x)\n", p[0]);
+            say("Koppeln fehlgeschlagen", "pairing failed", p[0]);
+            uint8_t d[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 0x13 };   /* remote user ended */
+            cmd(0x0406, d, 3);
+            break;
+        }
         uint8_t r[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 1 };
         cmd(0x0413, r, 3);                        /* encryption on */
         break;
@@ -1359,7 +1382,12 @@ static void bm_bt_menu_service(void)
         if (i < nfound) {
             if (scanning) { cmd0(0x0402); scanning = 0; }     /* inquiry cancel */
             conn_t *c = conn_new(found[i].addr);
-            if (c) {
+            if (c && c->handle != 0xffff) {            /* v1.12: still connected - just pair (was: 0405 status 0b) */
+                c->outgoing = 1; c->auth_retried = 0;
+                auth_start(c);
+                kprintf("[BT] pairing with \"%s\" (already connected)\n", c->name);
+                say("verbindet...", "connecting...", -1);
+            } else if (c) {
                 c->outgoing = 1;
                 memcpy(c->name, found[i].name, sizeof c->name);
                 uint8_t p[13];
