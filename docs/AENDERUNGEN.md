@@ -2,6 +2,10 @@
 
 Neueste Version oben. Jeder Abschnitt lässt sich so, wie er ist, als Text für ein Release kopieren.
 
+## v1.18
+
+- **Bildbreite wie in v1.16:** Die ganzzahlige Bildbreite aus v1.17 ist wieder entfernt. Sie hat das Ruckeln am 4K-Monitor nicht behoben.
+
 ## v1.17
 
 - **Seitliches Scrollen gleichmäßig:** Bei 1080p wurde das Amiga-Bild in der Breite 1,96-fach vergrößert (800 Amiga-Spalten auf 1570 Bildschirmspalten). Die meisten Spalten waren 2 Pixel breit, jede 27. nur 1 Pixel. Beim Scrollen zur Seite läuft das Bild über diese festen Stellen und hakt dort, nach oben oder unten nicht. Liegt die Breite höchstens 4 % neben einem ganzzahligen Faktor, nimmt Pi4000 jetzt genau diesen Faktor, also 1600 statt 1570 Pixel bei 1080p. Das Bild wird dadurch etwa 2 % breiter. Bei „Füllen“ bleibt alles wie bisher.
