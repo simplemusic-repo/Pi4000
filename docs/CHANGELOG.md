@@ -2,12 +2,15 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.31
+
+- **The mouse keeps moving while copying:** Every hard disk request (HDF or folder) used to stop all of AmigaOS until the Pi had read the data from the card – with large copies the mouse kept freezing. Once AmigaOS is up, only the program that uses the drive waits now; mouse, keyboard and other programs keep running. Requests are also split into pieces of at most 32 KB, so no single wait lasts long. During the boot everything stays as before.
+
 ## v1.30
 
 - **English by default:** Menus, messages, the first-start progress, the boot picture and the starter files are now in English; German can be chosen in F11 → Menu → Language. Cards set up earlier keep their saved language. Your own start picture now goes into `amiga/splash` (`amiga/startbild` still works); `amiga/sys/wlan.txt` uses English keys (`on=`, `password=`, `smb_password=`; the German ones are still read).
 - **The Amiga no longer gets slow:** v1.28 still made the diagnostic log `amiga/sys/log.txt` by itself and rewrote the whole file every 5 seconds. With a growing log this held the Pi for seconds: the mouse froze every 5 seconds, the Amiga got slower, Bluetooth lost reports and in the end it could crash. Now Pi4000 makes no log by itself anymore, and the log is only extended instead of rewritten.
 - **The log only with log.txt:** Pi4000 collects and writes its diagnostic log only while `amiga/sys/log.txt` exists; without the file nothing is collected, made or written. Make an empty `log.txt` to switch it on, delete it to switch it off (also while running).
-- **The mouse keeps moving while copying:** Every hard disk request (HDF or folder) used to stop all of AmigaOS until the Pi had read the data from the card – with large copies the mouse kept freezing. Once AmigaOS is up, only the program that uses the drive waits now; mouse, keyboard and other programs keep running. Requests are also split into pieces of at most 32 KB, so no single wait lasts long. During the boot everything stays as before.
 - **Documentation in English:** README, known issues, contributing guide, changelog and the GitHub templates are now in English; the pictures show the English menus.
 
 ## v1.28

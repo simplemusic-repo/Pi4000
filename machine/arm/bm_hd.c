@@ -893,7 +893,7 @@ void bm_hd_stage_service(void)
     }
     if (stage == 2 && bm_hd_last_req) { stage = 3; bm_log_ev(9, 3, 0, 0); kprintf("[PI4000] AmigaOS liest vom Laufwerk\n"); }
     if (stage == 3 && t - bm_hd_last_req > 3u * f) { stage = 4; bm_log_ev(9, 4, 0, 0); kprintf("[PI4000] Start fertig\n"); }
-    /* v1.30: after the start bmhd.device may wait with the semaphore (see
+    /* v1.31: after the start bmhd.device may wait with the semaphore (see
        BMHD_MT_OK). bmhd.device clears the word at every Amiga start; then a
        drive request must come and 3 s pass without one before it is set. */
     {
