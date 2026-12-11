@@ -18,7 +18,7 @@
 > Then a welcome window shows where Kickstart ROMs, HDFs, hard disk folders and
 > ADFs go. This keeps the release downloads only a few MB in size.
 
-<p align="center"><a href="https://ko-fi.com/benticker"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Pi4000 on Ko-fi" height="24"></a></p>
+<p align="center"><a href="https://ko-fi.com/benticker"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Pi4000 on Ko-fi" height="32"></a></p>
 
 ![Pi4000 boot screen](docs/images/boot-screen.png)
 
