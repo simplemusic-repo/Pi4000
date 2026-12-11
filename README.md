@@ -1,7 +1,7 @@
 # Pi4000
 
 Achtung: Nach dem erstmaligen Einrichten bitte aus dem Verzeichnis "/amiga/sys" auf der SD-Karte die Datei "log.txt" löschen, diese sollte nur 
-zu Testzwecken enthalten sein. Beim nächsten Release werde ich diesen Fehler korrigieren.
+zu Testzwecken enthalten sein. Wenn diese nicht gelöscht wird, kann es den Amiga verlangsamen. Beim nächsten Release werde ich diesen Fehler korrigieren.
 
 > **Ruckeln Spiele beim Scrollen?** Ab Werk übernimmt Pi4000 die Auflösung, die
 > dein Monitor am liebsten hat – oft mit 60 Hz. Für butterweiches Scrollen
