@@ -1,63 +1,63 @@
-name: Kompatibilitätsbericht
-description: Melden, ob ein Spiel, eine Demo oder ein Programm läuft
-title: "[KOMPAT] "
+name: Compatibility report
+description: Report whether a game, demo or program runs
+title: "[COMPAT] "
 labels: ["compatibility"]
 body:
   - type: input
     id: software
     attributes:
-      label: Spiel / Demo / Programm
+      label: Game / demo / program
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: BM-Amiga-Version
-      description: Image-Name oder Commit.
+      label: Pi4000 version
+      description: Image name or commit.
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Umgebung
-      description: Amiga-Modell (.uae), Kickstart, Diskette oder WHDLoad (Version), AGA/RTG.
+      label: Environment
+      description: Configuration (.uae), Kickstart, floppy or WHDLoad (version), AGA/RTG.
     validations:
       required: true
   - type: dropdown
     id: result
     attributes:
-      label: Ergebnis
+      label: Result
       options:
-        - Läuft einwandfrei
-        - Läuft mit kleinen Fehlern
-        - Spielbar, aber deutliche Fehler
-        - Läuft nicht
-        - Absturz / Reset
+        - Runs perfectly
+        - Runs with small glitches
+        - Playable, but clear glitches
+        - Does not run
+        - Crash / reset
     validations:
       required: true
   - type: textarea
     id: details
     attributes:
       label: Details
-      description: Bild, Ton, Eingabe, Timing, Stabilität, Geschwindigkeit.
+      description: Picture, sound, input, timing, stability, speed.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Startweg
-      description: Wie gestartet (Diskette, WHDLoad-Slave, Einstellungen).
+      label: How it was started
+      description: Floppy, WHDLoad slave, settings.
   - type: textarea
     id: evidence
     attributes:
-      label: Belege
-      description: Fotos, Video, Logs.
+      label: Evidence
+      description: Photos, video, logs.
   - type: checkboxes
     id: checks
     attributes:
-      label: Bestätigung
+      label: Confirmation
       options:
-        - label: Auf echter Hardware getestet.
+        - label: Tested on real hardware.
           required: true
-        - label: Version (Image oder Commit) angegeben.
+        - label: Version (image or commit) given.
           required: true

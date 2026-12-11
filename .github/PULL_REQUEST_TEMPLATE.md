@@ -1,49 +1,49 @@
-## Zusammenfassung
+## Summary
 
-Was behebt oder ergänzt diese Änderung?
+What does this change fix or add?
 
-## Warum
+## Why
 
-Zugehöriges Issue, falls vorhanden:
+Related issue, if any:
 
-Behebt #
+Fixes #
 
-## Basis
+## Base
 
 - Commit:
-- Ziel-Hardware (Pi-Modell):
+- Target hardware (Pi model):
 
-## Was geändert wurde
+## What was changed
 
-Welche Dateien/Bereiche und warum.
+Which files/areas and why.
 
 ## Tests
 
-### Am PC
+### On the PC
 
-- [ ] Kernel für Pi 3 und Pi 4 bauen
-- [ ] Image lässt sich erstellen
-- [ ] Neue Tests ergänzt, wo sinnvoll
+- [ ] Kernel for Pi 3 and Pi 4 builds
+- [ ] Image can be made
+- [ ] New tests added where sensible
 
-### Auf echter Hardware
+### On real hardware
 
-- [ ] Auf einem Raspberry Pi getestet
-- [ ] Startet bis zum Kickstart-Bildschirm / zur Workbench
-- [ ] Tastatur und Maus funktionieren
-- [ ] F11 / F12 funktionieren
-- [ ] Keine offensichtliche Verschlechterung
+- [ ] Tested on a Raspberry Pi
+- [ ] Starts up to the Kickstart screen / the Workbench
+- [ ] Keyboard and mouse work
+- [ ] F11 / F12 work
+- [ ] No obvious regression
 
-Verwendete Hardware und beobachtetes Ergebnis:
+Hardware used and observed result:
 
-## USB / Eingabe
+## USB / input
 
-Falls USB, HID, Tastatur, Maus oder Controller betroffen sind: VID:PID,
-Report-Länge, Tasten-/Achsenbelegung, ob mehrere Controller getestet wurden.
+If USB, HID, keyboard, mouse or controllers are affected: VID:PID, report
+length, button/axis mapping, whether several controllers were tested.
 
-## Kompatibilität
+## Compatibility
 
-Getestete Spiele, Demos oder Programme.
+Games, demos or programs tested.
 
-## Belege
+## Evidence
 
-Fotos, Logs, Testausgaben.
+Photos, logs, test output.

@@ -1,48 +1,47 @@
-# Mitmachen bei Pi4000
+# Contributing to Pi4000
 
-Danke, dass du Pi4000 verbessern möchtest!
+Thank you for wanting to improve Pi4000!
 
-## Probleme melden
+## Reporting problems
 
-Bitte die Issue-Vorlagen verwenden, damit ein Problem nachvollziehbar ist.
-Besonders hilfreich sind:
+Please use the issue templates so that a problem can be reproduced.
+Especially helpful are:
 
-- Image-Name oder Commit;
-- Raspberry-Pi-Modell, Monitor/Fernseher;
-- gewähltes Amiga-Modell bzw. die `.uae`-Datei;
-- angeschlossene USB-Geräte (bei Controllern mit USB-VID:PID, falls bekannt);
-- genaue Schritte zum Nachstellen;
-- was du erwartet hast und was tatsächlich passiert ist;
-- Fotos, Videos oder Logs.
+- image name or commit;
+- Raspberry Pi model, monitor/TV;
+- the `.uae` file used;
+- connected USB devices (for controllers with USB VID:PID, if known);
+- exact steps to reproduce;
+- what you expected and what actually happened;
+- photos, videos or logs (an empty file `amiga/sys/log.txt` switches the log on).
 
-## Pull Requests
+## Pull requests
 
-Pull Requests sind willkommen – maßgeblich ist aber das Verhalten auf echter
-Hardware. Ein erfolgreicher Build oder ein Test am PC beweist nicht, dass eine
-Änderung auf dem Raspberry Pi funktioniert. Änderungen an USB, Timing, Reset,
-HDMI/Bild, SD-Karte oder Chipsatz-Emulation sollten möglichst auf echter
-Hardware getestet werden.
+Pull requests are welcome – but what counts is the behaviour on real hardware.
+A successful build or a test on a PC does not prove that a change works on the
+Raspberry Pi. Changes to USB, timing, reset, HDMI/picture, SD card or chipset
+emulation should be tested on real hardware where possible.
 
-Bitte Pull Requests klein und auf ein Thema beschränkt halten und angeben:
+Please keep pull requests small and to one topic, and state:
 
-- Basis-Commit;
-- was geändert wurde und warum;
-- Testergebnisse am PC und auf dem Pi;
-- bekannte Einschränkungen.
+- the base commit;
+- what was changed and why;
+- test results on the PC and on the Pi;
+- known limitations.
 
-## USB und Controller
+## USB and controllers
 
-Änderungen an USB/HID bitte mit VID:PID, Report-Länge, Achsen-/Tasten-Belegung
-und dem Hinweis dokumentieren, ob mehrere Controller oder Hubs getestet wurden.
+Please document USB/HID changes with VID:PID, report length, axis/button
+mapping and whether several controllers or hubs were tested.
 
-## Kompatibilitätsberichte
+## Compatibility reports
 
-Berichte, ob ein Spiel, eine Demo oder ein Programm läuft, helfen auch ohne
-Code-Änderung. Bitte Startweg, ggf. WHDLoad-Slave/Version, Amiga-Modell und
-Bild-/Ton-/Eingabeverhalten angeben.
+Reports on whether a game, demo or program runs help even without a code
+change. Please give how it was started, the WHDLoad slave/version if any, and
+the behaviour of picture, sound and input.
 
-## Lizenzen
+## Licences
 
-Beiträge zu Dateien der Originalprojekte stehen unter deren Lizenz (siehe
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Bitte keine Kickstart-ROMs,
-AmigaOS-Dateien oder kommerzielle Software einchecken.
+Contributions to files of the original projects are under their licence (see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Please do not check in
+Kickstart ROMs, AmigaOS files or commercial software.

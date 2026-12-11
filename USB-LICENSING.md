@@ -1,23 +1,22 @@
-# USB und Lizenzen
+# USB and licences
 
-Der Pi-3-Kernel von Pi4000 verwendet für USB (Tastatur, Maus, Controller,
-USB-Sticks) den **TinyUSB**-Host-Stack (MIT-Lizenz, Ha Thach und Mitwirkende)
-zusammen mit einem eigenständig geschriebenen DWC2-Treiber. Gebaut wird mit
-`FRF_USB_HOST=ON`, `FRF_USB_NATIVE_DWC2=ON`, `FRF_USB_TINYUSB=ON` und
-`FRF_DISTRIBUTION_BUILD=ON`; die Build-Konfiguration lehnt andere USB-Varianten
-ab.
+For USB (keyboard, mouse, controllers, USB sticks) Pi4000's Pi 3 kernel uses
+the **TinyUSB** host stack (MIT licence, Ha Thach and contributors) together
+with an independently written DWC2 driver. It is built with
+`FRF_USB_HOST=ON`, `FRF_USB_NATIVE_DWC2=ON`, `FRF_USB_TINYUSB=ON` and
+`FRF_DISTRIBUTION_BUILD=ON`; the build configuration refuses other USB
+variants.
 
-**USPi wird nicht verwendet und nicht eingebunden.** Damit besteht der frühere
-Lizenzkonflikt nicht mehr: Ältere, nur lokal genutzte EMU68AGA-Kernel hatten
-USPi (GPL-3.0-or-later) statisch mit dem AGA-Storm-Chipsatz (GPL-2.0-only)
-verbunden – diese Kombination durfte nicht weitergegeben werden.
+**USPi is neither used nor linked.** So the earlier licence conflict no longer
+exists: older EMU68AGA kernels, only used locally, had USPi (GPL-3.0-or-later)
+statically linked with the AGA-Storm chipset (GPL-2.0-only) – that combination
+could not be passed on.
 
-Ebenfalls nicht eingebunden sind die USB-Module `aga_usb.c` und `aga_pad.c` aus
-PiStormAGA.
+PiStormAGA's USB modules `aga_usb.c` and `aga_pad.c` are not linked either.
 
-Der Pi-4-Kernel enthält derzeit keinen USB-Treiber: Die USB-A-Buchsen des Pi 4
-hängen an einem anderen Controller (VL805, xHCI über PCIe).
+The Pi 4 kernel uses Pi4000's own xHCI driver for the VL805 (the controller of
+the Pi 4's USB-A ports, attached over PCIe); it contains no third-party USB code.
 
-Die TinyUSB-Lizenz liegt unter `machine/Emu68/third_party/tinyusb/LICENSE`.
-Alle übrigen Lizenzhinweise der Quelldateien gelten unverändert; siehe
+The TinyUSB licence is in `machine/Emu68/third_party/tinyusb/LICENSE`.
+All other licence notices of the source files apply unchanged; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

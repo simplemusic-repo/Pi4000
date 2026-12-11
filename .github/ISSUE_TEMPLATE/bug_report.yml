@@ -1,83 +1,83 @@
-name: Fehlerbericht
-description: Einen nachvollziehbaren Fehler in BM-Amiga melden
-title: "[FEHLER] "
+name: Bug report
+description: Report a reproducible bug in Pi4000
+title: "[BUG] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Danke für die Meldung! Bitte so genau beschreiben, dass sich der Fehler auf echter Hardware nachstellen lässt.
+        Thank you for the report! Please describe it precisely enough that the bug can be reproduced on real hardware.
   - type: input
     id: version
     attributes:
-      label: BM-Amiga-Version
-      description: Image-Name oder Commit, z. B. Pi4000v0.17 oder c15fe9a.
+      label: Pi4000 version
+      description: Image name or commit, e.g. Pi4000v1.28 or c15fe9a.
     validations:
       required: true
   - type: input
     id: hardware
     attributes:
       label: Hardware
-      description: Pi-Modell, SD-Karte, Monitor/Fernseher, angeschlossene USB-Geräte.
-      placeholder: Raspberry Pi 3B, USB-Tastatur, USB-Maus, Dell-Monitor 1280x1024
+      description: Pi model, SD card, monitor/TV, connected USB devices.
+      placeholder: Raspberry Pi 400, USB mouse, Dell monitor 1280x1024
     validations:
       required: true
   - type: input
     id: model
     attributes:
-      label: Amiga-Modell
-      description: Gewählte .uae (A500, A1200, … oder eigene) und Kickstart.
-      placeholder: A1200.uae mit kick31.rom
+      label: Configuration
+      description: The .uae used (A4000.uae or your own) and the Kickstart.
+      placeholder: A4000.uae with kick31.rom
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: Was ist passiert?
+      label: What happened?
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Schritte zum Nachstellen
+      label: Steps to reproduce
       placeholder: |
-        1. Starten …
-        2. F12 drücken …
+        1. Start …
+        2. Press F12 …
         3. …
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Erwartet
+      label: Expected
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Tatsächlich
+      label: Actual
     validations:
       required: true
   - type: dropdown
     id: frequency
     attributes:
-      label: Wie oft?
+      label: How often?
       options:
-        - Jedes Mal
-        - Oft
-        - Manchmal
-        - Einmal
+        - Every time
+        - Often
+        - Sometimes
+        - Once
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Fotos / Video / Logs
+      label: Photos / video / logs
   - type: checkboxes
     id: checks
     attributes:
-      label: Vor dem Absenden
+      label: Before sending
       options:
-        - label: Auf echter Hardware getestet.
-        - label: Geprüft, ob es das Problem schon als Issue gibt.
-        - label: Version (Image oder Commit) angegeben.
+        - label: Tested on real hardware.
+        - label: Checked whether the problem already exists as an issue.
+        - label: Version (image or commit) given.

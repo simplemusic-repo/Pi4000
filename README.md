@@ -1,295 +1,299 @@
 # Pi4000
 
-Achtung: Nach dem erstmaligen Einrichten bitte aus dem Verzeichnis "/amiga/sys" auf der SD-Karte die Datei "log.txt" löschen, diese sollte nur 
-zu Testzwecken enthalten sein. Wenn diese nicht gelöscht wird, kann es den Amiga verlangsamen. Beim nächsten Release werde ich diesen Fehler korrigieren.
+> **Coming from an earlier test image?** If there is a file `log.txt` in the
+> folder `amiga/sys` on the SD card, Pi4000 keeps a diagnostic log. It is only
+> meant for tests and slows the Amiga down a little. Delete it unless you are
+> asked for a log. Since v1.30 Pi4000 no longer makes this file by itself.
 
-> **Ruckeln Spiele beim Scrollen?** Ab Werk übernimmt Pi4000 die Auflösung, die
-> dein Monitor am liebsten hat – oft mit 60 Hz. Für butterweiches Scrollen
-> wie am echten Amiga (PAL, 50 Hz): **F11 → Bild → HDMI-Ausgabe** auf **720p**
-> oder **1080p** stellen, **Speichern** – der Pi startet neu und läuft danach
-> mit 50 Hz.
+> **Do games stutter while scrolling?** Out of the box Pi4000 uses the
+> resolution your monitor likes best – often at 60 Hz. For silky-smooth
+> scrolling like on a real Amiga (PAL, 50 Hz): set **F11 → Display → HDMI output**
+> to **720p** or **1080p**, then **Save** – the Pi restarts and runs at 50 Hz
+> from then on.
 
-> **Beim ersten Einlegen in den Pi wird die SD-Karte vorbereitet.** Das Image
-> enthält nur die kleine Startpartition. Beim ersten Start legt Pi4000 auf dem
-> Rest der Karte die Datenpartition **PI4000** (exFAT) an, so groß wie die Karte
-> es erlaubt, und kopiert die Startdateien hinein. Das dauert einige Sekunden.
-> Danach erscheint ein Willkommensfenster, das zeigt, wohin Kickstart-ROMs,
-> HDFs, Festplatten-Ordner und ADFs gehören. Die Release-Downloads bleiben so
-> nur wenige MB groß.
+> **The SD card is prepared the first time it goes into the Pi.** The image
+> holds only the small boot partition. On the first start Pi4000 makes the data
+> partition **PI4000** (exFAT) on the rest of the card, as large as the card
+> allows, and copies the starter files into it. That takes a few seconds.
+> Then a welcome window shows where Kickstart ROMs, HDFs, hard disk folders and
+> ADFs go. This keeps the release downloads only a few MB in size.
 
-![Pi4000 Startbildschirm](docs/bilder/startbild.png)
+![Pi4000 boot screen](docs/images/boot-screen.png)
 
-<p align="center"><img src="docs/bilder/sysinfo.png" alt="SysInfo auf Pi4000: 68040 mit FPU, AGA (Alice/Lisa), PAL"></p>
+<p align="center"><img src="docs/images/sysinfo.png" alt="SysInfo on Pi4000: 68040 with FPU, AGA (Alice/Lisa), PAL"></p>
 
-**Ein eigenständiger Amiga auf dem Raspberry Pi – ohne Linux, ohne echten Amiga, ohne PiStorm.**
+**A standalone Amiga on the Raspberry Pi – no Linux, no real Amiga, no PiStorm.**
 
-Pi4000 startet direkt („bare metal“) auf dem Raspberry Pi und ist im Kern
-ein **Amiga 4000**: Ein 68040-JIT (Emu68) führt den Amiga-Code aus, ein
-virtueller AGA-Chipsatz (aus AGA-Storm) erzeugt Bild und Ton. Der Pi liefert HDMI für Bild und Ton, USB für Tastatur,
-Maus und Controller und die SD-Karte als Speicher. Bedienung und Ordner
-orientieren sich an [BMCA](https://github.com/simplemusic-repo/bmca).
+Pi4000 starts directly ("bare metal") on the Raspberry Pi and at its core is
+an **Amiga 4000**: a 68040 JIT (Emu68) runs the Amiga code, a virtual AGA
+chipset (from AGA-Storm) makes picture and sound. The Pi provides HDMI for
+picture and sound, USB for keyboard, mouse and controllers, and the SD card as
+storage. Handling and folders follow
+[BMCA](https://github.com/simplemusic-repo/bmca).
 
-Pi4000 ist eine Weiterentwicklung von *EMU68AGA Bare Metal* (Future Retro
-Fusion). Der eigentliche Emulator stammt von **Emu68** und **AGA-Storm** –
-siehe [Herkunft, Dank und Lizenzen](#herkunft-dank-und-lizenzen).
+Pi4000 is a further development of *EMU68AGA Bare Metal* (Future Retro
+Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
+[Origins, thanks and licences](#origins-thanks-and-licences).
 
-## Was er kann
+## What it does
 
-- Läuft auf **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4 und 400** (das Image
-  wählt den passenden Kernel selbst)
-- Einstellungen in `amiga/config/A4000.uae` im Format von WinUAE/Amiberry
-- Kickstart aus `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
-  Erkennung auch am Inhalt
-- Bis zu 4 Diskettenlaufwerke, Disketten aus `amiga/adf` mit Unterordnern, einlegen über **F12**
-  bzw. **Strg + Tab**;
-  was der Amiga auf eine Diskette schreibt (Spielstände …), landet in der `.adf`-Datei
-- Bis zu 4 Festplatten DH0–DH3: `.hdf`-Images aus `amiga/hdf` (auch mit RDB,
-  PFS3/SFS aus dem Image, auch über 4 GB) und Unterordner von `amiga/hdd`
-  (lesen und schreiben); DH0 bootet
-- Datenpartition **exFAT** (Laufwerk PI4000, am PC unter Windows, macOS und
-  Linux lesbar) – legt Pi4000 beim ersten Start selbst an, über die ganze Karte
-- Ton über Klinke (Standard, Pi 3), HDMI oder – auf Pi 4/400 – eine USB-Soundkarte
-  (erscheint im Menü unter Ton → Ton-Ausgang, sobald eine erkannt ist),
-  Tastatur-Joystick (Pfeile + linke Strg u. a.)
-- Einstellungsmenü **F11** (Pi 400: **Strg + Esc**) wie bei BMCA: Bereiche links
-  (System, Speicher, Bild, Laufwerke, Controller, Bluetooth, WLAN, Ton, Menü),
-  Einstellungen rechts; Diskettenmenü **F12** (Pi 400: **Strg + Tab**)
-- Chip-RAM 512 KB / 1 MB / 2 MB, rund 1 GB Fast-RAM (128 MB Zorro III plus das RAM
-  vom Pi, das Emu68 dazugibt), AGA oder ECS
-- PAL mit 50 Hz (Standard), NTSC mit 60 Hz – die HDMI-Frequenz folgt der
-  Einstellung; bei 720p und 1080p lässt sich die Norm im laufenden Betrieb
-  umschalten
-- Bild auf jedem Monitor, auch über HDMI-DVI-Adapter; HDMI-Ausgabe
-  automatisch (höchstens 720p) oder fest 720p, 1080p oder Monitor-Auflösung
-- richtiges Seitenverhältnis auch auf 4:3- und 5:4-Monitoren (über die EDID
-  des Monitors); Scanlines, CRT-Maske, Flimmerfilter, Helligkeit, Gamma
-- USB-Tastatur und -Maus (Pi 3, Pi 4/400), USB-Controller (Pi 3)
-- Bluetooth-Controller koppeln (F11 → Bluetooth), gekoppelte verbinden sich
-  beim nächsten Start von selbst
-- **WLAN** (F11 → WLAN): Netzwerk aus der Liste wählen, Passwort eingeben (WPA2),
-  fertig. Dann lassen sich Dateien vom PC, Mac, Tablet oder Handy im Browser
-  nach `amiga/rom`, `adf`, `hdf`, `hdd` und `config` hochladen (`http://pi4000.local`,
-  unter Windows auch `http://pi4000`, oder die IP aus dem Menü). Außerdem
-  erscheint der Pi als **PI4000** unter „Netzwerk“ im Windows-Explorer und im
-  Mac-Finder: Freigabe `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`),
-  Benutzername beliebig, Passwort `amiga`. Die Batterie-Uhr des A4000 stellt
-  sich dabei nach der Internetzeit
-- RTG (Picasso96) mit eingebauter Grafikkarte **uaegfx** (wie WinUAE): Picasso96
-  installieren, „uaegfx“ wählen, fertig – Modi bis 1920x1080 in 8, 16 und 32 Bit,
-  mit Hardware-Mauszeiger (Pi 4/400)
-- Disketten-Turbo und Pi-Takt (100–60 %) im Menü, neue leere Festplatte
-  (`.hdf`) direkt aus dem Menü anlegen
-- Bildschirmfoto mit **Druck** nach `amiga/scr`, eigenes Startbild aus
-  `amiga/startbild`
-- solange ein Menü offen ist, steht der Amiga still; mit **Shift + F11**
-  (**Strg + Shift + Esc**) lässt er sich auch ohne Menü anhalten und weiterlaufen lassen
-- Amiga-Reset mit **Strg + beide Amiga-Tasten** (Windows-Tasten), **Strg + linke Alt + F11**
-  oder im Menü unter System; Pi neu starten mit **Strg + linke Shift + F11** bzw.
-  **Strg + linke Shift + Rücktaste**
-- Uhr des A4000 (Prefs/Time): läuft weiter und wird in `amiga/sys/uhr.txt` gemerkt
-- F11 → **AUSSCHALTEN**, **Fn + F10** (Pi 400) oder **Strg + F10**: sperrt
-  alle Eingaben, lässt den Amiga seine Laufwerke zu Ende schreiben, sichert
-  Disketten und Uhr und meldet dann in einem Fenster, wann der Strom aus darf
-- beim allerersten Start ein Willkommensfenster mit den Ordnern für eigene
-  Dateien
+- Runs on **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4 and 400** (the image picks
+  the right kernel by itself)
+- Settings in `amiga/config/A4000.uae` in WinUAE/Amiberry format
+- Kickstart from `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
+  also recognised by its contents
+- Up to 4 floppy drives, floppies from `amiga/adf` with subfolders, inserted
+  with **F12** or **Ctrl + Tab**; whatever the Amiga writes to a floppy (saved
+  games …) ends up in the `.adf` file
+- Up to 4 hard disks DH0–DH3: `.hdf` images from `amiga/hdf` (also with RDB,
+  PFS3/SFS from the image, also over 4 GB) and subfolders of `amiga/hdd`
+  (read and write); DH0 boots
+- Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
+  and Linux) – Pi4000 makes it by itself on the first start, across the whole card
+- Sound over the headphone jack (default, Pi 3), HDMI or – on Pi 4/400 – a USB
+  sound card (appears in the menu under Sound → Sound output once one is found),
+  keyboard joystick (arrows + left Ctrl and others)
+- Settings menu **F11** (Pi 400: **Ctrl + Esc**) like BMCA: areas on the left
+  (System, Memory, Display, Drives, Controller, Bluetooth, WLAN, Sound, Menu),
+  settings on the right; floppy menu **F12** (Pi 400: **Ctrl + Tab**)
+- Menus in **English** (default) or **German** (F11 → Menu → Language)
+- Chip RAM 512 KB / 1 MB / 2 MB, about 1 GB Fast RAM (128 MB Zorro III plus the
+  Pi's RAM that Emu68 adds), AGA or ECS
+- PAL at 50 Hz (default), NTSC at 60 Hz – the HDMI rate follows the setting;
+  with 720p and 1080p the video standard can be switched while running
+- A picture on every monitor, also through HDMI-DVI adapters; HDMI output
+  automatic (at most 720p) or fixed 720p, 1080p or the monitor's resolution
+- Correct aspect ratio also on 4:3 and 5:4 monitors (from the monitor's EDID);
+  scanlines, CRT mask, flicker fixer, brightness, gamma
+- USB keyboard and mouse (Pi 3, Pi 4/400), USB controllers (Pi 3)
+- Pair Bluetooth controllers (F11 → Bluetooth); paired ones connect by
+  themselves on the next start
+- **WLAN** (F11 → WLAN): pick a network from the list, enter the password
+  (WPA2), done. Then files can be uploaded from a PC, Mac, tablet or phone in the
+  browser to `amiga/rom`, `adf`, `hdf`, `hdd` and `config` (`http://pi4000.local`,
+  on Windows also `http://pi4000`, or the IP address from the menu). The Pi also
+  appears as **PI4000** under "Network" in Windows Explorer and the Mac Finder:
+  share `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`), any user name,
+  password `amiga`. The A4000's battery clock is set from the internet time
+- RTG (Picasso96) with the built-in graphics card **uaegfx** (like WinUAE):
+  install Picasso96, choose "uaegfx", done – modes up to 1920x1080 in 8, 16 and
+  32 bit, with a hardware mouse pointer (Pi 4/400)
+- Floppy turbo and Pi clock (100–60 %) in the menu; make a new empty hard disk
+  (`.hdf`) right from the menu
+- Screenshot with **Print** into `amiga/scr`, your own start picture from
+  `amiga/splash`
+- While a menu is open the Amiga stands still; with **Shift + F11**
+  (**Ctrl + Shift + Esc**) it can also be paused and resumed without a menu
+- Amiga reset with **Ctrl + both Amiga keys** (Windows keys), **Ctrl + left Alt + F11**
+  or in the menu under System; restart the Pi with **Ctrl + left Shift + F11** or
+  **Ctrl + left Shift + Backspace**
+- The A4000's clock (Prefs/Time) keeps running and is remembered in `amiga/sys/uhr.txt`
+- F11 → **Power off**, **Fn + F10** (Pi 400) or **Ctrl + F10**: locks all
+  input, lets the Amiga finish writing to its drives, saves floppies and clock,
+  then a window tells you when the power may go off
+- On the very first start a welcome window with the folders for your own files
 
-## Schnellstart
+## Quick start
 
-1. Das Image (`Pi4000v….img`) mit dem Raspberry Pi Imager oder
-   balenaEtcher auf eine SD-Karte schreiben.
-2. Karte in den Pi, Strom an. **Beim ersten Start** richtet Pi4000 auf dem
-   Rest der Karte die Datenpartition **PI4000** (exFAT) ein und kopiert die
-   Startdateien hinein – je nach Kartengröße dauert das einige Sekunden.
-   Danach startet der Amiga mit dem freien AROS-Kickstart und zeigt ein
-   Willkommensfenster: wie gross die Datenpartition jetzt ist und welche
-   Dateien in welchen Ordner gehoeren. Es erscheint nur bei diesem allerersten
-   Start. **Weiter** schliesst es, **Ausschalten** faehrt herunter.
+1. Write the image (`Pi4000v….img.xz`) to an SD card with the Raspberry Pi
+   Imager or balenaEtcher.
+2. Card into the Pi, power on. **On the first start** Pi4000 sets up the data
+   partition **PI4000** (exFAT) on the rest of the card and copies the starter
+   files into it – depending on the card's size this takes a few seconds.
+   Then the Amiga starts with the free AROS Kickstart and shows a welcome
+   window: how large the data partition is now and which files go into which
+   folder. It only appears on this very first start. **Continue** closes it,
+   **Power off** shuts down.
 
-   ![Willkommensfenster](docs/bilder/willkommen.png)
-3. Pi ausschalten, Karte in den PC. Das Laufwerk **PI4000** öffnen und
-   eigene Dateien ablegen:
-   - Kickstart-ROMs nach `amiga/rom` (z. B. `kick31.rom`)
-   - Disketten nach `amiga/adf`, Festplatten-Images nach `amiga/hdf`
-4. Karte wieder in den Pi. Mit **F12** eine Diskette einlegen, mit **F11**
-   alles andere einstellen.
+   ![Welcome window](docs/images/welcome.png)
+3. Switch the Pi off, card into the PC. Open the drive **PI4000** and put your
+   own files there:
+   - Kickstart ROMs into `amiga/rom` (e.g. `kick31.rom`)
+   - floppies into `amiga/adf`, hard disk images into `amiga/hdf`
 
-Es werden keine Kickstart-ROMs, kein AmigaOS und keine Spiele mitgeliefert.
+   With WLAN this also works without taking the card out: over the network
+   share or the file page in the browser.
+4. Card back into the Pi. Insert a floppy with **F12**, set up everything else
+   with **F11**.
 
-## Ordner auf der SD-Karte (Laufwerk „PI4000“)
+No Kickstart ROMs, no AmigaOS and no games are included.
 
-| Ordner | Inhalt |
+## Folders on the SD card (drive "PI4000")
+
+| Folder | Contents |
 |---|---|
-| `amiga/rom` | Kickstart-ROMs, am besten benannt als `kick13.rom`, `kick20.rom`, `kick30.rom`, `kick31.rom`; AROS als `aros.rom` |
-| `amiga/adf` | Disketten-Images (`.adf`), gern in Unterordnern |
-| `amiga/config` | `A4000.uae` – die Einstellungen des Amiga (eine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hinein) |
-| `amiga/hdf` | Festplatten-Images (`.hdf`), auch einen Ordner tiefer |
-| `amiga/hdd` | Unterordner, die der Amiga als Festplatte sieht (lesen und schreiben) |
-| `amiga/startbild` | Eigenes Startbild: `start.png` oder `start.jpg` ersetzt beim Start das eingebaute Bild (passend skaliert, ohne Verzerren) |
-| `amiga/scr` | Bildschirmfotos: die Taste **Druck** speichert das HDMI-Bild als `ShotNNN.png` hierher (ohne Menü und Meldungen) |
-| `amiga/sys` | Pi4000s eigene Dateien (in `amiga/` liegen nur Ordner): |
-| `amiga/sys/bm-amiga.ini` | Menüsprache, Disketten-Turbo, Pi-Takt, Maus-Tempo, Ton (Ausgang, Stereo, Filter), Bluetooth an/aus, Willkommensfenster |
-| `amiga/sys/uhr.txt` | Die Uhr des Amiga zum letzten Ausschalten – legt Pi4000 selbst an |
-| `amiga/sys/log.txt` | Zur Fehlersuche: solange es diese Datei gibt, schreibt Pi4000 alle 5 s ein Protokoll hinein |
-| `amiga/sys/monitor.txt`, `bluetooth.txt` | Bildschirmgröße und gekoppelte Controller – legt Pi4000 selbst an |
-| `amiga/sys/wlan.txt` | WLAN an/aus, das zuletzt gewählte Netz mit Passwort und das Passwort der Netzwerkfreigabe (`smb_passwort=`, Standard `amiga`), alles im Klartext – legt Pi4000 selbst an |
-| `amiga/bt`, `amiga/wlan` | Firmware für den Funkchip des Pi (Bluetooth und WLAN), mit Lizenz |
+| `amiga/rom` | Kickstart ROMs, best named `kick13.rom`, `kick20.rom`, `kick30.rom`, `kick31.rom`; AROS as `aros.rom` |
+| `amiga/adf` | Floppy images (`.adf`), subfolders welcome |
+| `amiga/config` | `A4000.uae` – the Amiga's settings (your own WinUAE/Amiberry config can go in under this name) |
+| `amiga/hdf` | Hard disk images (`.hdf`), also one folder deeper |
+| `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write) |
+| `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
+| `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages) |
+| `amiga/sys` | Pi4000's own files (`amiga/` holds only folders): |
+| `amiga/sys/bm-amiga.ini` | Menu language, floppy turbo, Pi clock, mouse speed, sound (output, stereo, filter), Bluetooth on/off, welcome window |
+| `amiga/sys/uhr.txt` | The Amiga's clock at the last power-off – Pi4000 makes it by itself |
+| `amiga/sys/log.txt` | For troubleshooting: only while this file exists, Pi4000 collects a log and writes it into it. Make an empty file with this name to switch the log on, delete it to switch it off |
+| `amiga/sys/monitor.txt`, `bluetooth.txt` | Screen size and paired controllers – Pi4000 makes them by itself |
+| `amiga/sys/wlan.txt` | WLAN on/off, the last chosen network with its password and the password of the network share (`smb_password=`, default `amiga`), all in plain text – Pi4000 makes it by itself |
+| `amiga/bt`, `amiga/wlan` | Firmware for the Pi's radio chip (Bluetooth and WLAN), with licence |
 
-Die SD-Karte gehört allein Pi4000. Der Amiga selbst hat keinen direkten
-Zugriff darauf, er bekommt nur Disketten (und später Festplatten) gereicht.
+The SD card belongs to Pi4000 alone. The Amiga itself has no direct access to
+it; it is only handed floppies and hard disks.
 
-## Tasten
+## Keys
 
-| Taste | Funktion |
+| Key | Function |
 |---|---|
-| **F11** oder **Strg + Esc** | Einstellungen |
-| **Shift + F11** oder **Strg + Shift + Esc** | Amiga anhalten / weiter |
-| **F12** oder **Strg + Tab** | Diskettenmenü (Tasten 1–4 = DF0–DF3) |
-| **Esc** | im Menü einen Schritt zurück |
-| **Strg + beide Amiga-Tasten** (Windows-Tasten) | Amiga-Reset |
-| **Strg + linke Alt + F11** | Amiga-Reset |
-| **Strg + linke Shift + F11** oder **Strg + linke Shift + Rücktaste** | Pi komplett neu starten |
-| **Fn + F10** (Pi 400) oder **Strg + F10** | Pi ausschalten: Eingaben gesperrt, der Amiga schreibt noch zu Ende, ein Fenster in der Mitte meldet, wann der Strom aus darf |
-| **Druck** | Bildschirmfoto (PNG) nach `amiga/scr` |
+| **F11** or **Ctrl + Esc** | Settings |
+| **Shift + F11** or **Ctrl + Shift + Esc** | Pause / resume the Amiga |
+| **F12** or **Ctrl + Tab** | Floppy menu (keys 1–4 = DF0–DF3) |
+| **Esc** | One step back in the menu |
+| **Ctrl + both Amiga keys** (Windows keys) | Amiga reset |
+| **Ctrl + left Alt + F11** | Amiga reset |
+| **Ctrl + left Shift + F11** or **Ctrl + left Shift + Backspace** | Restart the whole Pi |
+| **Fn + F10** (Pi 400) or **Ctrl + F10** | Power off the Pi: input locked, the Amiga finishes writing, a window in the middle tells you when the power may go off |
+| **Print** | Screenshot (PNG) into `amiga/scr` |
 
-Tastaturen ohne F11/F12 (z. B. **Raspberry Pi 400**) nehmen die Kürzel mit der **linken Strg** + **Esc** bzw. **Tab**.
-Ohne rechte Windows-Taste (Pi 400) gibt es den Amiga-Reset im F11-Menü unter **System**.
-Alle Tasten stehen auch im F11-Menü unter **Hilfe > Tasten**.
+Keyboards without F11/F12 (e.g. the **Raspberry Pi 400**) use the shortcuts with **left Ctrl** + **Esc** or **Tab**.
+Without a right Windows key (Pi 400) the Amiga reset is in the F11 menu under **System**.
+All keys are also listed in the F11 menu under **Help > Keys**.
 
-![F11 > Hilfe > Tasten](docs/bilder/hilfe-tasten.png)
+![F11 > Help > Keys](docs/images/help-keys.png)
 
-In den Menüs: **Hoch/Runter** wählen, **Links/Rechts** ändern,
-**Enter** (oder Leertaste) öffnen/ausführen, **Rücktaste** oder **Esc** einen Schritt
-zurück (ganz oben schließt Esc das Menü), **F11**/**F12** schließen sofort.
-Gehaltene Pfeiltasten wiederholen sich.
+In the menus: **Up/Down** choose, **Left/Right** change, **Enter** (or Space)
+open/do it, **Backspace** or **Esc** one step back (at the top Esc closes the
+menu), **F11**/**F12** close at once. Held arrow keys repeat.
 
-### Einstellungen (F11)
+### Settings (F11)
 
-![F11-Menü](docs/bilder/menue-f11.png)
+![F11 menu](docs/images/menu-f11.png)
 
-| Bereich | Inhalt |
+| Area | Contents |
 |---|---|
-| System | Kickstart, CPU (immer 68040-JIT), Pi-Takt, gemessener Takt und Temperatur, Chipsatz AGA/ECS, Videonorm PAL/NTSC, Amiga-Reset |
-| Speicher | Chip-RAM, Fast-RAM (Zorro-III-Karte, 128 MB), Emu68-RAM (das RAM vom Pi, rund 880 MB) – jeweils frei / gesamt |
-| Bild | Scanlines, Form, CRT-Maske, Look, Größe, Skalierung, Helligkeit, Gamma, Flimmerfilter, Weichzeichnen (Soft H/V), HDMI-Ausgabe |
-| Laufwerke | Anzahl Diskettenlaufwerke, Disketten-Turbo, Festplatten DH0–DH3, neue Festplatte anlegen |
-| Controller | Amiga-Port, Tastenbelegung (Feuer, Feuer 2, Springen), Dauerfeuer, Tastatur-Joystick, Maus-Tempo |
-| Bluetooth | Controller suchen, koppeln, gekoppelte anzeigen |
-| WLAN | An/Aus, Netzwerk (Enter: Liste der Netze, dann Passwort), Status, Adresse der Dateiseite, Netzwerkfreigabe und ihr Passwort |
-| Ton | Ton-Ausgang (HDMI, Klinke, USB-Soundkarte), Lautstärke, Stereo, Audiofilter, Tonkanäle |
-| Menü | Sprache Deutsch / English |
+| System | Kickstart, CPU (always 68040 JIT), Pi clock, measured clock and temperature, chipset AGA/ECS, video standard PAL/NTSC, Amiga reset |
+| Memory | Chip RAM, Fast RAM (Zorro III card, 128 MB), Emu68 RAM (the Pi's RAM, about 880 MB) – each free / total |
+| Display | Scanlines, shape, CRT mask, look, size, scale, brightness, gamma, flicker fixer, softening (Soft H/V), HDMI output |
+| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, make a new hard disk |
+| Controller | Amiga port, button mapping (fire, fire 2, jump), autofire, keyboard joystick, mouse speed |
+| Bluetooth | Search for controllers, pair, show paired ones |
+| WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |
+| Sound | Sound output (HDMI, jack, USB sound card), volume, stereo, audio filter, sound channels |
+| Menu | Language English / Deutsch |
 
-Darunter die Aktionen:
+![F11 > WLAN](docs/images/menu-wlan.png)
 
-- **Speichern** – schreibt alles in die `A4000.uae`. Bei Änderungen an
-  Kickstart, Chipsatz, Videonorm oder RAM startet der Pi danach neu (im Menü
-  steht dann „+ NEUSTART“).
-- **Standard** – setzt die Einstellungen auf den Auslieferungszustand zurück
-- **Neustart** – startet ohne zu speichern neu
-- **Schließen**
+Below them, the actions:
 
-### Disketten (F12)
+- **Save** – writes everything into `A4000.uae`. After changes to Kickstart,
+  chipset, video standard or RAM the Pi restarts afterwards (the menu then
+  shows "+ restart").
+- **Defaults** – resets the settings to the shipped state
+- **Restart** – restarts without saving
+- **Close**
 
-![F12-Diskettenmenü](docs/bilder/menue-f12.png)
+### Floppies (F12)
 
-Links/Rechts wählt **DF0**, **DF1** oder **RESET**, Hoch/Runter das Image,
-Enter legt ein bzw. öffnet einen Ordner, die Rücktaste geht einen Ordner
-zurück. Beim Speichern (F11) merkt sich Pi4000, was in den Laufwerken liegt.
+![F12 floppy menu](docs/images/menu-f12.png)
 
-## Die Konfiguration (A4000.uae)
+Left/Right chooses **DF0**, **DF1** or **RESET**, Up/Down the image, Enter
+inserts it or opens a folder, Backspace goes one folder up. When saving (F11)
+Pi4000 remembers what is in the drives.
 
-Die Einstellungen liegen in `amiga/config/A4000.uae`, im selben Format wie bei
-WinUAE und Amiberry. Eine eigene Config kann man unter diesem Namen dort
-ablegen. Pi4000 wertet diese Einträge aus:
+## The configuration (A4000.uae)
 
-| Eintrag | Bedeutung |
+The settings live in `amiga/config/A4000.uae`, in the same format as WinUAE and
+Amiberry. You can put your own config there under this name. Pi4000 reads
+these entries:
+
+| Entry | Meaning |
 |---|---|
-| `kickstart_rom_file` | Datei in `amiga/rom` (`kick31`, `kick13` … oder voller Name; auch WinUAE-Pfade wie `C:\…\kick40068.A1200`). Leer = Kickstart 3.1, `:AROS` = AROS |
-| `chipset` | `aga` oder `ecs` (`ocs`, `ecs_agnus`, `ecs_denise` laufen als ECS) |
+| `kickstart_rom_file` | File in `amiga/rom` (`kick31`, `kick13` … or the full name; also WinUAE paths like `C:\…\kick40068.A1200`). Empty = Kickstart 3.1, `:AROS` = AROS |
+| `chipset` | `aga` or `ecs` (`ocs`, `ecs_agnus`, `ecs_denise` run as ECS) |
 | `ntsc` | `false` = PAL (50 Hz), `true` = NTSC (60 Hz) |
 | `chipmem_size` | `1` = 512 KB, `2` = 1 MB, `4` = 2 MB |
-| `bogomem_size` | Slow-RAM wird dem Chip-RAM zugeschlagen |
-| `z3mem_size` | Zorro-III-Fast-RAM in MB (0, 16, 32, 64, 128); `fastmem_size` wird hierauf abgebildet |
-| `floppy0`, `floppy1` | Diskette, die beim Start eingelegt wird |
-| `bm_*` | Display-Einstellungen (werden beim Speichern geschrieben) |
+| `bogomem_size` | Slow RAM is added to the Chip RAM |
+| `z3mem_size` | Zorro III Fast RAM in MB (0, 16, 32, 64, 128); `fastmem_size` is mapped onto it |
+| `floppy0`, `floppy1` | Floppy inserted at the start |
+| `bm_*` | Display settings (written when saving) |
 
-Die CPU ist immer der 68040-JIT von Emu68, `cpu_*`-Einträge werden ignoriert.
-Alle übrigen Zeilen bleiben beim Speichern unverändert erhalten. Ältere Spiele,
-die einen langsamen 68000 erwarten, startet man über WHDLoad.
+The CPU is always Emu68's 68040 JIT; `cpu_*` entries are ignored. All other
+lines stay unchanged when saving. Older games that expect a slow 68000 are best
+started through WHDLoad.
 
-## Bild
+## Display
 
-Die HDMI-Ausgabe richtet sich automatisch nach dem Monitor. Der erste Start
-nimmt, was der Monitor selbst als Standard meldet, so wie der Pi ohne Karte:
-jeder Monitor zeigt ein Bild, auch über einen HDMI-DVI-Adapter. Danach wählt
-Pi4000 720p mit 50 Hz (bei NTSC 60 Hz), wenn der Monitor es selbst anbietet,
-sonst 576p (480p). Bietet er keins an, wie viele ältere PC-Monitore, bleibt
-sein eigener Standard, höchstens in 720p-Größe. Im F11-Menü unter Bild →
-HDMI-Ausgabe lassen sich auch 720p, 1080p oder die Auflösung des Monitors fest
-wählen (Neustart). PAL ist immer 50 Hz, NTSC immer
-60 Hz (PAL hat genau 49,92 Bilder/s: etwa alle 12 Sekunden wird ein Bild
-doppelt gezeigt, dafür ändert sich das HDMI-Timing nie). Die Videonorm lässt sich im F11-Menü (System)
-sofort umschalten (bei 720p und 1080p): das HDMI-Bild wechselt ohne Neustart auf 50 bzw. 60 Hz,
-der Monitor synchronisiert sich kurz neu, und der Amiga startet in der neuen
-Norm neu (Reset). Mit **Speichern** bleibt die Wahl auch nach dem nächsten
-Einschalten. Bei 576p/480p, „Monitor-Auflösung“ und „Automatisch (Monitor)“
-braucht der Wechsel einen Neustart. Monitore, die das 16:9-Signal auf 4:3 oder 5:4 stauchen,
-werden über ihre EDID erkannt und das Bild entsprechend breiter gezeichnet.
-Bleibt ein Monitor dunkel, lässt sich in der `config.txt` `pi4000_hdmi=auto`,
-`hdmi_group=0` eintragen: dann gilt der Standard des Monitors.
+The HDMI output adapts to the monitor by itself. The first start takes what the
+monitor itself reports as its default, just like the Pi without a card: every
+monitor shows a picture, also through an HDMI-DVI adapter. After that Pi4000
+picks 720p at 50 Hz (60 Hz with NTSC) if the monitor offers it, otherwise 576p
+(480p). If it offers none, like many older PC monitors, its own default stays,
+at most in 720p size. In the F11 menu under Display → HDMI output, 720p, 1080p
+or the monitor's resolution can also be fixed (restart). PAL is always 50 Hz,
+NTSC always 60 Hz (PAL has exactly 49.92 frames/s: about every 12 seconds one
+frame is shown twice, in return the HDMI timing never changes). The video
+standard can be switched at once in the F11 menu (System) with 720p and 1080p:
+the HDMI picture changes to 50 or 60 Hz without a restart, the monitor
+resyncs briefly, and the Amiga restarts in the new standard (reset). With
+**Save** the choice stays after the next power-on as well. With 576p/480p,
+"monitor resolution" and "automatic (monitor)" the change needs a restart.
+Monitors that squeeze the 16:9 signal to 4:3 or 5:4 are recognised by their EDID
+and the picture is drawn correspondingly wider. If a monitor stays dark, put
+`pi4000_hdmi=auto`, `hdmi_group=0` into `config.txt`: then the monitor's
+default applies.
 
 ## Hardware
 
-- **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – volle Unterstützung, Ton auch über
-  die Klinke
-- **Raspberry Pi 4 / 400** – eigener Kernel (wird automatisch gewählt): SD-Karte,
-  USB-Tastatur und -Maus, Bluetooth-Controller, HDMI-Ton und USB-Soundkarte;
-  USB-Gamepads und USB-Sticks sind dort noch nicht getestet
+- **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – full support, sound also over the
+  headphone jack
+- **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
+  USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound and USB sound
+  cards; USB gamepads and USB sticks are not tested there yet
 
-## Stand
+## Status
 
-Was sich in jeder Version geändert hat: [docs/AENDERUNGEN.md](docs/AENDERUNGEN.md)
+What changed in each version: [docs/CHANGELOG.md](docs/CHANGELOG.md)
 
-Pi4000 ist in Entwicklung. Bekannte Einschränkungen stehen in
+Pi4000 is in development. Known limitations are listed in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
-## Selbst bauen
+## Building it yourself
 
-Benötigt werden ein AArch64-Cross-Compiler (`aarch64-linux-gnu-gcc`),
-`cmake`, `mtools`, `parted` und `dosfstools`.
+You need an AArch64 cross compiler (`aarch64-linux-gnu-gcc`), `cmake`,
+`mtools`, `parted` and `dosfstools`.
 
 ```sh
-PI=3 scripts/build-kernel.sh                         # Kernel für Pi 3 / Zero 2 W
-PI=4 scripts/build-kernel.sh                         # Kernel für Pi 4 / 400
-scripts/build-initramfs.sh work/amiga/rom/kick31.rom # eingebautes Standard-ROM
-scripts/make-image.sh                                # SD-Image nach work/out/
+PI=3 scripts/build-kernel.sh                         # kernel for Pi 3 / Zero 2 W
+PI=4 scripts/build-kernel.sh                         # kernel for Pi 4 / 400
+scripts/build-initramfs.sh work/amiga/rom/kick31.rom # built-in default ROM
+scripts/make-image.sh                                # SD image into work/out/
 ```
 
-Die Standard-Konfiguration steht in `image/config/A4000.uae`; sie wird beim
-Bauen zusätzlich in den Kernel eingebettet (`scripts/gen-default-cfg.py`), die
-Versionsnummer kommt aus `VERSION`.
-Die Bilder dieser Seite erzeugt `tools/render-doc-bilder.py`.
+The default configuration is in `image/config/A4000.uae`; when building it is
+also embedded into the kernel (`scripts/gen-default-cfg.py`), the version number
+comes from `VERSION`. The menu pictures on this page come from
+`tools/tests/osd/run_osd_preview.sh`, the boot picture from `tools/mklogo_boing.py`.
 
-## Herkunft, Dank und Lizenzen
+## Origins, thanks and licences
 
-Pi4000 steht auf den Schultern dieser Projekte:
+Pi4000 stands on the shoulders of these projects:
 
-- **Emu68** – Michal Schulz und Mitwirkende (68k-JIT, MPL-2.0)
-- **AGA-Storm** (früher AGA-PiStorm) – Astair86 und Mitwirkende
-  (virtueller AGA-Chipsatz, GPL-2.0-only)
-- **PiStorm** – Claude Schwarz und Mitwirkende
-- **UAE / WinUAE** – Bernd Schmidt, Toni Wilen und die UAE-Autoren
-- **TinyUSB** – Ha Thach und Mitwirkende (USB, MIT)
-- **EMU68AGA Bare Metal** – Future Retro Fusion (Bare-Metal-Integration)
+- **Emu68** – Michal Schulz and contributors (68k JIT, MPL-2.0)
+- **AGA-Storm** (formerly AGA-PiStorm) – Astair86 and contributors
+  (virtual AGA chipset, GPL-2.0-only)
+- **PiStorm** – Claude Schwarz and contributors
+- **UAE / WinUAE** – Bernd Schmidt, Toni Wilen and the UAE authors
+- **TinyUSB** – Ha Thach and contributors (USB, MIT)
+- **EMU68AGA Bare Metal** – Future Retro Fusion (bare-metal integration)
 
-Bitte unterstützt die Originalprojekte direkt:
+Please support the original projects directly:
 [AGA-Storm](https://astair86.itch.io/aga-storm) ·
 [Emu68](https://github.com/michalsc/Emu68) ·
 [Emu68-tools](https://github.com/michalsc/Emu68-tools)
 
-Besonderer Dank an **Gennaro gtv3000** für Kernel- und Joypad-Tests während
-der EMU68AGA-Entwicklung.
+Special thanks to **Gennaro gtv3000** for kernel and joypad tests during the
+EMU68AGA development.
 
-Alle Lizenzen und Hinweise der Originalprojekte bleiben erhalten: siehe
+All licences and notices of the original projects are kept: see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE-FRF.md](LICENSE-FRF.md),
-`machine/COPYING`, `machine/MPL-2.0.txt` und die Kopfzeilen der Quelldateien.
-Auch ein Hobbyprojekt muss diese Lizenzpflichten bei der Weitergabe erfüllen.
+`machine/COPYING`, `machine/MPL-2.0.txt` and the headers of the source files.
+Even a hobby project has to meet these licence duties when passing it on.

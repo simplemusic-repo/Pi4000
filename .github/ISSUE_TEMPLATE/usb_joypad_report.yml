@@ -1,69 +1,69 @@
-name: USB-Controller / Eingabe
-description: Verhalten von Controller, Tastatur oder Maus melden
+name: USB controller / input
+description: Report how a controller, keyboard or mouse behaves
 title: "[USB] "
 labels: ["usb", "input"]
 body:
   - type: markdown
     attributes:
       value: |
-        USB-Verhalten hängt stark vom Gerät ab. Bitte das genaue Gerät angeben und was funktioniert bzw. nicht funktioniert.
+        USB behaviour depends a lot on the device. Please name the exact device and what works and what does not.
   - type: input
     id: version
     attributes:
-      label: BM-Amiga-Version
-      description: Image-Name oder Commit.
+      label: Pi4000 version
+      description: Image name or commit.
     validations:
       required: true
   - type: input
     id: controller
     attributes:
-      label: Gerät
-      placeholder: Nintendo Switch Pro Controller / USB-Pad / Tastaturmodell
+      label: Device
+      placeholder: Nintendo Switch Pro Controller / USB pad / keyboard model
     validations:
       required: true
   - type: input
     id: vidpid
     attributes:
       label: USB-VID:PID
-      description: Falls bekannt, z. B. 057E:2009.
+      description: If known, e.g. 057E:2009.
       placeholder: 057E:2009
   - type: dropdown
     id: connection
     attributes:
-      label: Anschluss
+      label: Connection
       options:
-        - Direkt per USB
-        - Über USB-Hub
-        - Funk-Empfänger
-        - Anders
+        - Directly by USB
+        - Through a USB hub
+        - Wireless receiver
+        - Other
     validations:
       required: true
   - type: textarea
     id: working
     attributes:
-      label: Was funktioniert?
-      placeholder: Steuerkreuz, Analogstick, Feuer 1, Feuer 2, Tastatur, Maus …
+      label: What works?
+      placeholder: D-pad, analog stick, fire 1, fire 2, keyboard, mouse …
     validations:
       required: true
   - type: textarea
     id: broken
     attributes:
-      label: Was funktioniert nicht?
-      placeholder: Alle Tasten sind Feuer 1, zweite Taste fehlt, Tasten wiederholen sich …
+      label: What does not work?
+      placeholder: All buttons are fire 1, second button missing, buttons repeat …
     validations:
       required: true
   - type: textarea
     id: mapping
     attributes:
-      label: Beobachtete Belegung
+      label: Observed mapping
       placeholder: |
-        Taste A -> Feuer 1
-        Taste B -> Feuer 2
-        Steuerkreuz -> Joystick
+        Button A -> fire 1
+        Button B -> fire 2
+        D-pad -> joystick
   - type: checkboxes
     id: test
     attributes:
-      label: Bestätigung
+      label: Confirmation
       options:
-        - label: Auf einem echten Raspberry Pi getestet.
+        - label: Tested on a real Raspberry Pi.
           required: true

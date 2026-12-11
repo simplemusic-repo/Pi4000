@@ -1,5 +1,6 @@
-# Release-Texte
+# Release notes
 
-Ein Text pro Version (`vX.XX.md`), fertig zum Kopieren in ein GitHub-Release.
-Jeder Text enthält das Neue der Version und die Installation. Die Liste aller
-Änderungen steht in [docs/AENDERUNGEN.md](../docs/AENDERUNGEN.md).
+One text per version (`vX.XX.md`), ready to copy into a GitHub release. Each
+text holds what is new in that version and the installation. Release notes
+from v1.30 on are in English, older ones in German. The list of all changes is
+in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
