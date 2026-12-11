@@ -366,6 +366,29 @@ static uint32_t with_kernel(void)
 
 static int log_force;
 void bm_log_service(void);
+
+/* write only what changed since the last time. Before, the whole file
+   (up to 1 MB) was cut to nothing and written anew every 5 s: with a long
+   log that held core 2 (WLAN, Bluetooth, the file system lock) for seconds -
+   the mouse stood still every 5 s, Bluetooth lost reports, the Amiga's own
+   hard disk waited. The protocol at the front only grows, so in the end
+   just the tail goes to the card. */
+static char *prev;
+static uint32_t prev_len;
+static int log_write(bm_file_t *f, const char *data, uint32_t len)
+{
+    if (!prev) prev = tlsf_malloc(tlsf, TXT_CAP + 2u * 65536u + 16384u + 512u);
+    if (!prev) return bm_fat_rewrite(f, data, len);
+    uint32_t m = len < prev_len ? len : prev_len, d = 0;
+    while (d < m && data[d] == prev[d]) d++;
+    if (d == len && len == prev_len) return 0;                 /* nothing new */
+    d &= ~511u;                                                /* whole sectors */
+    int r = bm_fat_write_at(f, d, data + d, len - d);
+    if (!r && f->size > len) r = bm_fat_truncate(f, len);
+    if (!r) { memcpy(prev + d, data + d, len - d); prev_len = len; }
+    else prev_len = 0;                                         /* next time: all of it */
+    return r;
+}
 /* core 2, before switching off: write the file now */
 void bm_log_flush(void) { log_force = 1; bm_log_service(); }
 
@@ -410,9 +433,10 @@ void bm_log_service(void)
     }
     if (t >= next_write || log_force) {
         log_force = 0;
-        next_write = t + hz * 5u;
+        /* every 5 s in the first two minutes, then every 10 s */
+        next_write = t + hz * (t - t0 < hz * 120u ? 5u : 10u);
         drain();
         uint32_t n = with_kernel();
-        if (bm_fat_rewrite(&f, out ? out : txt, out ? n : txt_len) != 0) state = -1;
+        if (log_write(&f, out ? out : txt, out ? n : txt_len) != 0) state = -1;
     }
 }
