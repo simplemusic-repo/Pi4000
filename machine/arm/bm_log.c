@@ -19,7 +19,7 @@
 /* 1 while WLAN is being tested (v1.28): amiga/sys/log.txt is written on
    every start without making the file first. 0 for the release. */
 #ifndef BM_LOG_AUTO
-#define BM_LOG_AUTO 1
+#define BM_LOG_AUTO 0
 #endif
 
 #define EV_N     4096u               /* power of two */
