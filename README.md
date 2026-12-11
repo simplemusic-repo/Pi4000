@@ -1,5 +1,8 @@
 # Pi4000
 
+Achtung: Nach dem erstmaligen Einrichten bitte aus dem Verzeichnis "sys" die log.txt löschen, diese sollte nur 
+zu Testzwecken enthalten sein. Beim nächsten Release werde ich diesen Fehler korrigieren.
+
 > **Ruckeln Spiele beim Scrollen?** Ab Werk übernimmt Pi4000 die Auflösung, die
 > dein Monitor am liebsten hat – oft mit 60 Hz. Für butterweiches Scrollen
 > wie am echten Amiga (PAL, 50 Hz): **F11 → Bild → HDMI-Ausgabe** auf **720p**
