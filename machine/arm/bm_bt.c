@@ -421,7 +421,7 @@ static void keys_save(void)
 {
     static char t[2048];
     int n = 0;
-    const char *hd = "# Pi4000 Bluetooth: gekoppelte Geraete (Adresse Schluessel Typ Name)\r\n";
+    const char *hd = "# Pi4000 Bluetooth: paired devices (address key type name)\r\n";
     while (*hd) t[n++] = *hd++;
     for (int i = 0; i < nkeys; i++) {
         lkey_t *k = &keys[i];

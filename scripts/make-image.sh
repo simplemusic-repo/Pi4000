@@ -233,19 +233,19 @@ if true; then
         mmd -i "$D" ::pi4000 ::pi4000/daten
     fi
     mmd -i "$D" "$R/amiga" 2>/dev/null || true
-    for subdir in rom adf config hdf hdd startbild scr; do
+    for subdir in rom adf config hdf hdd splash scr; do
         mmd -i "$D" "$R/amiga/$subdir" 2>/dev/null || true
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
     TMPI=$(mktemp -d)
-    printf 'Kickstart-ROMs, benannt als kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS (frei, schon dabei): aros-rom.bin + aros-ext.bin\r\nOhne eigenes ROM startet AROS.\r\n' > "$TMPI/rom.txt"
-    printf 'Disketten-Images (.adf)\r\n' > "$TMPI/adf.txt"
-    printf 'A4000.uae: die Einstellungen des Amiga (68040, AGA).\r\nEine eigene WinUAE-/Amiberry-Config kann unter diesem Namen hierher.\r\n' > "$TMPI/config.txt"
-    printf 'Festplatten-Images (.hdf)\r\n' > "$TMPI/hdf.txt"
-    printf 'Ordner, die der Amiga als Festplatte sieht: hier einen Ordner anlegen.\r\n' > "$TMPI/hdd.txt"
-    printf 'Eigenes Startbild: start.png oder start.jpg hier ablegen.\r\nEs ersetzt beim Start das eingebaute Bild und wird passend\r\nauf den Bildschirm skaliert (ohne Verzerren). Bild loeschen = wieder\r\ndas eingebaute Startbild. Hoechstens 16 Megapixel.\r\n' > "$TMPI/startbild.txt"
-    printf 'Bildschirmfotos: die Taste Druck speichert das Bild auf HDMI\r\nals ShotNNN.png hierher (ohne Menue und Meldungen).\r\n' > "$TMPI/scr.txt"
-    for subdir in rom adf config hdf hdd startbild scr; do
+    printf 'Kickstart ROMs, named kick13.rom, kick20.rom, kick30.rom, kick31.rom ...\r\nAROS (free, already here): aros-rom.bin + aros-ext.bin\r\nWithout your own ROM, AROS starts.\r\n' > "$TMPI/rom.txt"
+    printf 'Floppy images (.adf)\r\n' > "$TMPI/adf.txt"
+    printf 'A4000.uae: the Amiga'"'"'s settings (68040, AGA).\r\nYour own WinUAE/Amiberry config can go here under this name.\r\n' > "$TMPI/config.txt"
+    printf 'Hard disk images (.hdf)\r\n' > "$TMPI/hdf.txt"
+    printf 'Folders the Amiga sees as hard disks: make a folder here.\r\n' > "$TMPI/hdd.txt"
+    printf 'Your own start picture: put start.png or start.jpg here.\r\nIt replaces the built-in picture at the start and is scaled\r\nto the screen (without distortion). Delete it to get the\r\nbuilt-in picture back. 16 megapixels at most.\r\n' > "$TMPI/splash.txt"
+    printf 'Screenshots: the Print key saves the HDMI picture here\r\nas ShotNNN.png (without menu and messages).\r\n' > "$TMPI/scr.txt"
+    for subdir in rom adf config hdf hdd splash scr; do
         mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"

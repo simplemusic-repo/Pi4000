@@ -201,7 +201,7 @@ def _draw_text_banner(draw, img):
     except:
         font_small = ImageFont.load_default()
 
-    draw.text((8, H - 15), "Emu68 AGA · Amiga in deiner Tasche", font=font_small, fill=(100, 160, 100))
+    draw.text((8, H - 15), "Emu68 AGA · Amiga in your pocket", font=font_small, fill=(100, 160, 100))
     draw.text((W - 100, H - 15), "Pi 3 / 4", font=font_small, fill=(100, 100, 160))
 
 

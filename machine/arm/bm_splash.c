@@ -1,6 +1,6 @@
 /* bm_splash.c — Pi4000: the user's own start picture.
  *
- * If amiga/startbild/ on the data partition holds start.png / start.jpg
+ * If amiga/splash/ (older cards: amiga/startbild/) on the data partition holds start.png / start.jpg
  * (or any other .png/.jpg/.jpeg), that picture is shown at boot instead of
  * the built-in Boing ball. It is scaled to fit the screen without
  * distortion, centred on black. Anything that goes wrong (no file, too big,
@@ -262,7 +262,9 @@ int bm_splash_user(uint16_t *fb, uint32_t W, uint32_t H, uint32_t pitch,
     if (!bm_osd_sd_ok()) return -1;
     struct sp_find s;
     memset(&s, 0, sizeof s);
-    bm_fat_list("amiga/startbild", sp_cb, &s);
+    const char *dir = "amiga/splash";                /* v1.28; the German name still works */
+    bm_fat_list(dir, sp_cb, &s);
+    if (!s.rank) { dir = "amiga/startbild"; bm_fat_list(dir, sp_cb, &s); }
     if (!s.rank) return -1;
     if (s.best.size > SP_MAX_FILE) {
         kprintf("[SPLASH] %s: file too big\n", s.best.name);
@@ -272,7 +274,7 @@ int bm_splash_user(uint16_t *fb, uint32_t W, uint32_t H, uint32_t pitch,
     if (!buf) return -4;
     int rc = -5;
     if (bm_fat_read(&s.best, buf, s.best.size) == (int)s.best.size) {
-        kprintf("[SPLASH] amiga/startbild/%s\n", s.best.name);
+        kprintf("[SPLASH] %s/%s\n", dir, s.best.name);
         rc = bm_splash_render(buf, s.best.size, fb, W, H, pitch, par_n, par_d);
     }
     sp_free(buf);

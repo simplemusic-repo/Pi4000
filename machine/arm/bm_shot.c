@@ -15,6 +15,7 @@
 extern void *tlsf;
 extern int aga_shot_grab(uint8_t **rgb, int *w, int *h);    /* aga_hvs.c, core 2 */
 extern void aga_osd_toast(const char *a, const char *b);
+extern int bm_osd_lang_en(void);
 
 static volatile int shot_req;
 void bm_shot_request(void) { __atomic_store_n(&shot_req, 1, __ATOMIC_RELEASE); }
@@ -36,7 +37,7 @@ void bm_shot_service(void)                 /* core 2 */
     if (!__atomic_exchange_n(&shot_req, 0, __ATOMIC_ACQ_REL)) return;
     uint8_t *rgb = 0;
     int w = 0, h = 0;
-    if (aga_shot_grab(&rgb, &w, &h) || !rgb) { aga_osd_toast("Bildschirmfoto: kein Bild", 0); return; }
+    if (aga_shot_grab(&rgb, &w, &h) || !rgb) { aga_osd_toast(bm_osd_lang_en() ? "Screenshot: no picture" : "Bildschirmfoto: kein Bild", 0); return; }
     /* filter byte 0 before each line */
     /* zlib stream of stored (uncompressed) deflate blocks: no compressor
        in the kernel, and the card has the room */
@@ -91,5 +92,5 @@ void bm_shot_service(void)                 /* core 2 */
     if (png) tlsf_free(tlsf, png);
     tlsf_free(tlsf, rgb);
     kprintf("[SHOT] %dx%d %s %s\n", w, h, name, ok ? "gespeichert" : "FEHLER");
-    aga_osd_toast(ok ? "Bildschirmfoto: " : "Bildschirmfoto: Fehler", ok ? name : 0);
+    aga_osd_toast(bm_osd_lang_en() ? (ok ? "Screenshot: " : "Screenshot: error") : (ok ? "Bildschirmfoto: " : "Bildschirmfoto: Fehler"), ok ? name : 0);
 }

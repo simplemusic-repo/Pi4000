@@ -50,8 +50,12 @@ static uint32_t now_us(void)
 
 /* type: 1 USB key change, 2 menu/Amiga took the code, 3 menu repeat step,
          4 keyboard report, 5 menu opened/closed */
+/* 1 only while amiga/sys/log.txt exists: without the file nothing is
+   collected, nothing is made, nothing is written */
+static volatile int log_on;
 void bm_log_ev(int type, int code, int aux, uint32_t val)
 {
+    if (!log_on) return;
     uint32_t i = __atomic_load_n(&ev_wr, __ATOMIC_ACQUIRE);
     do {    /* claim a slot only if there is room: no gaps for core 2 to wait on */
         if (i - __atomic_load_n(&ev_rd, __ATOMIC_ACQUIRE) >= EV_N) { ev_lost++; return; }
@@ -420,6 +424,7 @@ void bm_log_service(void)
         }
         txt = tlsf_malloc(tlsf, TXT_CAP);
         if (!txt) { state = -1; return; }
+        log_on = 1;
         txt_len = 0;
         put("Pi4000 v" BM_VERSION " - Tastatur-Protokoll (Zeit in Sekunden seit Start)\r\n");
         put("USB = was die Tastatur meldet, MENUE/AMIGA = wann es dort ankam\r\n\r\n");
@@ -435,6 +440,13 @@ void bm_log_service(void)
         log_force = 0;
         /* every 5 s in the first two minutes, then every 10 s */
         next_write = t + hz * (t - t0 < hz * 120u ? 5u : 10u);
+        /* the file deleted meanwhile (share, file page): stop, never write
+           into clusters that are no longer the log's */
+        {   bm_file_t g;
+            if (bm_fat_find("amiga/sys/log.txt", &g) || g.is_dir || g.dirent_lba != f.dirent_lba) {
+                log_on = 0; state = -1; kprintf("[LOG] amiga/sys/log.txt gone - log off\n"); return;
+            }
+        }
         drain();
         uint32_t n = with_kernel();
         if (log_write(&f, out ? out : txt, out ? n : txt_len) != 0) state = -1;

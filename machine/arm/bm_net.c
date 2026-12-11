@@ -300,18 +300,19 @@ static void cfg_load(void)
         p = *e ? e + 1 : e;
         *e = 0;
         if (e > l && e[-1] == '\r') e[-1] = 0;
-        if (!strncmp(l, "an=", 3)) cfg_on = l[3] == '1' || l[3] == 'j' || l[3] == 'y';
+        /* English keys (v1.28) and the older German ones */
+        if (!strncmp(l, "on=", 3) || !strncmp(l, "an=", 3)) cfg_on = l[3] == '1' || l[3] == 'j' || l[3] == 'y';
         else if (!strncmp(l, "ssid=", 5)) { int i = 0; while (l[5 + i] && i < 32) { cfg_ssid[i] = l[5 + i]; i++; } cfg_ssid[i] = 0; }
-        else if (!strncmp(l, "passwort=", 9)) { int i = 0; while (l[9 + i] && i < 64) { cfg_pw[i] = l[9 + i]; i++; } cfg_pw[i] = 0; }
-        else if (!strncmp(l, "smb_passwort=", 13) && l[13]) { int i = 0; while (l[13 + i] && i < 64) { cfg_smbpw[i] = l[13 + i]; i++; } cfg_smbpw[i] = 0; }
+        else if (!strncmp(l, "password=", 9) || !strncmp(l, "passwort=", 9)) { int i = 0; while (l[9 + i] && i < 64) { cfg_pw[i] = l[9 + i]; i++; } cfg_pw[i] = 0; }
+        else if ((!strncmp(l, "smb_password=", 13) || !strncmp(l, "smb_passwort=", 13)) && l[13]) { int i = 0; while (l[13 + i] && i < 64) { cfg_smbpw[i] = l[13 + i]; i++; } cfg_smbpw[i] = 0; }
     }
 }
 static void cfg_write(void)
 {
     char b[384];
     int n = 0;
-    const char *parts[] = { "an=", cfg_on > 0 ? "1" : "0", "\r\nssid=", cfg_ssid, "\r\npasswort=", cfg_pw,
-                            "\r\nsmb_passwort=", cfg_smbpw, "\r\n" };
+    const char *parts[] = { "on=", cfg_on > 0 ? "1" : "0", "\r\nssid=", cfg_ssid, "\r\npassword=", cfg_pw,
+                            "\r\nsmb_password=", cfg_smbpw, "\r\n" };
     for (unsigned k = 0; k < sizeof parts / sizeof parts[0]; k++)
         for (const char *s = parts[k]; *s && n < (int)sizeof b - 1; s++) b[n++] = *s;
     bm_file_t f;

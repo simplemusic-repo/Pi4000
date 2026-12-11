@@ -73,7 +73,7 @@ static int    ncfg, cur_cfg = -1, sel_cfg = -1;
 static rom_t  roms[ROM_MAX];
 static int    nrom, aros_idx = -1, aros_pair_ext = -1;
 static msys_t  msys, msys_boot;   /* edited / what this boot runs with */
-static int    lang_en;
+static int    lang_en = 1;              /* English unless bm-amiga.ini says lang=de */
 static int    pause_on = 1;     /* Amiga stands still while a menu is open */
 /* Pi4000: controller (like BMCA's): which USB pad button is what. Button
    numbers are 1.. (the pad's own numbering, bit n-1), 0 = none. Autofire:
@@ -717,7 +717,7 @@ static void card_load(void)
         bm_free(ini);
         char c[64];
         kv_get(ini_text, "lang", c, sizeof c);
-        lang_en = ieq(c, "en");
+        lang_en = !ieq(c, "de");
         kv_get(ini_text, "pause", c, sizeof c);
         if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
         kv_get(ini_text, "audio", c, sizeof c);
@@ -1219,9 +1219,9 @@ int bm_flp_new_blank(void)
     put32(r + 12, 72);                                     /* hash table size */
     put32(r + 0x138, 0xFFFFFFFFu);                         /* bitmap valid */
     put32(r + 0x13C, 881);                                 /* bitmap block */
-    const char *vn = "Leer";
-    r[0x1B0] = 4;
-    for (int i = 0; i < 4; i++) r[0x1B1 + i] = (uint8_t)vn[i];
+    const char *vn = lang_en ? "Empty" : "Leer";
+    r[0x1B0] = (uint8_t)strlen(vn);
+    for (int i = 0; vn[i]; i++) r[0x1B1 + i] = (uint8_t)vn[i];
     put32(r + 0x1FC, 1);                                   /* ST_ROOT */
     block_sum(r, 20);
     uint8_t *b = d + 881u * 512u;                          /* bitmap: blocks 2..1759, 1 = free */
@@ -1237,7 +1237,7 @@ int bm_flp_new_blank(void)
     int n = 1;
     for (; n < 1000; n++) {
         char *q = name;
-        const char *t = "Leer";
+        const char *t = lang_en ? "Empty" : "Leer";
         while (*t) *q++ = *t++;
         q = itoa_s(q, n);
         t = ".adf"; while (*t) *q++ = *t++;

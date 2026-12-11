@@ -11,42 +11,42 @@ hdmi_force_hotplug=1
 gpu_mem=32
 temp_soft_limit=70
 
-# HDMI-Ausgabe (Pi4000 v1.20): Automatisch, höchstens 720p. Der erste
-# Start nimmt, was der Monitor selbst als Standard meldet (wie der Pi ohne
-# Karte) - jeder Monitor zeigt so ein Bild, auch über DVI. Danach wählt
-# Pi4000 720p mit 50 Hz (PAL) bzw. 60 Hz (NTSC), wenn der Monitor es selbst
-# anbietet, sonst 576p/480p; bietet er keins an, bleibt sein Standard.
-# Im F11-Menü (Bild, HDMI-Ausgabe) lassen sich auch 720p, 1080p oder die
-# Auflösung des Monitors fest wählen (pi4000_hdmi).
-# hdmi_pixel_freq_limit: Automatisch 75 MHz (höchstens 720p), fest
-# gewählt 162 MHz (höchstens 1080p - 4K schafft Pi4000 nicht).
+# HDMI output (Pi4000 v1.20): automatic, at most 720p. The first start
+# takes what the monitor itself reports as its default (like the Pi without
+# a card) - every monitor shows that picture, over DVI too. After that
+# Pi4000 picks 720p at 50 Hz (PAL) or 60 Hz (NTSC) if the monitor offers
+# it, else 576p/480p; if it offers none, its default stays.
+# In the F11 menu (Display, HDMI output) 720p, 1080p or the monitor's own
+# resolution can also be fixed (pi4000_hdmi).
+# hdmi_pixel_freq_limit: automatic 75 MHz (at most 720p), fixed
+# 162 MHz (at most 1080p - Pi4000 cannot do 4K).
 #   1080p 50 Hz: hdmi_group=1 hdmi_mode=31   720p 50 Hz: hdmi_group=1 hdmi_mode=19
 pi4000_hdmi=auto
 hdmi_pixel_freq_limit=75000000
 hdmi_group=0
 hdmi_mode=0
 
-# Kickstart ROM (+ optionale Boot-ADF) als initramfs an Emu68 übergeben.
-# Erstellt mit: scripts/build-initramfs.sh
-# Pfad: work/build/initramfs (wird von make-image.sh als initramfs kopiert)
+# Kickstart ROM (+ optional boot ADF) handed to Emu68 as initramfs.
+# Made by: scripts/build-initramfs.sh
+# Path: work/build/initramfs (make-image.sh copies it as initramfs)
 initramfs initramfs
 
-# Kein dtoverlay=sdhc: der Amiga bekommt keinen direkten Zugriff auf die
-# SD-Karte. Disketten/Festplatten liefert der Pi4000-Kernel aus amiga/.
+# No dtoverlay=sdhc: the Amiga gets no direct access to the SD card.
+# Floppies and hard disks come from the Pi4000 kernel, out of amiga/.
 
 
-# DF0 Auswahl (wird in make-image.sh aus image/floppy.txt generiert)
+# DF0 choice (make-image.sh makes it from image/floppy.txt)
 include floppy.txt
 
 
-# Der Bootloader erkennt das Board selbst und lädt den passenden Kernel:
-# Pi 3, 3+, 3A+, Zero 2 W  → VideoCore-IV-Kernel
+# The boot loader knows the board and loads the right kernel:
+# Pi 3, 3+, 3A+, Zero 2 W  -> VideoCore IV kernel
 [pi3]
 kernel=kernel-pi3.img
 [pi02]
 kernel=kernel-pi3.img
 
-# Pi 4, 400, CM4 → VideoCore-VI-Kernel
+# Pi 4, 400, CM4 -> VideoCore VI kernel
 [pi4]
 kernel=kernel-pi4.img
 max_framebuffers=2

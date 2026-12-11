@@ -101,6 +101,9 @@ int  bm_wlan_count(void) { return w_nnets; }
 const bm_wlan_net_t *bm_wlan_net(int i) { return (i >= 0 && i < w_nnets) ? &w_nets[i] : 0; }
 const uint8_t *bm_wlan_mac(void) { return w_mac; }
 
+extern int bm_osd_lang_en(void);
+/* a message for the menu in the menu's language */
+static const char *L(const char *en, const char *de) { return bm_osd_lang_en() ? en : de; }
 static void set_err(const char *s)
 {
     int i = 0;
@@ -1623,7 +1626,7 @@ void bm_wlan_service(void)
            unpowered (that was "search only after a restart") */
         if (pwr_tries && t - st_t < 500000) return;
         if (wl_on(0, 1) || wl_on(0, 0)) {
-            if (++pwr_tries >= 60) { fail("WLAN-Chip laesst sich nicht einschalten"); return; }
+            if (++pwr_tries >= 60) { fail(L("WLAN chip does not power up", "WLAN-Chip laesst sich nicht einschalten")); return; }
             st_t = t;
             return;
         }
@@ -1633,7 +1636,7 @@ void bm_wlan_service(void)
     case S_PWR_LOW:
         if (t - st_t < (pwr_tries ? 500000u : 20000u)) return;
         if (wl_on(1, 0)) {
-            if (++pwr_tries >= 60) { fail("WLAN-Chip laesst sich nicht einschalten"); return; }
+            if (++pwr_tries >= 60) { fail(L("WLAN chip does not power up", "WLAN-Chip laesst sich nicht einschalten")); return; }
             st_t = t;                                           /* again in half a second */
             return;
         }
@@ -1650,7 +1653,7 @@ void bm_wlan_service(void)
         if (rc) {
             kprintf("[WLAN] SDIO start: %d\n", rc);
             if (start_again("no answer on SDIO")) return;
-            fail("Kein WLAN-Chip gefunden");
+            fail(L("No WLAN chip found", "Kein WLAN-Chip gefunden"));
             return;
         }
         go(S_CHIP);
@@ -1658,16 +1661,16 @@ void bm_wlan_service(void)
     }
     case S_CHIP: {
         int rc = chip_attach();
-        if (rc) { kprintf("[WLAN] chip: %d\n", rc); if (start_again("chip did not start")) return; fail("WLAN-Chip startet nicht"); return; }
+        if (rc) { kprintf("[WLAN] chip: %d\n", rc); if (start_again("chip did not start")) return; fail(L("WLAN chip does not start", "WLAN-Chip startet nicht")); return; }
         fwname = fw_name();
-        if (!fwname) { fail("Unbekannter WLAN-Chip"); return; }
+        if (!fwname) { fail(L("Unknown WLAN chip", "Unbekannter WLAN-Chip")); return; }
         scpy(w_chip, fwname, sizeof w_chip);
         fwb = fw_load(fwname, "bin", &fwn, 0);
-        if (!fwb) { kprintf("[WLAN] amiga/wlan/%s.bin missing\n", fwname); fail("Firmware fehlt (amiga/wlan)"); return; }
+        if (!fwb) { kprintf("[WLAN] amiga/wlan/%s.bin missing\n", fwname); fail(L("Firmware missing (amiga/wlan)", "Firmware fehlt (amiga/wlan)")); return; }
         nvb = fw_load(fwname, "txt", &nvn, 64);
-        if (!nvb) { kprintf("[WLAN] amiga/wlan/%s.txt missing\n", fwname); fail("Firmware fehlt (amiga/wlan)"); return; }
+        if (!nvb) { kprintf("[WLAN] amiga/wlan/%s.txt missing\n", fwname); fail(L("Firmware missing (amiga/wlan)", "Firmware fehlt (amiga/wlan)")); return; }
         nvn = nvram_pack(nvb, nvn);
-        if (nvn > ram_size / 4 || fwn + nvn > ram_size) { fail("Firmware zu gross"); return; }
+        if (nvn > ram_size / 4 || fwn + nvn > ram_size) { fail(L("Firmware too large", "Firmware zu gross")); return; }
         kprintf("[WLAN] firmware %s: %u bytes, NVRAM %u bytes\n", fwname, fwn, nvn);
         wb(1, SB_CHIPCLKCSR, CLK_ALP_REQ);                      /* ALP for the download */
         fwpos = 0;
@@ -1679,19 +1682,19 @@ void bm_wlan_service(void)
         uint32_t n = fwn - fwpos > 32768 ? 32768 : fwn - fwpos;
         uint32_t pad = (n + 3) & ~3u;
         int rc = bp_mem(1, ram_base + fwpos, fwb + fwpos, pad > fwn - fwpos ? pad : n);
-        if (rc) { kprintf("[WLAN] firmware write at %u: %d\n", fwpos, rc); fail("Firmware laden fehlgeschlagen"); return; }
+        if (rc) { kprintf("[WLAN] firmware write at %u: %d\n", fwpos, rc); fail(L("Loading the firmware failed", "Firmware laden fehlgeschlagen")); return; }
         fwpos += n;
         if (fwpos < fwn) return;
         /* check the first bytes */
         uint8_t chk[64];
         bp_mem(0, ram_base, chk, sizeof chk);
-        if (memcmp(chk, fwb, sizeof chk)) { fail("Firmware-Pruefung fehlgeschlagen"); return; }
+        if (memcmp(chk, fwb, sizeof chk)) { fail(L("Firmware check failed", "Firmware-Pruefung fehlgeschlagen")); return; }
         go(S_NV);
         return;
     }
     case S_NV: {
         uint32_t addr = ram_base + ram_size - nvn;
-        if (bp_mem(1, addr, nvb, nvn)) { fail("NVRAM laden fehlgeschlagen"); return; }
+        if (bp_mem(1, addr, nvb, nvn)) { fail(L("Loading NVRAM failed", "NVRAM laden fehlgeschlagen")); return; }
         uint32_t rstvec = get32(fwb);
         tlsf_free(tlsf, fwb); fwb = 0;
         tlsf_free(tlsf, nvb); nvb = 0;
@@ -1704,7 +1707,7 @@ void bm_wlan_service(void)
             core_reset(c_arm, 0x20u, 0, 0);
         } else {
             core_t *sr = core_get(CORE_SOCRAM);
-            if (sr && !core_isup(sr)) { fail("Chip-RAM aus"); return; }
+            if (sr && !core_isup(sr)) { fail(L("Chip RAM off", "Chip-RAM aus")); return; }
             core_reset(c_arm, 0, 0, 0);
         }
         kprintf("[WLAN] ARM started\n");
@@ -1715,7 +1718,7 @@ void bm_wlan_service(void)
     case S_BOOT: {
         uint8_t c = rb(1, SB_CHIPCLKCSR);
         if (!(c & CLK_HT_AV)) {
-            if (t - st_t > 3000000) { kprintf("[WLAN] no HT clock (%02x)\n", c); if (!start_again("no HT clock")) fail("Firmware startet nicht"); }
+            if (t - st_t > 3000000) { kprintf("[WLAN] no HT clock (%02x)\n", c); if (!start_again("no HT clock")) fail(L("Firmware does not start", "Firmware startet nicht")); }
             return;
         }
         wb(1, SB_CHIPCLKCSR, (uint8_t)(c | CLK_FORCE_HT));
@@ -1726,7 +1729,7 @@ void bm_wlan_service(void)
     }
     case S_F2: {
         if (!(rb(0, 0x03) & 0x04)) {
-            if (t - st_t > 3000000 && !start_again("function 2 did not come up")) fail("Firmware startet nicht (F2)");
+            if (t - st_t > 3000000 && !start_again("function 2 did not come up")) fail(L("Firmware does not start (F2)", "Firmware startet nicht (F2)"));
             return;
         }
         bp_wr(c_sdio->base + SD_HOSTINTMASK, 0xf0u | (1u << 29));
@@ -1753,7 +1756,7 @@ void bm_wlan_service(void)
     }
     case S_PROTO:
         if (t - st_t < 100000) { poll(); return; }
-        if (proto_init()) { if (start_again("firmware did not answer")) return; fail("Firmware antwortet nicht"); return; }
+        if (proto_init()) { if (start_again("firmware did not answer")) return; fail(L("Firmware does not answer", "Firmware antwortet nicht")); return; }
         w_state = BM_WLAN_READY;
         start_tries = 0;
         kprintf("[WLAN] ready (SDIO errors so far %u)\n", sd_errs);
@@ -1857,9 +1860,9 @@ void bm_wlan_service(void)
         } else if (join_fail || t - join_t > 20000000) {
             kprintf("[WLAN] join failed (%d)\n", join_fail);
             joining = 0;
-            set_err(join_fail == 4 ? "Netzwerk nicht gefunden" :
-                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed ? "Passwort falsch?" :
-                    "Verbindung fehlgeschlagen");
+            set_err(join_fail == 4 ? L("Network not found", "Netzwerk nicht gefunden") :
+                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed ? L("Wrong password?", "Passwort falsch?") :
+                    L("Connection failed", "Verbindung fehlgeschlagen"));
             w_state = BM_WLAN_READY;
             disassoc();
             hs_on = 0;

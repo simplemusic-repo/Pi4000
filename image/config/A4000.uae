@@ -1,22 +1,22 @@
 ; Pi4000 - Amiga 4000
-; 68040 (Emu68-JIT), AGA, 2 MB Chip-RAM, Zorro-III-Fast-RAM, Kickstart 3.1
+; 68040 (Emu68 JIT), AGA, 2 MB Chip RAM, Zorro III Fast RAM, Kickstart 3.1
 ;
-; Format wie WinUAE/Amiberry: eine eigene Config kann unter diesem Namen
-; (A4000.uae) hierher kopiert werden. Pi4000 wertet aus:
-;   kickstart_rom_file  Datei in amiga/rom (kick31, kick32 ... oder voller
-;                       Dateiname). Leer = passend zum A4000 (kick31),
-;                       sonst AROS. :AROS = immer AROS (ab Werk)
-;   chipset             aga oder ecs (ocs/ecs_agnus/ecs_denise laufen als ECS)
+; Same format as WinUAE/Amiberry: your own config can be copied here under
+; this name (A4000.uae). Pi4000 reads:
+;   kickstart_rom_file  file in amiga/rom (kick31, kick32 ... or the full
+;                       file name). Empty = the one for the A4000 (kick31),
+;                       else AROS. :AROS = always AROS (as shipped)
+;   chipset             aga or ecs (ocs/ecs_agnus/ecs_denise run as ECS)
 ;   ntsc                false = PAL (50 Hz), true = NTSC (60 Hz)
 ;   chipmem_size        1 = 512 KB, 2 = 1 MB, 4 = 2 MB
-;   bogomem_size        Slow-RAM wird dem Chip-RAM zugeschlagen
-;   z3mem_size          Zorro-III-Fast-RAM in MB (0, 16, 32, 64, 128)
-;   floppy0..floppy3    ADF aus amiga/adf, das beim Start eingelegt wird
-;   bm_*                Display-Einstellungen (F11 -> Speichern)
-; Die CPU ist immer der 68040-JIT von Emu68: cpu_* Werte werden ignoriert.
-; Einstellungen aendern: F11.
+;   bogomem_size        Slow RAM is added to the Chip RAM
+;   z3mem_size          Zorro III Fast RAM in MB (0, 16, 32, 64, 128)
+;   floppy0..floppy3    ADF from amiga/adf inserted at the start
+;   bm_*                display settings (F11 -> Save)
+; The CPU is always Emu68's 68040 JIT: cpu_* values are ignored.
+; To change settings: F11.
 
-config_description=Amiga 4000 (Standard)
+config_description=Amiga 4000 (default)
 config_hardware=true
 
 kickstart_rom_file=:AROS
