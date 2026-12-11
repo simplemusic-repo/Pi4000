@@ -50,13 +50,28 @@ static void dbg_hex(ULONG v) { for (int i = 28; i >= 0; i -= 4) dbg_char("012345
 
 /* ---- talking to the kernel ------------------------------------------------ */
 
-/* n sectors (n <= BMHD_BUF/512) at lba, to or from buf; 0 = ok */
+/* one request at a time: the page is shared. During the start under
+   Forbid() (a semaphore there once let the folder driver stall); once the
+   kernel says AmigaOS is up (BMHD_MT_OK), with the semaphore - then only the
+   task using the drive waits, the mouse and everything else keep running. */
+static int page_lock(struct BMHDDev *d)
+{
+    if (d->mb->reserved[2] == BMHD_MT_OK) { ObtainSemaphore(&d->sem); return 1; }
+    Forbid();
+    return 0;
+}
+static void page_unlock(struct BMHDDev *d, int sem)
+{
+    if (sem) ReleaseSemaphore(&d->sem); else Permit();
+}
+
+/* n sectors (n <= BMHD_CHUNK/512) at lba, to or from buf; 0 = ok */
 static LONG xfer1(struct BMHDDev *d, ULONG unit, ULONG lba, ULONG n, UBYTE *buf, int wr)
 {
     volatile struct bmhd_shared *m = d->mb;
     ULONG bytes = n * 512;
     LONG res;
-    Forbid();                        /* one request at a time: the page is shared (see fs_call_in) */
+    int sem = page_lock(d);
     if (wr) CopyMem(buf, (void *)m->data, bytes);
     m->cmd = wr ? BMHD_WRITE : BMHD_READ;
     m->unit = unit;
@@ -71,14 +86,14 @@ static LONG xfer1(struct BMHDDev *d, ULONG unit, ULONG lba, ULONG n, UBYTE *buf,
     res = (LONG)m->result;
     if (res > 0 && !wr) CopyMem((void *)m->data, buf, bytes);
     m->state = BMHD_IDLE;
-    Permit();
+    page_unlock(d, sem);
     return res == (LONG)n ? 0 : (res == -3 ? TDERR_WriteProt : TDERR_NotSpecified);
 }
 
 static LONG xfer(struct BMHDDev *d, ULONG unit, ULONG lba, ULONG n, UBYTE *buf, int wr)
 {
     while (n) {
-        ULONG k = n > BMHD_BUF / 512 ? BMHD_BUF / 512 : n;
+        ULONG k = n > BMHD_CHUNK / 512 ? BMHD_CHUNK / 512 : n;
         LONG e = xfer1(d, unit, lba, k, buf, wr);
         if (e) return e;
         lba += k; n -= k; buf += k * 512;
@@ -393,10 +408,8 @@ static LONG fs_call_in(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG a
     LONG res;
     int tr = fs->ntrace < 12;                    /* amiga/log.txt: the first requests step by step */
     if (tr) { fs->ntrace++; dbg("[BMHD] Ordner "); dbg_char((char)('0' + fs->unit)); dbg(" Anfrage "); dbg_hex(cmd); dbg("\n"); }
-    /* Pi4000: Forbid instead of a semaphore - the request is answered by
-       another ARM core within milliseconds, and no other Amiga task may put
-       its own on the page meanwhile. A semaphore let the start stall. */
-    Forbid();
+    /* one request on the page at a time - see page_lock() */
+    int sem = page_lock(d);
     if (name) {
         ULONG i = 0;
         for (; name[i] && i < 255; i++) m->data[i] = (UBYTE)name[i];
@@ -417,7 +430,7 @@ static LONG fs_call_in(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG a
         CopyMem((void *)m->data, out, n);
     }
     m->state = BMHD_IDLE;
-    Permit();
+    page_unlock(d, sem);
     if (tr) { dbg("[BMHD] Ordner Antwort "); dbg_hex((ULONG)res); dbg("\n"); }
     return res;
 }
@@ -674,7 +687,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
                 UBYTE *buf = (UBYTE *)pk->dp_Arg2;
                 LONG want = pk->dp_Arg3, done = 0;
                 while (want > 0) {
-                    ULONG n = (ULONG)want > BMHD_BUF - 512 ? BMHD_BUF - 512 : (ULONG)want;
+                    ULONG n = (ULONG)want > BMHD_CHUNK ? BMHD_CHUNK : (ULONG)want;
                     LONG got = fs_call(fs, BMHD_FS_READ, h->key, n, h->pos, 0, buf + done, n);
                     if (got < 0) { done = -1; r2 = ERR_NOT_FOUND; break; }
                     if (got == 0) break;
@@ -720,7 +733,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
                 const UBYTE *buf = (const UBYTE *)pk->dp_Arg2;
                 LONG want = pk->dp_Arg3, done = 0;
                 while (want > 0) {
-                    ULONG n = (ULONG)want > BMHD_BUF - 512 ? BMHD_BUF - 512 : (ULONG)want;
+                    ULONG n = (ULONG)want > BMHD_CHUNK ? BMHD_CHUNK : (ULONG)want;
                     LONG w = fs_call_in(fs, BMHD_FS_WRITE, h->key, n, h->pos, 0, buf + done, n, 0, 0);
                     if (w < 0) { r2 = fs_err(w, ERR_UNKNOWN); break; }
                     h->pos += (ULONG)w; done += w; want -= w;
@@ -897,6 +910,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
         d->mb = 0;
         return d;
     }
+    d->mb->reserved[2] = 0;          /* v1.30: Forbid() until the kernel says AmigaOS is up */
     rtg_install(d->mb);              /* uaegfx.card (rtg.c), before the drives */
     ULONG n = d->mb->units;
     dbg("[BMHD] page at "); dbg_hex(page); dbg(", units "); dbg_hex(n); dbg("\n");

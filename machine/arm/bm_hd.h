@@ -19,6 +19,14 @@
 #define BMHD_VERSION   1u
 #define BMHD_UNITS     4u
 #define BMHD_BUF       (128u * 1024u)  /* data window: 256 sectors */
+/* reserved[2] (v1.30): the kernel writes BMHD_MT_OK once AmigaOS has started
+   (3 s without drive requests after the boot reads); bmhd.device clears it at
+   every start. Until then requests run under Forbid() as before, after that
+   under a semaphore, so the rest of the Amiga (mouse, keyboard) keeps running
+   while a request waits for the card. */
+#define BMHD_MT_OK     0x4d540001u     /* "MT" */
+/* the most one request moves (v1.30): shorter waits for everything else */
+#define BMHD_CHUNK     (32u * 1024u)
 #define BMHD_PLACEHOLDER 0xB5A1B5A1u   /* in bmhd.device, patched to the page's address */
 
 enum { BMHD_IDLE = 0, BMHD_REQ = 1, BMHD_BUSY = 2, BMHD_DONE = 3, BMHD_ERROR = 4 };
