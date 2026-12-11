@@ -1,5 +1,7 @@
 # Pi4000
 
+<a href="https://ko-fi.com/benticker"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Pi4000 on Ko-fi" height="24"></a>
+
 > **Coming from an earlier test image?** If there is a file `log.txt` in the
 > folder `amiga/sys` on the SD card, Pi4000 keeps a diagnostic log. It is only
 > meant for tests and slows the Amiga down a little. Delete it unless you are
