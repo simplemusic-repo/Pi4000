@@ -1,6 +1,6 @@
 # Pi4000
 
-Achtung: Nach dem erstmaligen Einrichten bitte aus dem Verzeichnis "sys" die Datei "log.txt" löschen, diese sollte nur 
+Achtung: Nach dem erstmaligen Einrichten bitte aus dem Verzeichnis "/amiga/sys" auf der SD-Karte die Datei "log.txt" löschen, diese sollte nur 
 zu Testzwecken enthalten sein. Beim nächsten Release werde ich diesen Fehler korrigieren.
 
 > **Ruckeln Spiele beim Scrollen?** Ab Werk übernimmt Pi4000 die Auflösung, die
