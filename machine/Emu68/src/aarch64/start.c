@@ -554,6 +554,7 @@ void secondary_boot(void)
             { extern void bm_ntsc_service(void); bm_ntsc_service(); }   /* v1.09: PAL/NTSC live */
             { extern void bm_clock_service(void); bm_clock_service(); } /* F11 -> Pi-Takt */
             { extern void bm_shot_service(void); bm_shot_service(); }   /* Print -> amiga/scr */
+            { extern void romdiag_service(void); romdiag_service(); }   /* test build, issue #12 */
             { extern void bm_hdfnew_service(void); bm_hdfnew_service(); } /* F11 -> Neue Festplatte */
             aga_pwm_service();      /* headphone jack: silence when the mix stops */
             { extern void bm_log_service(void); bm_log_service(); }   /* amiga/log.txt */
@@ -1839,6 +1840,10 @@ void boot(void *dtree)
                     ppc_jit_virt_base + ppc_jit_size - 1, ppc_jit_size / 1024);
         }
 
+#ifdef FRF_VIRTUAL_AGA
+        { extern const void *bm_boot_rom; extern void romdiag_buffer(const char *, const uint8_t *);
+          romdiag_buffer("premove", bm_boot_rom); }      /* test build, issue #12 */
+#endif
         kprintf("[BOOT] Moving kernel from %p to %p\n", (void*)kernel_old_loc, (void*)kernel_new_loc);
         kprintf("[BOOT] Top of RAM (32bit): %08x\n", top_of_ram);
 
@@ -1856,6 +1861,10 @@ void boot(void *dtree)
         move_kernel(kernel_old_loc, kernel_new_loc);
 
         kprintf("[BOOT] Kernel moved, MMU tables updated\n");
+#ifdef FRF_VIRTUAL_AGA
+        { extern const void *bm_boot_rom; extern void romdiag_buffer(const char *, const uint8_t *);
+          romdiag_buffer("postmove", bm_boot_rom); }     /* test build, issue #12 */
+#endif
 
         uint64_t TTBR0, TTBR1;
 
@@ -2261,6 +2270,9 @@ void boot(void *dtree)
 
         rom_mapped = 1;
 #ifdef FRF_VIRTUAL_AGA
+        { extern void romdiag_f80000(const char *); extern const void *bm_boot_rom;
+          extern void romdiag_buffer(const char *, const uint8_t *);
+          romdiag_buffer("before copy", bm_boot_rom); romdiag_f80000("copied"); }   /* test build, issue #12 */
         if (frf_boot_adf && frf_boot_adf_size) {
             int dr = aga_boot_insert_adf(0, frf_boot_adf, frf_boot_adf_size, 1);
             kprintf("[BOOT] FRF v0.8.1: SD DF0 insert rc=%d\n", dr);
@@ -2378,6 +2390,7 @@ void boot(void *dtree)
                 MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
         __asm__ volatile("dsb ish; isb" ::: "memory");
         kprintf("[BOOT] FRF virtual AGA: reset overlay ROM -> $000000-$07ffff\n");
+        { extern void romdiag_f80000(const char *); romdiag_f80000("overlay"); }   /* test build, issue #12 */
     }
 #endif
 #if defined(FRF_USB_HOST) && defined(FRF_VIRTUAL_AGA)
@@ -2793,6 +2806,9 @@ void M68K_StartEmu(void *addr, void *fdt)
     kprintf("[JIT]\n");
     M68K_PrintContext(&__m68k);
 
+#ifdef FRF_VIRTUAL_AGA
+    { extern void romdiag_go(void); romdiag_go(); }      /* test build, issue #12 */
+#endif
     kprintf("[JIT] Let it go...\n");
 
     clear_entire_dcache();

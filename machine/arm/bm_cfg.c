@@ -561,6 +561,11 @@ static int load_rom(int k)
         kprintf("[BM-CFG] %s: Amiga Forever ROM decoded with rom.key\n", roms[k].file);
         sz = rs;
     }
+    {   /* test build, issue #12 */
+        extern void romdiag_keep(const uint8_t *rom, uint32_t size, const char *name, uintptr_t phys);
+        extern uintptr_t mmu_virt2phys(uintptr_t virt);
+        romdiag_keep(rom_buf, sz, roms[k].file, mmu_virt2phys((uintptr_t)rom_buf));
+    }
     bm_boot_rom = rom_buf;
     bm_boot_rom_size = sz;
     scopy(boot_rom_desc, roms[k].file, sizeof boot_rom_desc);
