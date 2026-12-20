@@ -17,7 +17,11 @@
 #undef  REG_DISPLACT1
 #define REG_DISPLIST1     (P5_CHANNEL + 0x10)
 #define REG_DISPSTAT1     (P5_CHANNEL + 0x18)
+#ifdef PI500_QEMU   /* plain memory there: a list asked for counts as taken at once */
+#define REG_DISPLACT1     REG_DISPLIST1
+#else
 #define REG_DISPLACT1     (P5_CHANNEL + 0x1c)
+#endif
 
 #define P5_UNITY          (1u << 15)
 #define P5_ACROSS_ONLY    (4u << 8 | 4u << 5)     /* scaling: PPF across, none down */

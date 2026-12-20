@@ -154,7 +154,7 @@ def main():
         check(all(f'Started CPU{n}' in log for n in (1, 2, 3)), 'all four cores run')
         check(not re.search('EXCEPTION|Exception with vector|Unhandled', log), 'no crash')
         planes, colours = amiga_screen(m, out + '/pi500-amiga-qemu.png')
-        check(planes > 0 and colours > 3, 'AROS picture: pi500-amiga-qemu.png')
+        check(planes > 0 and colours > 3, 'the final picture: pi500-amiga-qemu.png')
     print('FAILED' if failed else 'PASSED')
     sys.exit(bool(failed))
 

@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Not released yet
+
+- **Raspberry Pi 500:** tested on the machine: half an hour of sound without dropouts, switching PAL/NTSC in the menu, making hard disk files, and the first start from a new card, also with the v1.44 and v1.45 images; screenshots (Print) work too ([PI500.md](PI500.md)). The separate test card (`pi500-amiga`) now holds only the boot partition, like the normal image. The QEMU test also shows the welcome window.
+- **Raspberry Pi 500, `config.txt`:** `core_freq=250` is now set only for the Pi 3, Zero 2 W and Pi 4, as before for them. Up to v1.45 it stood above the model sections and so also reached the Pi 500, which had been developed and tested without it. Whether it does harm there is not known; this brings the file in line with what was tested.
+
 ## v1.45
 
 - **Faster sprite copies** (contributed by **nobody**, notes in [docs/SPRITE-COPY-SPEED-NOTES.md](SPRITE-COPY-SPEED-NOTES.md)): a lores sprite copy the copper places along the line visits only its opaque pixels, whole groups of eight written at once, and the sprite-over-playfield loop tests one count instead of four bounds. Jim Power's title needs 12.7 % less chipset work and runs at 50 frames a second on a Pi Zero 2 W at about 1300 MHz, where it needed 1375 MHz and got hot before. Checked with 15,000 random screens against the core before the patch, 20 real chip RAM dumps and the State of the Art test bench: the same pixels.

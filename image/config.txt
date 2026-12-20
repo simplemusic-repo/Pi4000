@@ -6,7 +6,6 @@ disable_splash=1
 enable_gic=0
 avoid_warnings=1
 enable_uart=1
-core_freq=250
 gpu_mem=32
 temp_soft_limit=70
 
@@ -54,19 +53,23 @@ include floppy.txt
 # The boot loader knows the board and loads the right kernel:
 # Pi 3, 3+, 3A+, Zero 2 W  -> VideoCore IV kernel
 [pi3]
+core_freq=250
 kernel=kernel-pi3.img
 hdmi_force_hotplug=1
 [pi02]
+core_freq=250
 kernel=kernel-pi3.img
 
 # Pi 4, 400, CM4 -> VideoCore VI kernel
 [pi4]
+core_freq=250
 kernel=kernel-pi4.img
 max_framebuffers=2
 hdmi_force_hotplug=1
 
 # Pi 500 (v1.44, contributed by Pawel Lenart, docs/PI500.md) -> its own kernel.
 # The firmware chooses the resolution; the hdmi_ lines above do nothing here.
+# No core_freq=250: that is the other models' value (docs/PI500.md).
 [pi500]
 kernel=kernel-pi500.img
 initramfs initramfs followkernel

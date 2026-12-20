@@ -281,16 +281,18 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 
 | | State on the Pi 500 |
 |---|---|
-| Start, SD card, settings, Kickstart ROMs, floppies | Works |
-| HDMI picture, PAL at 50 Hz, smooth scrolling | Works (use the HDMI socket next to the power socket) |
-| HDMI sound | Works (48 kHz stereo) |
+| Start, SD card, settings, Kickstart ROMs, floppies, screenshots (Print) | Works |
+| First start from a new card: the data partition is made | Works (tried with v1.38, v1.44 and v1.45) |
+| HDMI picture, PAL at 50 Hz, smooth scrolling | Works, also switching PAL/NTSC in the menu (use the HDMI socket next to the power socket) |
+| HDMI sound | Works (48 kHz stereo); longest logged run so far: 32 minutes |
+| Hard disks (`.hdf`) | Making a new one in the menu works; using one is not tested yet |
 | Built-in keyboard, USB mouse, menus | Works |
 | USB hubs, USB sound cards, RTG (Picasso96) | Not tested yet; 8-bit RTG modes are still missing |
 | HDMI output (720p, 1080p …) in the menu | No effect: the Pi 500's firmware chooses the resolution |
 | WLAN, Bluetooth, CRT effects | Not yet |
 | Headphone jack | The Pi 500 has none: sound goes to HDMI |
 
-Tried so far: AROS, Kickstart 3.1 (A4000), SysInfo and Pinball Dreams. Only the
+Tried so far: AROS, Kickstart 3.1 (A4000), SysInfo, Pinball Dreams and Pinball Fantasies. Only the
 Pi 500 is meant: a Raspberry Pi 5 does not start with this image.
 
 ## Status
