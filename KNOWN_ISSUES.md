@@ -56,6 +56,12 @@
   motor is off (a few seconds after saving), when changing disks with F12 and
   before a restart. Pulling the power right after saving loses the last
   changes.
+- **Long file names:** the name of an `.adf` file can have at most 63
+  characters, including `.adf`; many TOSEC names are longer. With 64 to 95
+  characters the file is in the F12 list but does not load, with 96 or more it
+  is missing from the list. Remedy: shorten the name. Brackets and spaces are
+  fine. Folders in `amiga/adf` have the same limit of 63 characters. It is
+  similar for `.hdf` and CD images, where the name of the subfolder counts too.
 - **CPU:** always Emu68's 68040 JIT (so an A4000), far faster than a real one.
   F11 → System → CPU speed (since v1.37) brings it down to roughly the speed of
   a 68060 to a 68000; this counts instructions, it is not cycle exact. CPU type and cycle-exact
