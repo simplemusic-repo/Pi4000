@@ -71,6 +71,12 @@ static const char *base_of(const char *p, int n, int *bn)
     return p + b;
 }
 
+#include "frf_hdgeom.h"
+static int hdgeom_rd(void *f, uint32_t block, uint8_t *b)
+{
+    return bm_fat_read_at(f, (uint64_t)block * 512u, b, 512) == 512 ? 0 : -1;
+}
+
 static int add_unit(const char *dos, int dosn, const char *path, int pathn, int ro,
                     int secs, int surf, int res, int bootpri)
 {
@@ -115,6 +121,12 @@ static int add_unit(const char *dos, int dosn, const char *path, int pathn, int 
     u->info.sectors = secs > 0 ? (uint32_t)secs : 0;
     u->info.surfaces = surf > 0 ? (uint32_t)surf : 0;
     u->info.reserved = res > 0 ? (uint32_t)res : 0;
+    if (secs <= 0 && surf <= 0) {            /* the menu's line: from 1 GiB on, fewer cylinders */
+        uint32_t k = hdgeom_surfaces(u->blocks, res > 0 ? (uint32_t)res : 2u, hdgeom_rd, &f);
+        if (k) { u->info.sectors = HDGEOM_SECS; u->info.surfaces = k; }
+        else if (u->blocks / HDGEOM_SECS > 65535u)
+            kprintf("[BM-HD] %s: 1 GiB or more, geometry left as it was\n", u->file);
+    }
     if (dosn > 0) scopy(u->info.dosname, dos, dosn, sizeof u->info.dosname);
     else { memcpy(u->info.dosname, "DH0", 4); u->info.dosname[2] = (char)('0' + nunits); }
     kprintf("[BM-HD] unit %d: %s as %s, %u sectors in %d run(s)%s\n", nunits, u->file,

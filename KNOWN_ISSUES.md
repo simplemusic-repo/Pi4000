@@ -8,6 +8,9 @@
   FAT/exFAT does not store protection bits, comments and dates; the date of new
   files comes from the Amiga's clock. AmigaOS cannot open files over 4 GB in a
   folder (as an `.hdf` it works).
+- **Hard disk files of 1 GiB or more, formatted up to v1.48:** Kickstart 3.1 uses
+  only part of them (a 2000 MB disk: 1023 MB). They stay as they are. For the
+  full size make a new disk (F11 → Drives) and copy the files over.
 - **Sound over the headphone jack:** only on the Pi 3.
 - **WLAN (since v1.28, new):** only WPA2-Personal (password) and open networks,
   no pure WPA3 and no WPA2-Enterprise. The Pi 3B uses the 2.4 GHz band only.
