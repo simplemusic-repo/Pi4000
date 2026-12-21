@@ -334,6 +334,9 @@ static int model_default_ver(const char *text)
     return (ieq(m, "A500") || ieq(m, "A500+") || ieq(m, "A1000") || ieq(m, "A2000")) ? 34 : 40;
 }
 
+#include "frf_kickname.h"
+static const char *rom_name(int i) { return roms[i].file; }
+
 /* Resolves a kickstart_rom_file value to the menu's choice. */
 static int kick_resolve(const char *val, const char *text)
 {
@@ -344,11 +347,8 @@ static int kick_resolve(const char *val, const char *text)
     if (!v[0]) return -1;
     char st[64];
     stem_of(v, st, sizeof st);
-    for (int i = 0; i < nrom; i++) {             /* same file / same stem */
-        char s2[64];
-        stem_of(roms[i].file, s2, sizeof s2);
-        if (!strcmp(st, s2)) return i;
-    }
+    int same = kickname_find(v, rom_name, nrom); /* same file, else same stem */
+    if (same >= 0) return same;
     int rev, want = kick_wanted(st, &rev);
     if (!want) return -2;
     int best = -1, bs = -1;

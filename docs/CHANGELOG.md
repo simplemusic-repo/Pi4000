@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Not released yet
+
+- **The chosen Kickstart is the one that starts:** two ROMs whose names differ only behind the last dot, such as `kick40068.A1200` and `kick40068.A4000`, were taken for the same file, and after a restart the first one on the card was used, whichever the settings named. Now the full name in `kickstart_rom_file` decides; only when there is no such file does the name without its ending count, as before (`kick31` finds `kick31.rom`). New PC test `test_v146_kickname`. Found on a Pi 500; the code is the same on all models.
+
 ## v1.48
 
 - **CD0 automatic** (issue #12): F11 → Drives → **CD0 automatic** → On. Pi4000's driver then mounts `CD0` at every start with the CD file system ODFileSystem built into it – nothing to install on the Amiga, and it works from any boot floppy, also the Install floppy of a fresh AmigaOS installation from CD. Off by default (an Amiga's own `CD0` stays as it is); `cd0auto=on` in `bm-amiga.ini`. Checked in the CD test bench: off, nothing changes; on, CD0 is announced on unit 4 with 2048-byte blocks, never as a boot drive, and ODFileSystem loads from the driver.
