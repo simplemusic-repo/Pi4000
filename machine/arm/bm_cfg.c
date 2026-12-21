@@ -335,6 +335,7 @@ static int model_default_ver(const char *text)
 }
 
 #include "frf_kickname.h"
+#include "frf_cdlist.h"
 static const char *rom_name(int i) { return roms[i].file; }
 
 /* Resolves a kickstart_rom_file value to the menu's choice. */
@@ -1283,7 +1284,6 @@ extern const char *bm_cd_path(int which);
 static const char *cdc_prefix;
 static char   cdc_sub[16][64];
 static int    ncdc_sub;
-static int cd_ext(const char *n, const char *e) { int l = (int)strlen(n); return l > 4 && ieq(n + l - 4, e); }
 static int cdc_cb(const bm_file_t *f, void *v)
 {
     (void)v;
@@ -1292,8 +1292,7 @@ static int cdc_cb(const bm_file_t *f, void *v)
         if (!cdc_prefix && ncdc_sub < 16) scopy(cdc_sub[ncdc_sub++], f->name, sizeof cdc_sub[0]);
         return 0;
     }
-    if (!cd_ext(f->name, ".iso") && !cd_ext(f->name, ".cue") && !cd_ext(f->name, ".bin")) return 0;
-    if (f->size < 2048u) return 0;
+    if (!cdlist_takes(f->name, f->size)) return 0;
     cdc[ncdc].name[0] = 0;
     if (cdc_prefix) { scopy(cdc[ncdc].name, cdc_prefix, sizeof cdc[0].name); sappend(cdc[ncdc].name, "/", sizeof cdc[0].name); }
     sappend(cdc[ncdc].name, f->name, sizeof cdc[0].name);
@@ -1306,7 +1305,7 @@ static int cdc_has_cue(const char *bin)
 {
     int l = (int)strlen(bin);
     for (int i = 0; i < ncdc; i++)
-        if ((int)strlen(cdc[i].name) == l && cd_ext(cdc[i].name, ".cue") && ieqn(cdc[i].name, bin, l - 4)) return 1;
+        if ((int)strlen(cdc[i].name) == l && cdlist_ext(cdc[i].name, ".cue") && ieqn(cdc[i].name, bin, l - 4)) return 1;
     return 0;
 }
 int bm_osd_cd_scan(void)
@@ -1326,7 +1325,7 @@ int bm_osd_cd_scan(void)
     cdc_prefix = NULL;
     int k = 0;                                     /* a .bin with its .cue: only the .cue */
     for (int i = 0; i < ncdc; i++)
-        if (!cd_ext(cdc[i].name, ".bin") || !cdc_has_cue(cdc[i].name)) cdc[k++] = cdc[i];
+        if (!cdlist_ext(cdc[i].name, ".bin") || !cdc_has_cue(cdc[i].name)) cdc[k++] = cdc[i];
     ncdc = k;
     for (int i = 1; i < ncdc; i++) {
         hdc_t e = cdc[i];
