@@ -80,6 +80,9 @@ void pi500_platform_init(void);        /* the devices' addresses, instead of the
 void pi500_screen_map(void);
 void pi500_start_core(unsigned core, uintptr_t entry_phys);
 void pi500_sd_power(void);             /* before every card start: power off and on, 3.3 V */
+void pi500_wlan_power(int on);         /* bm_wlan.c: the WLAN chip on or off */
+void pi500_wlan_pins(void);            /* ... and its pins to the controller */
+const uint8_t *pi500_wlan_mac(void);   /* ... this machine's address, 0: not known */
 void pi500_usb_map(void);              /* bm_xhci.c: finds the RP1 */
 void pi500_usb_start(void);            /* ... and starts both USB controllers, once */
 void pi500_usb_show(void);             /* ... keys and mouse as text, before the Amiga runs */

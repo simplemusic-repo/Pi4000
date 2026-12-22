@@ -30,6 +30,9 @@
 #include "bm_fat.h"
 #include "bm_wlan.h"
 #include "bm_crypto.h"
+#ifdef AGA_PI5
+#include "pi500.h"
+#endif
 
 extern void kprintf(const char *fmt, ...);
 extern int aga_fw_gpio_set(uint32_t gpio, uint32_t state);
@@ -296,6 +299,10 @@ static int cmd53(int fn, int write, uint32_t addr, int incr, uint8_t *buf, uint3
 
 static void pins_to_wlan(void)
 {
+#ifdef AGA_PI5
+    pi500_wlan_pins();
+    return;
+#endif
     /* GPIO 34-39 ALT3 (EMMC): function select 3 = 34-39 in 0x0c bits 12-29 */
     uint32_t f3 = gr(0x0c);
     for (int p = 34; p <= 39; p++) { int s = (p - 30) * 3; f3 &= ~(7u << s); f3 |= 7u << s; }
@@ -318,6 +325,9 @@ static void pins_to_wlan(void)
 
 static int sdio_card_init(void)
 {
+#ifdef AGA_PI5                       /* a fixed clock, not one of the firmware's */
+    base_hz = 200000000u;
+#endif
     if (!base_hz) {
         base_hz = get_clock_rate(1);                    /* EMMC */
         if (!base_hz) {
@@ -1164,6 +1174,11 @@ static int proto_init(void)
     }
     iovar_set_int("bus:txglom", 0);                            /* no superframes to us */
     uint8_t mac[8];
+#ifdef AGA_PI5
+    const uint8_t *own = pi500_wlan_mac();
+    int ro = own ? iovar_set3("cur_etheraddr", own, 6) : 0;
+    kprintf("[WLAN] Pi 500: own address %s (%d)\n", own ? "from the device tree" : "not in the device tree", ro);
+#endif
     if (iovar_get("cur_etheraddr", mac, 6) == 0) memcpy(w_mac, mac, 6);
     kprintf("[WLAN] MAC %02x:%02x:%02x:%02x:%02x:%02x\n", w_mac[0], w_mac[1], w_mac[2], w_mac[3], w_mac[4], w_mac[5]);
     clm_load();
@@ -1564,6 +1579,10 @@ int bm_wlan_scanning(void) { return scanning || w_want_scan || scan_again_at; }
    chip's code is loaded then), so up to three tries */
 static int wl_on(int on, int config)
 {
+#ifdef AGA_PI5
+    pi500_wlan_power(on);
+    return 0;
+#endif
     for (int k = 0; k < 3; k++) {
         int rc = config ? aga_fw_gpio_out(WL_ON_GPIO, (uint32_t)on) : aga_fw_gpio_set(WL_ON_GPIO, (uint32_t)on);
         if (!rc) return 0;

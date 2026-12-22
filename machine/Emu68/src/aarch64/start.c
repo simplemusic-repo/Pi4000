@@ -588,8 +588,8 @@ void secondary_boot(void)
             { extern void bm_hd_stage_service(void); bm_hd_stage_service(); }       /* start stages -> log.txt */
 #ifndef AGA_PI5     /* Pi 500: not yet (docs/PI500.md, stage 5) */
             { extern void bm_bt_service(void); bm_bt_service(); }   /* Bluetooth controllers (bm_bt.c) */
-            { extern void bm_net_service(void); bm_net_service(); }   /* v1.28: WLAN and the file page (bm_wlan.c, bm_net.c) */
 #endif
+            { extern void bm_net_service(void); bm_net_service(); }   /* v1.28: WLAN and the file page (bm_wlan.c, bm_net.c) */
             { extern void frf_boot_dots_tick(void); frf_boot_dots_tick(); }   /* the three dots under the start picture */
             { extern void aga_lowchip_watch(void); aga_lowchip_watch(); }   /* v0.79: who writes AROS' trap area */
             aga_nap();

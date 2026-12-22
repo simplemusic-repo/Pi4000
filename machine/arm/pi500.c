@@ -148,6 +148,8 @@ static uint32_t num(of_node_t *n, const char *name)
     return p && p->op_length == 4 ? BE32(*(uint32_t *)p->op_value) : 0;
 }
 
+#include "pi500_wlan.h"
+
 /* The firmware's picture: /chosen/framebuffer@..., 16 bit (config.txt); 32 bit
    is taken as well */
 static void find_screens(void)
@@ -280,6 +282,7 @@ void pi500_tree(void)
     int sc = dt_get_property_value_u32(root, "#size-cells", 2, FALSE);
     if (!dt_find_node("/memory")) pi500_fail(3);
     find_screens();
+    pi500_wlan_tree();
     phase = 3;
     text_on();
     phase = 4;
@@ -326,6 +329,7 @@ void pi500_platform_init(void)
     choose_screen();
     pi500_usb_map();
     pi500_hdmi_map();
+    pi500_wlan_map();
     phase = 7;
 }
 
