@@ -10,7 +10,7 @@
 # Verwendung:
 #   scripts/build-kernel.sh              # alle drei Kernel (Pi 3, Pi 4, Pi 500)
 #   PI=4 scripts/build-kernel.sh         # nur einer: 3, 4 oder 500
-#                                        # (500: Pi 500, im Aufbau, docs/PI500.md)
+#                                        # (500: Pi 500, docs/PI500.md)
 #   DEBUG=1 scripts/build-kernel.sh
 
 set -euo pipefail

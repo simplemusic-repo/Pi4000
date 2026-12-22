@@ -2,6 +2,12 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Not released yet
+
+- **Raspberry Pi 500: no start messages on the screen any more.** The screen stays black until Pi4000's start picture, and the LED no longer blinks three times, which also saves about 3.5 seconds. The power LED now stays lit; before, the kernel switched it off after the start. The messages are still in `log.txt`; for finding faults they come back with `PI500_BOOT_TEXT` in `machine/arm/pi500.h`.
+- **Raspberry Pi 500: no longer experimental.** Start, SD card, picture, HDMI sound, keyboard, mouse, disks and Picasso96 are now supported there as a stable part of Pi4000. WLAN on the Pi 500 stays a beta; Bluetooth, CRT effects and 8-bit RTG are still missing. What is not tested yet is listed in [docs/PI500.md](PI500.md#what-is-still-open).
+- **Raspberry Pi 500: WLAN** (beta): the Pi 4's driver now runs on the Pi 500 too. Connecting, the file page and the network share work there, but speed varies a lot and big copies broke off on 5 GHz; the one network tried may be the cause, so it stays beta until it is proven in a reliable one. The Amiga's network is not tested yet. Before, the network part was left out of that kernel, and F11 → WLAN stayed at "searching ..." for ever. Details in [docs/PI500.md](PI500.md#stage-5-wlan).
+
 ## v1.51
 
 - **Docs: which HDMI socket** (issue #14): README and SETUP.md said "the socket next to the power" – that sent a Pi 400 user to the wrong one. Now: Pi4000 uses only HDMI0; no picture or only the rainbow – try the other socket.

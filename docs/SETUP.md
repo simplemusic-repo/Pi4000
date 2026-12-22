@@ -16,8 +16,8 @@ project's releases page, or your own build ([BUILDING.md](BUILDING.md)).
 
 ## What you need
 
-- **A Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 or 500.** The Pi 500 is new
-  (since v1.44, experimental): [what works](../README.md#raspberry-pi-500).
+- **A Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 or 500.** The Pi 500 is
+  supported since v1.44: [what works](../README.md#raspberry-pi-500).
 - A microSD card. Everything on it will be erased. 8 GB or more is sensible.
 - An HDMI monitor or TV, a USB keyboard, a USB mouse.
 - For most Amiga software, **your own Kickstart ROM** and Workbench disks.
@@ -182,8 +182,8 @@ The ones most people need:
   USB sound card (Pi 4 and 400).
 - **Controllers:** F11 → Bluetooth → Search controllers. USB controllers work on
   the Pi 3. Without one: F11 → Controller → Keyboard joystick.
-- **WLAN:** F11 → WLAN: switch it on, choose the network, enter the password
-  (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
+- **WLAN** (on the Pi 500 a [beta](../README.md#raspberry-pi-500)): F11 → WLAN:
+  switch it on, choose the network, enter the password (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
   - in the browser at `http://pi4000.local`
   - in Windows Explorer at `\\PI4000\amiga`, any user name, password `amiga`
 - **Graphics card (RTG):** install Picasso96, choose the card **uaegfx**, then

@@ -44,7 +44,7 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 ## What it does
 
 - Runs on **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 and 500** (the image picks
-  the right kernel by itself; the Pi 500 is new and experimental, see
+  the right kernel by itself; what works on the Pi 500:
   [Raspberry Pi 500](#raspberry-pi-500))
 - Settings in `amiga/config/A4000.uae` in WinUAE/Amiberry format
 - Kickstart from `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
@@ -87,7 +87,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   on Windows also `http://pi4000`, or the IP address from the menu). The Pi also
   appears as **PI4000** under "Network" in Windows Explorer and the Mac Finder:
   share `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`), any user name,
-  password `amiga`. The A4000's battery clock is set from the internet time
+  password `amiga`. The A4000's battery clock is set from the internet time.
+  On the Pi 500 WLAN is a [beta](#raspberry-pi-500)
 - **Network for the Amiga** (v1.43): a network card **`uaenet.device`** (SANA-II,
   same name as in WinUAE) that goes out through the Pi's WLAN – Pi4000 is the
   router (DHCP, Amiga 10.0.2.15, like WinUAE's slirp). Web, FTP, mail, IRC,
@@ -276,8 +277,8 @@ default applies.
 - **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound and USB sound
   cards; USB gamepads and USB sticks are not tested there yet
-- **Raspberry Pi 500** – experimental, since v1.44, with a kernel of its own
-  (chosen automatically); see below
+- **Raspberry Pi 500** – supported since v1.44, with a kernel of its own
+  (chosen automatically); WLAN is a beta, Bluetooth is still missing; see below
 
 ### Raspberry Pi 500
 
@@ -291,15 +292,21 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 | First start from a new card: the data partition is made | Works (tried with v1.38, v1.44 and v1.45) |
 | HDMI picture, PAL at 50 Hz, smooth scrolling | Works, also switching PAL/NTSC in the menu (Pi4000 uses only one of the two HDMI sockets, HDMI0 – no picture or only the Pi's rainbow? Try the other socket) |
 | HDMI sound | Works (48 kHz stereo); longest logged run so far: 32 minutes |
-| Hard disks (`.hdf`) | Making a new one in the menu works; using one is not tested yet |
+| Hard disks (`.hdf`), folder drives | Work: new disks made in the menu, Workbench 3.1 starts from a disk and from a folder |
+| CD drive (`.iso`, `.cue`/`.bin`) | Works, also changing the disc while running; audio tracks are not played, as on the other models |
+| RTG (Picasso96) | Works in 16 and 32 bit, up to 1920x1080; 8-bit modes are still missing |
 | Built-in keyboard, USB mouse, menus | Works |
-| USB hubs, USB sound cards, RTG (Picasso96) | Not tested yet; 8-bit RTG modes are still missing |
+| USB hubs, plugging in later, USB sound cards | Not tested yet |
 | HDMI output (720p, 1080p …) in the menu | No effect: the Pi 500's firmware chooses the resolution |
-| WLAN, Bluetooth, CRT effects | Not yet |
+| WLAN | **Beta**: it works, but needs more tests in a better network. It connects, and the file page and network share work, but speed varies a lot and big copies broke off on 5 GHz in the only network tried, which may itself be the cause. Check big files after copying ([details](docs/PI500.md#stage-5-wlan)). The Amiga's network is not tested yet |
+| Bluetooth, CRT effects | Not yet |
 | Headphone jack | The Pi 500 has none: sound goes to HDMI |
 
-Tried so far: AROS, Kickstart 3.1 (A4000), SysInfo, Pinball Dreams and Pinball Fantasies. Only the
-Pi 500 is meant: a Raspberry Pi 5 does not start with this image.
+Tried so far: AROS, the A4000 Kickstarts 3.1, 3.2 and 3.2.2, Workbench 3.1, SysInfo, Pinball Dreams,
+Pinball Fantasies and State of the Art; two monitors ([test results](docs/PI500-ISSUE-TESTS.md)).
+What is still open:
+[docs/PI500.md](docs/PI500.md#what-is-still-open). Only the Pi 500 is meant: a Raspberry Pi 5
+does not start with this image.
 
 ## Status
 
