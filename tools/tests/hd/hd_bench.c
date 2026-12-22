@@ -31,6 +31,7 @@ static int done;
 static uint32_t rd(uint32_t a, int n) { uint32_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | (a + i < MEMSZ ? mem[a + i] : 0); return v; }
 static void service(void);
 static void cpu_kernel(uint32_t r);
+static void net_kernel(void);
 static void wr(uint32_t a, uint32_t v, int n)
 {
     if (a == 0xdeadbeef && n == 1) { putchar((int)v); if (nlog < sizeof logbuf - 1) logbuf[nlog++] = (char)v; return; }
@@ -39,6 +40,7 @@ static void wr(uint32_t a, uint32_t v, int n)
     if (a >= MEMSZ) { printf("!! write %08x outside RAM\n", a); fails++; }
     if (a == PAGE + 0x10 && n == 4 && v0 == BMHD_REQ) service();
     if (a == PAGE + offsetof(struct bmhd_shared, cpu_req) && n == 4 && v0) cpu_kernel(v0);
+    if (a == PAGE + offsetof(struct bmhd_shared, net_req) && n == 4 && v0) net_kernel();
 }
 unsigned int m68k_read_memory_8(unsigned int a) { return rd(a, 1); }
 unsigned int m68k_read_memory_16(unsigned int a) { return rd(a, 2); }
@@ -80,6 +82,18 @@ static void cpu_kernel(uint32_t r)
     uint32_t o = PAGE + offsetof(struct bmhd_shared, cpu_cur), c = (uint32_t)k_speed | (k_saved >= 0 ? BMHD_CPU_SAVED : 0);
     for (int i = 0; i < 4; i++) mem[o + i] = (uint8_t)(c >> (24 - 8 * i));
     o = PAGE + offsetof(struct bmhd_shared, cpu_req);
+    for (int i = 0; i < 4; i++) mem[o + i] = 0;
+}
+/* v1.54: the kernel's answer for C:WaitNet (tested there itself: hd_test cpu) */
+static uint32_t k_net_state, k_net_ip; static int k_nnet;
+static void net_kernel(void)
+{
+    k_nnet++;
+    uint32_t o = PAGE + offsetof(struct bmhd_shared, net_state);
+    for (int i = 0; i < 4; i++) mem[o + i] = (uint8_t)(k_net_state >> (24 - 8 * i));
+    o = PAGE + offsetof(struct bmhd_shared, net_ip);
+    for (int i = 0; i < 4; i++) mem[o + i] = (uint8_t)(k_net_ip >> (24 - 8 * i));
+    o = PAGE + offsetof(struct bmhd_shared, net_req);
     for (int i = 0; i < 4; i++) mem[o + i] = 0;
 }
 static void put32be(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
@@ -380,6 +394,13 @@ int main(int argc, char **argv)
         e = beginio(io, 2, DATA, 512, 0, 0);
         check(e == -3, "Steuer-Einheit: Lesen geht nicht (IOERR_NOCMD)");
         check(rd(PAGE + offsetof(struct bmhd_shared, cpu_req), 4) == 0, "cpu_req danach leer");
+        k_net_state = BMHD_NET_WAIT; k_net_ip = 0;
+        e = beginio(io, BMHD_CMD_NETSTATE, 0, 0, 0, 0);
+        check(!e && rd(io + 32, 4) == BMHD_NET_WAIT && k_nnet == 1, "WaitNet: noch kein Netz");
+        k_net_state = BMHD_NET_READY; k_net_ip = 0xc0a8b25f;
+        e = beginio(io, BMHD_CMD_NETSTATE, 0, 0, 0, 0);
+        check(!e && rd(io + 32, 4) == BMHD_NET_READY && rd(io + 44, 4) == 0xc0a8b25f, "WaitNet: Netz da, mit Adresse in io_Offset");
+        check(rd(PAGE + offsetof(struct bmhd_shared, net_req), 4) == 0, "net_req danach leer");
     }
     printf("\n%s: %u ok, %u Fehler\n", fails ? "FAILED" : "PASS", oks, fails);
     return fails ? 1 : 0;

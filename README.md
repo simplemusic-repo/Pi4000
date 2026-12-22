@@ -102,6 +102,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   (`ExecuteStartup=CPUSpeed A1200`, `ExecuteCleanup=CPUSpeed RESTORE`): a game
   runs like on an A1200, Workbench stays at full speed. In
   `amiga/hdd/tools/cpuspeed`, copy it to `C:` once
+- **WaitNet** (v1.54): waits in `S:User-Startup` until the Pi's WLAN is
+  connected, so an SMB share mounted at the start no longer comes too early.
+  In `amiga/hdd/tools/waitnet`, copy it to `C:` once
 - RTG (Picasso96) with the built-in graphics card **uaegfx** (like WinUAE):
   install Picasso96, choose "uaegfx", done – modes up to 1920x1080 in 8, 16 and
   32 bit, with a hardware mouse pointer (Pi 4/400). Picasso96 does not start next to

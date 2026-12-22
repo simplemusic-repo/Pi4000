@@ -1618,7 +1618,7 @@ static LONG hd_scsi(struct BMHDDev *d, struct IOStdReq *io, ULONG u, volatile st
     return HFERR_BadStatus;
 }
 
-/* ---- v1.52: the control unit - C:CPUSpeed -------------------------------
+/* ---- v1.52: the control unit - C:CPUSpeed (and v1.54: C:WaitNet) ---------
    io_Length: 0 asks, n sets speed n-1 (F11 System -> CPU speed, same order),
    BMHD_CPU_RESTORE goes back. The kernel (core 2) takes it from the page and
    says it is done by clearing cpu_req; io_Actual is then cpu_cur. */
@@ -1628,7 +1628,15 @@ static void ctl_beginio(struct BMHDDev *d, struct IOStdReq *io)
     LONG err = 0;
     io->io_Error = 0;
     io->io_Actual = 0;
-    if (io->io_Command != BMHD_CMD_CPUSPEED) err = IOERR_NOCMD;
+    if (io->io_Command == BMHD_CMD_NETSTATE) {           /* v1.54: C:WaitNet */
+        m->net_req = 1;
+        ULONG k = 0;
+        while (m->net_req && ++k < 4000000u) ;
+        if (m->net_req) { m->net_req = 0; err = TDERR_NotSpecified; }
+        io->io_Actual = m->net_state;
+        io->io_Offset = m->net_ip;
+    }
+    else if (io->io_Command != BMHD_CMD_CPUSPEED) err = IOERR_NOCMD;
     else {
         ULONG r = io->io_Length;
         if (r) {

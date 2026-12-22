@@ -20,6 +20,10 @@ static volatile struct bmhd_shared *pg;
 void bm_anet_attach(volatile struct bmhd_net *n) { (void)n; }   /* v1.43: no network in the test */
 static int t_speed;
 int bm_cpu_speed_get(void) { return t_speed; }
+/* v1.54: bm_hd.c asks bm_wlan.c / bm_net.c for C:WaitNet */
+static int t_wlan; static const char *t_ip;
+int bm_wlan_state(void) { return t_wlan; }
+int bm_net_ip(char *out) { if (!t_ip) return 0; strcpy(out, t_ip); return 1; }
 int bm_cpu_speed_set(int i) { if (i < 0 || i >= 10) return -1; t_speed = i; return 0; }
 static unsigned long nreq;
 static const char *cur_what = "";
@@ -159,6 +163,17 @@ int main(int argc, char **argv)
         t_speed = 3;                                 /* the menu */
         CPU(0, 3, "changed in the menu: the menu wins, nothing kept");
         CPU(BMHD_CPU_RESTORE, 3, "RESTORE after the menu: stays");
+#define NET(w, ip, want, wantip, what) do { t_wlan = (w); t_ip = (ip); pg->net_req = 1; bm_hd_service(); \
+        int ok = pg->net_req == 0 && pg->net_state == (want) && pg->net_ip == (uint32_t)(wantip); \
+        printf("%s %s (state %u ip %08x)\n", ok ? "ok " : "!! ", what, pg->net_state, pg->net_ip); bad += !ok; } while (0)
+        NET(0, NULL, BMHD_NET_OFF, 0, "WaitNet: WLAN off");
+        NET(1, NULL, BMHD_NET_WAIT, 0, "WaitNet: WLAN starting");
+        NET(3, NULL, BMHD_NET_WAIT, 0, "WaitNet: joining");
+        NET(4, NULL, BMHD_NET_WAIT, 0, "WaitNet: connected, no address yet");
+        NET(4, "192.168.178.95", BMHD_NET_READY, 0xc0a8b25f, "WaitNet: connected with address");
+        NET(5, NULL, BMHD_NET_WAIT, 0, "WaitNet: failed - keeps waiting (it tries again)");
+        pg->net_req = 0; t_wlan = 4; t_ip = "10.0.0.1"; bm_hd_service();
+        { int ok = pg->net_state == BMHD_NET_WAIT; printf("%s WaitNet: nothing asked, nothing answered\n", ok ? "ok " : "!! "); bad += !ok; }
         printf("%s\n", bad ? "FAILED" : "PASS");
         return bad ? 1 : 0;
     }

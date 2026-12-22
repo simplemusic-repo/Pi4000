@@ -113,6 +113,12 @@ struct bmhd_cursor {
 #define BMHD_CMD_CPUSPEED  0x5043u      /* "PC" */
 #define BMHD_CPU_RESTORE   0xffffu
 #define BMHD_CPU_SAVED     0x10000u     /* cpu_cur: a speed is kept for RESTORE */
+/* v1.54: C:WaitNet - io_Command BMHD_CMD_NETSTATE on BMHD_CTL_UNIT;
+   io_Actual = net_state, io_Offset = net_ip afterwards */
+#define BMHD_CMD_NETSTATE  0x4e54u      /* "NT" */
+#define BMHD_NET_WAIT      0u           /* not connected yet */
+#define BMHD_NET_READY     1u           /* connected, with an address */
+#define BMHD_NET_OFF       2u           /* the Pi's WLAN is switched off: nothing to wait for */
 /* v1.47: shared->reserved[0], the kernel's options for the 68k driver */
 #define BMHD_OPT_CD0   1u   /* mount CD0 (ODFileSystem, unit 4) at the start - F11 Drives "CD0 automatic" */
 #define BMHD_CD_MAXSEC (BMHD_CHUNK / 2048u)   /* sectors in one BMHD_CD_READ */
@@ -157,7 +163,10 @@ struct bmhd_shared {
     struct bmhd_rtg rtg;                             /* 0x140 .. 0x190 */
     uint32_t cpu_req;       /* v1.52, C:CPUSpeed: 0 none, n = speed n-1, BMHD_CPU_RESTORE; the kernel sets it to 0 */
     uint32_t cpu_cur;       /* the speed in use (index of F11 System -> CPU speed), | BMHD_CPU_SAVED */
-    uint8_t  pad[0x200 - 0x198];
+    uint32_t net_req;       /* v1.54, C:WaitNet: 1 = asking; the kernel answers and sets it to 0 */
+    uint32_t net_state;     /* BMHD_NET_*: the Pi's WLAN */
+    uint32_t net_ip;        /* the Pi's own address in the network, when ready */
+    uint8_t  pad[0x200 - 0x1a4];
     uint8_t  data[BMHD_BUF];                         /* 0x200 */
     uint32_t clut[256];                              /* RTG 8 bit: 0x00RRGGBB (68k SetColorArray) */
     struct bmhd_cursor cursor;                       /* RTG: the hardware mouse sprite (v1.21) */

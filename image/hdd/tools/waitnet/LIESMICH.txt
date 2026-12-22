@@ -1,0 +1,28 @@
+WAITNET - AUF DAS WLAN VON PI4000 WARTEN (v1.54)
+===============================================
+
+Der Amiga ist nach wenigen Sekunden auf der Workbench, das WLAN des Pi
+braucht 5 bis 15 Sekunden zum Verbinden. Was gleich beim Start das Netz
+braucht - eine SMB-Freigabe in S:User-Startup, ein Zeitserver - kommt dann
+zu frueh und scheitert. WaitNet wartet, bis das WLAN verbunden ist.
+
+  WaitNet        wartet bis zu 30 Sekunden (gar nicht, wenn es schon steht)
+  WaitNet 60     wartet bis zu 60 Sekunden
+
+EINRICHTEN
+----------
+WaitNet einmal nach C: kopieren, in einer Shell, in diesem Ordner:
+  copy WaitNet C:
+(Vorher den Ordner "tools" zum Laufwerk machen: F11 -> Laufwerke ->
+ein freies DH -> [tools], dann Speichern.)
+
+IN S:USER-STARTUP
+-----------------
+Nach dem Netzwerk-Block, vor dem Einbinden:
+  WaitNet
+  If NOT WARN
+    ; ... hier die SMB-Freigabe einbinden ...
+  EndIf
+
+Rueckgabewerte: 0 Netz da, 5 (WARN) nicht rechtzeitig / WLAN des Pi aus /
+Ctrl-C, 20 kein Pi4000 (braucht v1.54 oder neuer).
