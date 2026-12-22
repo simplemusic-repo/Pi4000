@@ -22,7 +22,7 @@ cp "$ROOT"/machine/arm/{bm_xhci.c,pi500_xhci.h,pi500.h,bm_mouse.h} "$T/machine/a
 cp "$ROOT/tests/pi500_usb/test.c" "$T/tests/pi500_usb/"
 aarch64-linux-gnu-gcc -mbig-endian -O2 -Wall -Wno-unused-function -ffreestanding -fno-builtin -nostdlib -static -no-pie \
     -fno-pic -fno-stack-protector -mgeneral-regs-only -mstrict-align -mno-outline-atomics -Wl,-EB,--build-id=none,-Ttext=0x40080000,--section-start=.start=0x40080000,-Ttext=0x40081000 \
-    -I"$T/inc" -I"$ROOT/machine/Emu68/src/frf_usb/native" \
+    -DPI500_BOOT_TEXT=1 -I"$T/inc" -I"$ROOT/machine/Emu68/src/frf_usb/native" \
     "$T/tests/pi500_usb/test.c" "$ROOT/machine/Emu68/src/frf_usb/native/frf_native_keyboard.c" -o "$T/test.elf"
 aarch64-linux-gnu-objcopy -O binary "$T/test.elf" "$T/test.bin"
 python3 "$ROOT/tools/pi500_usb_qemu.py" "$T/test.bin" "$OUT/pi500-usb-qemu-log.txt"

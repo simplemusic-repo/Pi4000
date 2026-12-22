@@ -1941,7 +1941,7 @@ void boot(void *dtree)
         pi500_start_core(core, mmu_virt2phys((intptr_t)_secondary_start));
     }
     while(__atomic_test_and_set(&boot_lock, __ATOMIC_ACQUIRE)) { __asm__ volatile("yield"); }
-    pi500_led(0);
+    pi500_led(!PI500_BOOT_TEXT);        /* the power LED: stays lit; off is a sign for finding faults */
 #else
     intc_global_init();
 

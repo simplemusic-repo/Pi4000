@@ -124,8 +124,21 @@ void pi500_hold(void)
 }
 #else
 void pi500_putc(char c) { (void)c; }
-void pi500_hold(void) { pi500_hdmi_start(); }
-static void text_on(void) {}
+/* USB starts here as with the messages: this order is the one tested */
+void pi500_hold(void)
+{
+    phase = 8;
+    pi500_usb_start();
+    phase = 9;
+    pi500_hdmi_start();
+}
+static void text_on(void)                       /* black, whatever the firmware left there */
+{
+    if (!nfound) return;
+    volatile uint32_t *p = (volatile uint32_t *)PHYS(found[0].base);
+    for (uint32_t i = 0; i < found[0].pitch * found[0].h / 4; i++) p[i] = 0;
+    arm_flush_cache((uintptr_t)p, found[0].pitch * found[0].h);
+}
 static void text_off(void) {}
 #endif
 

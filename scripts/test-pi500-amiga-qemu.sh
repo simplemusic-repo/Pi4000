@@ -33,7 +33,7 @@ cat <<TEXT
 
 Running for about a minute and a half. No window opens. Expected:
   - every line below says "ok", and PASSED at the end
-  - pi500-amiga-qemu-text.png: white start messages on black
+  - pi500-amiga-qemu-text.png: Pi4000's start picture
   - pi500-amiga-qemu.png: the blue welcome window of a new card
     (two blue eyes above the word AROS if the card was built with EXFAT_MB=512)
 Not tested here: the Pi 500's own display, SD and core start hardware.

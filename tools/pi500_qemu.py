@@ -63,7 +63,7 @@ class Qemu:
 
 
 def text_screen(m, name):
-    """The firmware's picture: the start messages. True if something is drawn."""
+    """The firmware's picture: the start picture. True if something is drawn."""
     out, lit = bytearray(W // 2 * (H // 2) * 3), 0
     for y in range(H // 2):
         for x in range(W // 2):
@@ -135,11 +135,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         q = Qemu(tmp, kernel, initramfs, dtb, card)
         try:
-            end, lit = time.time() + 30, False          # they pass by: look often, keep the first good one
+            end, lit = time.time() + 30, False          # it passes by: look often, keep the first good one
             while not lit and time.time() < end:
                 time.sleep(.2)
                 lit = text_screen(q.memory(FB, W * 2 * H), out + '/pi500-amiga-qemu-text.png')
-            check(lit, 'start messages on the screen: pi500-amiga-qemu-text.png')
+            check(lit, 'the start picture: pi500-amiga-qemu-text.png')
             time.sleep(60)
             q.cmd('stop')
             m = q.memory(0, 0x80000000)
@@ -148,6 +148,8 @@ def main():
         log = kernel_log(m, elf)
         with open(out + '/pi500-amiga-qemu-log.txt', 'w') as f:
             f.write(log)
+        # this line is there only with PI500_BOOT_TEXT; on the screen they pass too fast to be seen here
+        check('[PI500] ' in log and '[PI500] screen ' not in log, 'no start messages on the screen (PI500_BOOT_TEXT is 0)')
         check('[PI500] picture 1920x1080' in log, 'device tree and memory read')
         check('EMMC2 card ready' in log, 'SD card answers')
         check('[BM-CFG] 2 ROM(s) on the card' in log, 'settings and ROMs read from the card')

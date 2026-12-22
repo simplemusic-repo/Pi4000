@@ -10,12 +10,14 @@
 #define PI500_H
 #include <stdint.h>
 
-/* While the Pi 500 is being worked on: the kernel's messages on the screen and
-   signs with the LED until the Amiga's picture begins (docs/PI500.md). 0 takes
-   both out. */
-#define PI500_BOOT_TEXT     1
+/* For finding faults: 1 shows the kernel's messages on the screen until
+   the start picture, blinks the LED three times when the kernel is reached
+   and switches it off once all cores run (docs/PI500.md). The messages are in log.txt either way. */
+#ifndef PI500_BOOT_TEXT
+#define PI500_BOOT_TEXT     0
+#endif
 /* 1: wait while they are shown, 5 seconds, then 20 in which keys and mouse
-   movements appear as text. For tests only */
+   movements appear as text. For tests only, needs PI500_BOOT_TEXT */
 #ifndef PI500_BOOT_PAUSE
 #define PI500_BOOT_PAUSE    0
 #endif
@@ -86,7 +88,7 @@ const uint8_t *pi500_wlan_mac(void);   /* ... this machine's address, 0: not kno
 void pi500_usb_map(void);              /* bm_xhci.c: finds the RP1 */
 void pi500_usb_start(void);            /* ... and starts both USB controllers, once */
 void pi500_usb_show(void);             /* ... keys and mouse as text, before the Amiga runs */
-void pi500_led(int on);                /* on: started; off: all cores run */
+void pi500_led(int on);                /* on: started; with PI500_BOOT_TEXT off again: all cores run */
 void pi500_putc(char c);               /* the kernel's messages, on the screen */
 void pi500_hold(void);                 /* time to read them */
 void pi500_fail(unsigned code);        /* LED: groups of `code` flashes, never returns */
