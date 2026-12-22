@@ -201,7 +201,7 @@ The ones most people need:
   USB sound card (Pi 4 and 400).
 - **Controllers:** F11 → Bluetooth → Search controllers. USB controllers work on
   the Pi 3. Without one: F11 → Controller → Keyboard joystick.
-- **WLAN** (on the Pi 500 a [beta](../README.md#raspberry-pi-500)): F11 → WLAN:
+- **WLAN:** F11 → WLAN:
   switch it on, choose the network, enter the password (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
   - in the browser at `http://pi4000.local`
   - in Windows Explorer at `\\PI4000\amiga`, any user name, password `amiga`

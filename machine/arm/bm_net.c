@@ -504,6 +504,7 @@ typedef struct {
     bm_file_t rf;
     uint64_t rpos, rsize;
     uint8_t *rbuf;
+    uint32_t rn, ro;                    /* rbuf: bytes from the card, of these handed to lwIP */
 } hc_t;
 
 static void hc_free(hc_t *c)
@@ -539,13 +540,20 @@ static void hc_push(hc_t *c)
             continue;
         }
         if (c->dl && c->rpos < c->rsize) {
-            uint32_t n = room > 16384 ? 16384 : room;
-            if (n > c->rsize - c->rpos) n = (uint32_t)(c->rsize - c->rpos);
-            int r = bm_fat_read_at(&c->rf, c->rpos, c->rbuf, n);
-            if (r <= 0) { c->dl = 0; break; }
-            if (tcp_write(p, c->rbuf, (u16_t)r, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
-            c->rpos += (uint32_t)r;
-            moved_kb += (uint32_t)r >> 10;
+            /* the card in whole pieces of 16 KB; before, each acknowledged
+               packet asked it for just as many bytes */
+            if (c->ro >= c->rn) {
+                uint32_t k = c->rsize - c->rpos > 16384 ? 16384 : (uint32_t)(c->rsize - c->rpos);
+                int r = bm_fat_read_at(&c->rf, c->rpos, c->rbuf, k);
+                if (r <= 0) { c->dl = 0; break; }
+                c->rn = (uint32_t)r; c->ro = 0;
+                moved_kb += (uint32_t)r >> 10;
+            }
+            uint32_t n = c->rn - c->ro;
+            if (n > room) n = room;
+            if (tcp_write(p, c->rbuf + c->ro, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
+            c->ro += n;
+            c->rpos += n;
             continue;
         }
         break;
@@ -705,7 +713,7 @@ static void handle_request(hc_t *c)
         if (bm_fat_find(path, &c->rf) || c->rf.is_dir) { reply_text(c, 404, "not found"); return; }
         c->rbuf = tlsf_malloc(tlsf, 16384);
         if (!c->rbuf) { reply_text(c, 500, "memory"); return; }
-        c->dl = 1; c->rpos = 0; c->rsize = c->rf.size;
+        c->dl = 1; c->rpos = 0; c->rn = c->ro = 0; c->rsize = c->rf.size;
         reply(c, 200, "application/octet-stream", 0, 0, c->rsize);
         return;
     }

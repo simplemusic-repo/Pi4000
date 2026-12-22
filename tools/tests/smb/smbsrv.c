@@ -1,7 +1,7 @@
 /* Host test: Pi4000's SMB server (bm_smb.c), its lwIP glue (bm_netsvc.c), lwIP
    and the FAT/exFAT driver on a card image, reachable from this machine as
    10.77.0.2 through a TAP device - for smbclient and wintest.py. The WLAN
-   driver's queues are modelled (16 frames out, 16 in a round), packet loss and
+   driver's queues are modelled (64 frames out, 16 in a round), packet loss and
    a slow card can be set. Needs root. SPDX-License-Identifier: MIT */
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,7 +47,7 @@ extern void bm_netsvc_start(void); extern void bm_netsvc_poll(void);
 
 /* ---- the WLAN stand-in: a TAP device, with the driver's queues ---- */
 static int tap;
-#define TXQ 16
+#define TXQ 64
 static uint8_t txq[TXQ][1536]; static int txl[TXQ]; static unsigned txw, txr;
 static unsigned long txdrop, rxdrop, rxn, txn; static int loss_pm;   /* per mille */
 static err_t linkout(struct netif *n, struct pbuf *p){ static uint8_t fr[1600]; if(p->tot_len>sizeof fr) return ERR_BUF; pbuf_copy_partial(p,fr,p->tot_len,0);

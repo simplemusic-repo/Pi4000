@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.54
+
+- **WLAN, all models: copies to the network share are about four times as fast** (Pi 500: 2.6 instead of 0.65 MB/s). The WLAN chip sometimes kept the last packet until something else happened, and the PC waited for it. Downloads from the file page are about three times as fast and no longer get slower towards the end of the file, and other devices still get answers meanwhile. Changing from one network to another works without switching WLAN off and on, and a first try that fails right after the start is repeated instead of saying "Wrong password?". Tried on a Pi 500, not on a Pi 3 or 4 yet. Details in [docs/PI500.md](PI500.md#development-log).
+- **Raspberry Pi 500: WLAN is no longer a beta.** 100 MB copies both ways and 30 minutes without a break passed on 2.4 and 5 GHz. The big copies that broke off before did so in a poor network. The Amiga's own network over WLAN is not tested on the Pi 500 yet.
+
 ## v1.53
 
 - **Chip RAM speed in the menu** (issue #24): F11 → System → **Chip RAM speed**: *Real (7 MHz)* - the default, as on a real A4000 - or *Fast*. With *Real*, every access of the CPU to Chip RAM waits for the A4000's 7 MHz bus, as before. Programs that work a lot in Chip RAM crawl then: unpacking with Amelinium made 828,373 such accesses in one log interval, `lha x` in the Shell about 4,000. *Fast* does not hold the CPU back, like Amiberry and WinUAE; timing-sensitive games and demos may then run differently, so it is off unless chosen. Saved in `amiga/dat/bm-amiga.ini` as `chipspeed=real|fast`. Not yet tested on a Pi: how much faster Amelinium becomes is open - each access still goes through Pi4000, only the 7 MHz wait is gone.

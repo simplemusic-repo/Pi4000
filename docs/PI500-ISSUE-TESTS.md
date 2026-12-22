@@ -9,7 +9,7 @@ comes from the [development log](PI500.md#development-log) and the logs of the P
 - **OPEN**: never tried on the Pi 500.
 - **BLOCKED**: needed WLAN, which connects on the Pi 500 since 2026-12-21 (stage 5): T12 can now be done.
 
-Result: 11 proven, 1 partly, 1 open, 3 blocked (2026-12-21).
+Result: 12 proven, 1 partly, 1 open, 2 blocked (2026-12-22).
 
 | Issue | Subject | Status | Evidence on the Pi 500 | Test still needed | Pass when |
 |---|---|---|---|---|---|
@@ -17,11 +17,11 @@ Result: 11 proven, 1 partly, 1 open, 3 blocked (2026-12-21).
 | [2](https://github.com/simplemusic-repo/Pi4000/issues/2) | WLAN for the Amiga | **BLOCKED** | – | T12 | The Amiga reaches the internet |
 | [3](https://github.com/simplemusic-repo/Pi4000/issues/3) | Making an HDF takes hours | **PROVEN** | 2000 MB made in one piece in under 16 s, full size, 2026-12-21, [log read](#results) | None | Ready in seconds, full size |
 | [4](https://github.com/simplemusic-repo/Pi4000/issues/4) | System does not start from a folder | **PROVEN** | Workbench 3.1 starts from a folder and from a hard disk image (T3, T4, 2026-12-21, [logs read](#results)) | None | Workbench 3.1 starts from the folder, no "C:Version not found"; OS 3.9 too if you have it |
-| [5](https://github.com/simplemusic-repo/Pi4000/issues/5) | `log.txt` over the network share | **PARTLY** | `log.txt` is written to the card; share blocked | T12 | The log can be fetched from the PC |
+| [5](https://github.com/simplemusic-repo/Pi4000/issues/5) | `log.txt` over the network share | **PROVEN** | Read from a PC over the share several times while the Pi 500 ran (2026-12-22, [development log](PI500.md#development-log)) | None | The log can be fetched from the PC |
 | [6](https://github.com/simplemusic-repo/Pi4000/issues/6) | State of the Art: wrong polygons | **PROVEN** (from ADF) | Watched to its end with v1.45 at full CPU speed on 2026-12-21, no fault seen, [log read](#results) | None. The report used the WHDLoad version, not tried | No streaks, bars or double dancers at CPU speed "full" |
 | [7](https://github.com/simplemusic-repo/Pi4000/issues/7) | Jim Power intro too fast | **PROVEN** with SysInfo | Works at once and in the right steps, survives a restart, 2026-12-21, [log read](#results) | None. Jim Power itself not tried | Slower at once, normal speed at 7 MHz, setting kept after a restart |
 | [8](https://github.com/simplemusic-repo/Pi4000/issues/8) | Volume below 100 % | **PROVEN** | Over HDMI each step sounds as set, 50 % is kept after switching off (T9, 2026-12-21, [log read](#results)) | None; T11 for USB sound | Clearly quieter at 50 % and 10 %, clean sound, setting kept |
-| [9](https://github.com/simplemusic-repo/Pi4000/issues/9) | Big files hang on the network share | **BLOCKED** | – | T12: 2 MB, 100 MB and 700 MB both ways | No stall, files identical |
+| [9](https://github.com/simplemusic-repo/Pi4000/issues/9) | Big files hang on the network share | **PARTLY** | 100 MB both ways on 2.4 and 5 GHz, identical, no stall over 2.1 s (2026-12-22, [development log](PI500.md#development-log)) | T12: 2 MB and 700 MB both ways | No stall, files identical |
 | [10](https://github.com/simplemusic-repo/Pi4000/issues/10) | Network support (`bsdsocket.library`) | **BLOCKED** | – | T12 | An Amiga program loads a web page |
 | [11](https://github.com/simplemusic-repo/Pi4000/issues/11) | CD images (iso/cue/bin) | **PROVEN**, `.cue` with the fix | `.iso`, `.bin` and `.cue` with `.bin` read without a wrong byte, disc changed while running (T5, 2026-12-21, [logs read](#results)) | None. Audio tracks are not played yet | CD icon appears, files readable, disc change seen |
 | [12](https://github.com/simplemusic-repo/Pi4000/issues/12) | A4000 Kickstarts 3.1, 3.2, 3.2.3 hang | **PROVEN**, 3.2.3 itself not tried | 3.1 (40.68), 3.2 (47.96) and 3.2.2 (47.111) passed with v1.45 on 2026-12-21, [logs read](#results) | 3.2.3 (47.115) when the ROM is available | Each starts, and the log names the A4000 ROM |

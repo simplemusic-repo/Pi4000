@@ -82,6 +82,52 @@ int main(int argc, char **argv)
             puts("run OK");
         } else printf("run: %d (FAT32 expected)\n", r);
     }
+    /* where a file was read or written last is remembered (pos_find): six files grown in turns,
+       so their clusters lie mixed; read, written, cut, deleted at random, each against a copy */
+    {
+        enum { NF = 6, MAXF = 2 << 20 };
+        static uint8_t copy[NF][MAXF], b2[100000];
+        static uint32_t len[NF];
+        bm_file_t h[NF];
+        srand(1);
+        for (int i = 0; i < NF; i++) {
+            snprintf(nm, sizeof nm, "pos%d.bin", i);
+            CHECK(bm_fat_create("amiga/hdd/Other", nm, 0, &h[i]));
+        }
+        for (int k = 0; k < 20000; k++) {
+            int i = rand() % NF, what = rand() % 1000;
+            uint32_t n = 1 + (uint32_t)rand() % (rand() % 4 ? 3000 : (uint32_t)sizeof b2);
+            uint32_t off = len[i] ? (uint32_t)rand() % len[i] : 0;
+            snprintf(nm, sizeof nm, "amiga/hdd/Other/pos%d.bin", i);
+            if (what < 550) {
+                uint32_t e = off + n > len[i] ? len[i] - off : n;
+                int r = bm_fat_read_at(&h[i], off, b2, n);
+                if (r != (int)e || memcmp(b2, copy[i] + off, e)) { printf("FAIL position: read %d at %u in step %d\n", i, off, k); return 1; }
+            } else if (what < 985) {
+                if (rand() % 3) off = len[i];                    /* mostly at the end */
+                if (off + n > MAXF) continue;
+                for (uint32_t j = 0; j < n; j++) b2[j] = (uint8_t)rand();
+                CHECK(bm_fat_write_at(&h[i], off, b2, n));
+                memcpy(copy[i] + off, b2, n);
+                if (off + n > len[i]) len[i] = off + n;
+            } else if (what < 995) {
+                CHECK(bm_fat_truncate(&h[i], off));
+                len[i] = off;
+            } else {
+                CHECK(bm_fat_delete(nm));
+                CHECK(bm_fat_create("amiga/hdd/Other", nm + 16, 0, &h[i]));
+                len[i] = 0;
+            }
+        }
+        for (int i = 0; i < NF; i++) {
+            snprintf(nm, sizeof nm, "amiga/hdd/Other/pos%d.bin", i);
+            CHECK(bm_fat_find(nm, &h[i]));
+            static uint8_t all[MAXF];
+            if (h[i].size != len[i] || bm_fat_read(&h[i], all, MAXF) != (int)len[i] || memcmp(all, copy[i], len[i])) { puts("FAIL position: end"); return 1; }
+            CHECK(bm_fat_delete(nm));
+        }
+        puts("positions OK");
+    }
     fclose(sd_img);
     puts("OK");
     return 0;

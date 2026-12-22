@@ -720,17 +720,46 @@ static int f2_write(uint8_t *buf, uint32_t len)
 
 static int credit(void) { uint8_t d = (uint8_t)(tx_max - tx_seq); return d != 0 && !(d & 0x80); }
 
+/* Of two frames given to it right after each other the chip can overlook the
+   second: it keeps it until something else happens (a frame by radio, the next
+   one from us). The answer to a write on the share left 230 ms late that way,
+   when the PC asked again, and commands went unanswered for 2 s. Measured on
+   the Pi 500, 2026-12-22, single writes later than 100 ms: without a pause
+   nearly all, with 100 us before every frame about one in seven, with wake_chip()
+   as well none of 120. */
+#define TX_GAP_US  100
+#define TX_WAKE_US 3000
+static uint64_t tx_end, wake_t;            /* the last frame's end; the last one that wake_chip() looks after */
+static int wake_due, wake_own;
+
 static int send_frame(int chan, uint8_t *buf, uint32_t len)
 {
+    while (us_now() - tx_end < TX_GAP_US) {}
+    if (!wake_own) { wake_due = 1; wake_t = us_now(); }
     /* buf: 12 bytes room in front already used by the caller */
     put16(buf, len); put16(buf + 2, ~len & 0xffff);
     put32(buf + 4, tx_seq | ((uint32_t)chan << 8) | (12u << 24));
     put32(buf + 8, 0);
     tx_seq++;
     int rc = f2_write(buf, len);
+    tx_end = us_now();
     if (rc) kprintf("[WLAN] send on channel %d: error %d\n", chan, rc);
     else tx_frames++;
     return rc;
+}
+
+/* a small command after the last of some frames: with it the chip also finds one
+   it had overlooked */
+static void wake_chip(void)
+{
+    static uint8_t b[64] __attribute__((aligned(8)));
+    if (!wake_due || us_now() - wake_t < TX_WAKE_US || !credit()) return;
+    wake_due = 0;
+    memset(b, 0, sizeof b);                                    /* "which version?" - nobody waits for the answer */
+    /* its number: one before those handle_frame() takes, so that its answer never
+       counts as the one to a setting that is being repeated */
+    put32(b + 12, 1); put32(b + 16, 4); put32(b + 20, (uint32_t)(uint16_t)(ioc_want_min - 1) << 16);
+    wake_own = 1; send_frame(0, b, 12 + 16 + 4); wake_own = 0;
 }
 
 /* frames from the chip: as long as it says there are */
@@ -826,6 +855,7 @@ static int ioctl_x(int set, uint32_t cmd, const void *in, uint32_t inlen, void *
     t0 = us_now();
     while (ioc_resp_len < 0) {
         poll();
+        wake_chip();
         if (us_now() - t0 > 2000000) { ioc_waiting = 0; kprintf("[WLAN] ioctl %u: no answer\n", cmd); return -3; }
     }
     ioc_waiting = 0;
@@ -1073,7 +1103,8 @@ static void handle_frame(uint8_t *f, uint32_t len)
 
 /* ---- Ethernet out (lwIP) ---- */
 
-#define TXQ 16
+#define TXQ 64          /* more than one connection's window (16 packets, lwipopts.h): with 16 a
+                           download filled it and the answers of all others, pings too, were lost */
 static uint8_t txq_buf[TXQ][1536];
 static uint16_t txq_len[TXQ];
 static volatile uint32_t txq_wr, txq_rd;
@@ -1483,6 +1514,29 @@ static void disassoc(void)
 static uint64_t join_t;
 static uint64_t join_retry_at;             /* v1.43: 0 = no second try planned */
 static uint32_t join_retries;
+static void power_off(void);
+static int join_restarts;                  /* chip restarts since the last connection */
+/* The chip stops taking commands when it changes from one network to another
+   (seen on the Pi 500's 43455 both times it was tried, before TX_GAP_US): the
+   settings before the join go unanswered here and there, the join itself always
+   does, and no try after that connects. Only a new start of the chip helps,
+   what switching WLAN off and on in the menu did. At most twice in a row, then
+   as before. */
+static int join_hung(const char *what)
+{
+    if (join_restarts >= 2) return 0;
+    join_restarts++;
+    kprintf("[WLAN] no answer to %s - starting the chip again for this network\n", what);
+    power_off();
+    joining = 0; join_fail = 0; join_scanned = 0; join_retry_at = 0;
+    hs_on = 0; hs_in_len = 0; hs_install_at = 0;
+    scanning = 0; scan_again_at = 0; rx_more = 0; ioc_waiting = 0;
+    w_state = BM_WLAN_STARTING;
+    if (!w_want_off) w_want_on = 1;        /* switched off meanwhile: that counts */
+    w_want_join = 1;                       /* it searches first, then joins */
+    go(S_IDLE);
+    return 1;
+}
 static int start_join(void)
 {
     if (!events_ok) events_set();
@@ -1492,7 +1546,11 @@ static int start_join(void)
     hs_on = 0; hs_have_ptk = 0; hs_rsnie_len = 0; hs_in_len = 0; hs_install_at = 0; hs_gtk_pending = 0;
     uint8_t v[4];
     /* the order of Linux's brcmfmac: wpa_auth, auth, wsec, then the key */
-    ioctl_set3(20, 1);                                          /* infrastructure */
+    {   /* infrastructure; unanswered at once: see join_hung() */
+        uint8_t b[4]; put32(b, 1);
+        if (ioctl_x(1, 20, b, 4, 0, 0) == -3 && join_hung("a setting")) return -1;
+        ioctl_set3(20, 1);
+    }
     ioctl_set3(165, w_join_secure ? 0x80 : 0);                  /* WPA2-PSK / none */
     ioctl_set3(22, 0);                                          /* open system auth */
     ioctl_set3(134, w_join_secure ? 4 | 2 : 0);                 /* wsec: AES (+ TKIP for an old group key) */
@@ -1553,6 +1611,7 @@ static int start_join(void)
             break;
         }
     int rc = ioctl_x(1, 26, ss, jl, 0, 0);
+    if (rc == -3 && !link_up && join_hung("the join")) return -1;
     join_t = us_now();
     joining = 1;
     kprintf("[WLAN] joining \"%s\" (%s): %d\n", w_join_ssid, w_join_secure ? "WPA2" : "open", rc);
@@ -1567,7 +1626,7 @@ void bm_wlan_request_on(int on)
 void bm_wlan_request_scan(void) { w_want_scan = 1; }
 void bm_wlan_request_join(const char *ssid, const char *pw, int secure)
 {
-    join_retry_at = 0; join_retries = 0;                       /* a new wish: count from the start */
+    join_retry_at = 0; join_retries = 0; join_restarts = 0;    /* a new wish: count from the start */
     scpy(w_join_ssid, ssid, sizeof w_join_ssid);
     scpy(w_join_pw, pw ? pw : "", sizeof w_join_pw);
     w_join_secure = secure;
@@ -1804,6 +1863,7 @@ void bm_wlan_service(void)
         poll();
         tx_drain();
     }
+    wake_chip();
     hs_service();
     if (w_want_scan && !scanning && w_state == BM_WLAN_JOINING && !w_want_join) {
         /* a search asked for while joining: the search wins */
@@ -1840,6 +1900,7 @@ void bm_wlan_service(void)
         w_state = BM_WLAN_JOINING;
         w_err[0] = 0;
         start_join();
+        if (st != S_RUN) return;                                /* the chip starts again */
     }
     {   /* every 30 s while connected: what comes in */
         static uint64_t st_at;
@@ -1858,6 +1919,7 @@ void bm_wlan_service(void)
             w_state = BM_WLAN_CONNECTED;
             kprintf("[WLAN] connected to \"%s\" (%u ms)\n", w_cur_ssid, (uint32_t)(t / 1000));
             join_retries = 0;
+            join_restarts = 0;
             joining = 0;
             /* the firmware must not answer ARP itself (it does not know our
                address): every ARP request goes to lwIP */
@@ -1894,8 +1956,12 @@ void bm_wlan_service(void)
         } else if (join_fail || t - join_t > 20000000) {
             kprintf("[WLAN] join failed (%d)\n", join_fail);
             joining = 0;
+            /* the exchange stopped before the access point's first message: that says
+               nothing about the password (supplicant state 8, waiting for message 1;
+               seen right after the start, the next try connected) */
+            int no_m1 = join_fail == 108;
             set_err(join_fail == 4 ? L("Network not found", "Netzwerk nicht gefunden") :
-                    w_join_secure && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed ? L("Wrong password?", "Passwort falsch?") :
+                    w_join_secure && !no_m1 && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed ? L("Wrong password?", "Passwort falsch?") :
                     L("Connection failed", "Verbindung fehlgeschlagen"));
             w_state = BM_WLAN_READY;
             disassoc();
@@ -1904,9 +1970,9 @@ void bm_wlan_service(void)
                password): look again by itself - 5, 10, 20, then every 30 s.
                Before, only a restart helped (the Pi 400's first search,
                5 GHz and DFS channels, misses an access point now and then) */
-            int pw_wrong = w_join_secure && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed;
+            int pw_wrong = w_join_secure && !no_m1 && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed;
             if (!pw_wrong && w_join_ssid[0]) {
-                uint32_t wait = join_retries < 3 ? 5000000u << join_retries : 30000000u;
+                uint32_t wait = no_m1 && !join_retries ? 1000000u : join_retries < 3 ? 5000000u << join_retries : 30000000u;
                 join_retries++;
                 join_retry_at = us_now() + wait;
                 kprintf("[WLAN] trying again in %u s\n", wait / 1000000);

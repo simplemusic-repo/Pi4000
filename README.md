@@ -88,7 +88,7 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   appears as **PI4000** under "Network" in Windows Explorer and the Mac Finder:
   share `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`), any user name,
   password `amiga`. The A4000's battery clock is set from the internet time.
-  On the Pi 500 WLAN is a [beta](#raspberry-pi-500)
+  Works on the [Pi 500](#raspberry-pi-500) too
 - **Network for the Amiga** (v1.43): a network card **`uaenet.device`** (SANA-II,
   same name as in WinUAE) that goes out through the Pi's WLAN – Pi4000 is the
   router (DHCP, Amiga 10.0.2.15, like WinUAE's slirp). Web, FTP, mail, IRC,
@@ -283,7 +283,7 @@ default applies.
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound and USB sound
   cards; USB gamepads and USB sticks are not tested there yet
 - **Raspberry Pi 500** – supported since v1.44, with a kernel of its own
-  (chosen automatically); WLAN is a beta, Bluetooth is still missing; see below
+  (chosen automatically), with WLAN; Bluetooth is still missing; see below
 
 ### Raspberry Pi 500
 
@@ -303,7 +303,8 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 | Built-in keyboard, USB mouse, menus | Works |
 | USB hubs, plugging in later, USB sound cards | Not tested yet |
 | HDMI output (720p, 1080p …) in the menu | No effect: the Pi 500's firmware chooses the resolution |
-| WLAN | **Beta**: it works, but needs more tests in a better network. It connects, and the file page and network share work, but speed varies a lot and big copies broke off on 5 GHz in the only network tried, which may itself be the cause. Check big files after copying ([details](docs/PI500.md#stage-5-wlan)). The Amiga's network is not tested yet |
+| WLAN: file page and network share | Works on 2.4 and 5 GHz: 100 MB copies both ways at 2.6 to 3.4 MB/s, and 30 minutes without a break ([details](docs/PI500.md#stage-5-wlan)) |
+| The Amiga's own network over WLAN | Not tested yet |
 | Bluetooth, CRT effects | Not yet |
 | Headphone jack | The Pi 500 has none: sound goes to HDMI |
 

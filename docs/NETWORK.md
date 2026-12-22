@@ -3,7 +3,7 @@
 Pi4000 gives the Amiga a network card: **`uaenet.device`, unit 0** – a
 SANA-II driver with the same name as WinUAE's. It goes out through the
 Pi's WLAN. Pi4000 is the router in between, like WinUAE's "slirp". On the
-Pi 500 WLAN is a beta, and the Amiga's network is not tested there yet
+Pi 500 WLAN works, but the Amiga's network is not tested there yet
 ([details](PI500.md#stage-5-wlan)).
 
 | | |
