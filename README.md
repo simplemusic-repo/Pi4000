@@ -52,7 +52,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 
 - Runs on **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 and 500** (the image picks
   the right kernel by itself; what works on the Pi 500:
-  [Raspberry Pi 500](#raspberry-pi-500))
+  [Raspberry Pi 500](#raspberry-pi-500)). The **Compute Module 4** has USB
+  since v1.64, not yet confirmed on real hardware
 - Settings in `amiga/config/A4000.uae` in WinUAE/Amiberry format
 - Kickstart from `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   also recognised by its contents; Amiga Forever ROMs work when their
@@ -60,6 +61,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 - Up to 4 floppy drives, floppies from `amiga/adf` with subfolders, inserted
   with **F12** or **Ctrl + Tab**; whatever the Amiga writes to a floppy (saved
   games …) ends up in the `.adf` file
+- **Floppy drive sounds** (v1.67): the head, the motor, a disk going in and out –
+  F11 → Sound → Floppy sounds, 0 to 100 % (off by default)
 - Up to 4 hard disks DH0–DH3: `.hdf` images from `amiga/hdf` (also with RDB,
   PFS3/SFS from the image, also over 4 GB) and subfolders of `amiga/hdd`
   (read and write); DH0 boots
