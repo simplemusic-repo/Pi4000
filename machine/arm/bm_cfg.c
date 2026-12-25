@@ -5,6 +5,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include "bm_chip_speed.h"
 #include "bm_cfg.h"
 #include "frf_cpu_speed.h"
 #include "bm_sd.h"
@@ -116,7 +117,7 @@ static const struct { const char *key, *name; uint32_t ips; } cpu_speeds[] = {
    machine (default). 1: not held back - like Amiberry and WinUAE; programs
    that keep their data in Chip RAM run faster, timing-sensitive ones may
    not. bm-amiga.ini chipspeed=real|fast, F11 -> System -> Chip RAM speed. */
-volatile int bm_chip_fast;
+unsigned bm_chip_state;
 /* Each profile has a distinct limit. Derive the selection from the
    request itself so the index and limit cannot get out of sync. */
 int bm_cpu_speed_get(int *pending)
@@ -906,8 +907,8 @@ static void card_load(void)
         kv_get(ini_text, "usbauto", c, sizeof c);     /* v1.57: mount a USB stick when plugged in */
         { extern volatile int bm_usb_auto; bm_usb_auto = ieq(c, "on") || ieq(c, "an") || ieq(c, "1"); }
         kv_get(ini_text, "chipspeed", c, sizeof c);   /* v1.52 */
-        bm_chip_fast = ieq(c, "fast") || ieq(c, "schnell");
-        if (bm_chip_fast) kprintf("[BM-CFG] Chip RAM speed: fast (not held to 7 MHz)\n");
+        __atomic_store_n(&bm_chip_state, ieq(c, "fast") || ieq(c, "schnell"), __ATOMIC_RELAXED);
+        if ((bm_chip_read() & CHIP_FAST)) kprintf("[BM-CFG] Chip RAM speed: fast (not held to 7 MHz)\n");
         kv_get(ini_text, "cpu", c, sizeof c);
         for (int i = 0; c[0] && i < NCPUSPEED; i++)
             if (ieq(c, cpu_speeds[i].key)) cpu_speed_apply(i);
@@ -2192,7 +2193,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "cpu", cpu_speeds[bm_cpu_speed_get(NULL)].key);
-    kv_set(ini_text, &ini_len, 4096, "chipspeed", bm_chip_fast ? "fast" : "real");
+    kv_set(ini_text, &ini_len, 4096, "chipspeed", (bm_chip_read() & CHIP_FAST) ? "fast" : "real");
     {   char b[16]; b[0] = (char)('0' + stereo_i); b[1] = 0; kv_set(ini_text, &ini_len, 4096, "stereo", b);
         itoa_s(b, bm_mouse_pct); kv_set(ini_text, &ini_len, 4096, "maus", b);
         kv_set(ini_text, &ini_len, 4096, "filter", afilter == 1 ? "a500" : afilter == 2 ? "a1200" : "off"); }

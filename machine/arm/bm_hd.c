@@ -8,6 +8,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include "bm_chip_speed.h"
 #include "bm_hd.h"
 #include "bm_fat.h"
 #include "bm_sd.h"
@@ -914,12 +915,18 @@ static void cpu_service(volatile struct bmhd_shared *s)
     if (r && r != issued) {
         issued = r;
         __asm__ volatile("dmb ish" ::: "memory");
+        uint32_t cpu = r & 0xffffu, chip = r & ~0xffffu;
         if (r == BMHD_CPU_RESTORE) {
+            bm_chip_command(1, 0);
             if (cpu_saved >= 0) bm_cpu_speed_set(cpu_saved);
             cpu_saved = -1;
-        } else if (bm_cpu_speed_set((int)r - 1) == 0) {
-            if (cpu_saved < 0) cpu_saved = cur;
-            cpu_set = (int)r - 1;
+        } else if ((!chip || chip == BMHD_SET_REAL || chip == BMHD_SET_FAST) &&
+                   (!cpu || bm_cpu_speed_set((int)cpu - 1) == 0)) {
+            if (cpu) {
+                if (cpu_saved < 0) cpu_saved = cur;
+                cpu_set = (int)cpu - 1;
+            }
+            if (chip) bm_chip_command(0, chip == BMHD_SET_FAST);
         }
         cur = bm_cpu_speed_get(&pending);
         if (pending) frf_speed_kick();
@@ -928,6 +935,10 @@ static void cpu_service(volatile struct bmhd_shared *s)
     if (pending || s->cpu_req != r) return;
     issued = 0;
     uint32_t c = (uint32_t)cur | (cpu_saved >= 0 ? BMHD_CPU_SAVED : 0u);
+    unsigned mode = bm_chip_read();
+    c |= BMHD_HAS_CHIP;
+    if (mode & CHIP_FAST) c |= BMHD_CHIP_FAST;
+    if (mode & CHIP_SAVED) c |= BMHD_CHIP_SAVED;
     if (s->cpu_cur != c) s->cpu_cur = c;
     if (r) { __asm__ volatile("dmb ish" ::: "memory"); s->cpu_req = 0; }
 }

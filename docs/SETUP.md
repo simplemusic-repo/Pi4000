@@ -183,6 +183,12 @@ afterwards. `CPUSpeed LIST` shows all speeds (`FULL`, `A4000`, `A3000`,
 `A1200`, `A500` …), `CPUSpeed` alone the one in use. The speed holds until
 power-off or a change in the menu; it is not saved on the card.
 
+Since v1.66 the command also sets the Chip RAM speed (below), alone or together
+with a CPU speed: `CPUSpeed CHIP=FAST`, `CPUSpeed A1200 CHIP=REAL`. `RESTORE`
+brings both back. A few programs need it before WHDLoad starts: for *9 Fingers*
+by Spaceballs, run `CPUSpeed A1200 CHIP=REAL` in the Shell first. After an update
+from an older version, copy `CPUSpeed` to `C:` again.
+
 **Chip RAM speed (v1.53):** like a real A4000, Pi4000 lets the CPU reach Chip
 RAM only at 7 MHz (**F11 → System → Chip RAM speed: Real**). Programs that
 work a lot in Chip RAM are slow then, as on the real machine. **Fast** lifts

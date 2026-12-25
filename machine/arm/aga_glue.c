@@ -14,6 +14,7 @@
  * Threading: core 0 (JIT) ulazi u aga_trap_* iz data abort handlera; core 3
  * vrti aga_chipset_main(). Oba uzimaju `aga_lock` oko svakog core poziva.
  */
+#include "bm_chip_speed.h"
 #include <stdint.h>
 #include <string.h>
 #include "aga/chipset.h"
@@ -1997,8 +1998,7 @@ static inline void chip7_reset_clock(void)
 static inline void chip7_wait(uint64_t far, int size)
 {
 #ifdef FRF_VIRTUAL_AGA
-    {   extern volatile int bm_chip_fast;   /* v1.52: F11 System -> Chip RAM speed "fast" */
-        if (bm_chip_fast) return; }
+    if (bm_chip_read() & CHIP_FAST) return;
     uint64_t now = cntvct();
 
     if (!chip7_ticks_per_slot_fp) {

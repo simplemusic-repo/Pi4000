@@ -113,6 +113,14 @@ struct bmhd_cursor {
 #define BMHD_CMD_CPUSPEED  0x5043u      /* "PC" */
 #define BMHD_CPU_RESTORE   0xffffu
 #define BMHD_CPU_SAVED     0x10000u     /* cpu_cur: a speed is kept for RESTORE */
+/* cpu_req high bits select Chip RAM independently of the low CPU word.
+   Older kernels reject the entire extended request as an invalid index.
+   cpu_cur keeps the original index and CPU restore flag for older tools. */
+#define BMHD_SET_REAL      0x10000u
+#define BMHD_SET_FAST      0x20000u
+#define BMHD_HAS_CHIP      0x20000u
+#define BMHD_CHIP_FAST     0x40000u
+#define BMHD_CHIP_SAVED    0x80000u
 /* v1.54: C:WaitNet - io_Command BMHD_CMD_NETSTATE on BMHD_CTL_UNIT;
    io_Actual = net_state, io_Offset = net_ip afterwards */
 #define BMHD_CMD_NETSTATE  0x4e54u      /* "NT" */

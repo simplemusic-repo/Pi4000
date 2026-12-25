@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include "../../machine/arm/bm_fat.h"
 #include "../../machine/arm/bm_hd.h"
+#include "../../machine/arm/bm_chip_speed.h"
 extern FILE *sd_img;
 void *tlsf;
 uintptr_t vid_base;      /* bm_hd_map: no RTG card memory in the test */
@@ -164,13 +165,13 @@ int main(int argc, char **argv)
         if (frf_cpu_ips & FRF_SPEED_PENDING) { \
             if (pg->cpu_req != (r)) bad++; \
             cpu_boundary(); bm_hd_service(); } \
-        int ok = pg->cpu_req == 0 && pg->cpu_cur == (uint32_t)(want); \
+        int ok = pg->cpu_req == 0 && pg->cpu_cur == (BMHD_HAS_CHIP | (uint32_t)(want)); \
         printf("%s %s (cur %05x)\n", ok ? "ok " : "!! ", what, pg->cpu_cur); bad += !ok; } while (0)
         CPU(0, 0, "asked: full");
         pg->cpu_req = 8;
         bm_hd_service();
         bm_hd_service();
-        if (pg->cpu_req != 8 || pg->cpu_cur || kicks != 1 ||
+        if (pg->cpu_req != 8 || pg->cpu_cur != BMHD_HAS_CHIP || kicks != 1 ||
             frf_cpu_ips != (FRF_SPEED_PENDING | 2800000u)) bad++;
         cpu_boundary();
         CPU(8, 7 | BMHD_CPU_SAVED, "A1200 acknowledged only after CPU boundary");
@@ -199,6 +200,23 @@ int main(int argc, char **argv)
         cpu_boundary();
         CPU(8, 8, "menu supersedes a pending command");
         CPU(BMHD_CPU_RESTORE, 8, "no stale restore");
+        CPU(BMHD_SET_FAST, 8 | BMHD_CHIP_FAST | BMHD_CHIP_SAVED, "Chip only");
+        CPU(BMHD_SET_REAL, 8 | BMHD_CHIP_SAVED, "keep first Chip restore point");
+        CPU(BMHD_CPU_RESTORE, 8, "Chip restore");
+        bm_chip_toggle();
+        CPU(8 | BMHD_SET_REAL, 7 | BMHD_CPU_SAVED | BMHD_CHIP_SAVED, "A1200 + real");
+        CPU(BMHD_CPU_RESTORE, 8 | BMHD_CHIP_FAST, "restore both");
+        CPU(BMHD_CPU_RESTORE, 8 | BMHD_CHIP_FAST, "repeat restore");
+        CPU(8 | BMHD_SET_REAL, 7 | BMHD_CPU_SAVED | BMHD_CHIP_SAVED, "both pending restore");
+        bm_chip_toggle();
+        bm_chip_toggle();
+        CPU(BMHD_CPU_RESTORE, 8, "Chip menu wins, restore CPU");
+        CPU(1 | BMHD_SET_FAST, BMHD_CPU_SAVED | BMHD_CHIP_FAST | BMHD_CHIP_SAVED, "Full + fast");
+        bm_osd_cpuspeed_step(1);
+        cpu_boundary();
+        CPU(BMHD_CPU_RESTORE, 1, "CPU menu wins, restore Chip");
+        CPU(99 | BMHD_SET_FAST, 1, "invalid CPU leaves Chip unchanged");
+        CPU(8 | BMHD_SET_REAL | BMHD_SET_FAST, 1, "invalid Chip leaves CPU unchanged");
 #define NET(w, ip, want, wantip, what) do { t_wlan = (w); t_ip = (ip); pg->net_req = 1; bm_hd_service(); \
         int ok = pg->net_req == 0 && pg->net_state == (want) && pg->net_ip == (uint32_t)(wantip); \
         printf("%s %s (state %u ip %08x)\n", ok ? "ok " : "!! ", what, pg->net_state, pg->net_ip); bad += !ok; } while (0)

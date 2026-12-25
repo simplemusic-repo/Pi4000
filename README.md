@@ -109,7 +109,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   the same speeds as F11 → System → CPU speed, for scripts and WHDLoad
   (`ExecuteStartup=CPUSpeed A1200`, `ExecuteCleanup=CPUSpeed RESTORE`): a game
   runs like on an A1200, Workbench stays at full speed. In
-  `amiga/hdd/tools/cpuspeed`, copy it to `C:` once
+  `amiga/hdd/tools/cpuspeed`, copy it to `C:` once. Since v1.66 it sets the Chip
+  RAM speed too: `CPUSpeed A1200 CHIP=REAL`
 - **WaitNet** (v1.54): waits in `S:User-Startup` until the Pi's WLAN is
   connected, so an SMB share mounted at the start no longer comes too early.
   In `amiga/hdd/tools/waitnet`, copy it to `C:` once

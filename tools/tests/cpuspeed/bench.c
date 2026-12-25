@@ -19,7 +19,7 @@
 #define ARGS   0x80000u
 static uint8_t *mem;
 static uint32_t heap = 0x200000, fails, oks;
-static int done, pi4000 = 1, k_speed, k_saved = -1, n_open, n_close, n_ports;
+static int done, pi4000 = 1, k_speed, k_saved = -1, k_chip, k_csaved = -1, k_old, n_open, n_close, n_ports;
 static char outbuf[8192]; static size_t nout;
 
 static uint32_t rd(uint32_t a, int n) { uint32_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | (a + i < MEMSZ ? mem[a + i] : 0); return v; }
@@ -61,9 +61,15 @@ static int illg(int op)
             uint32_t io = R(M68K_REG_A1), c = rd(io + 28, 2), r = rd(io + 36, 4);
             int e = 0;
             if (c != BMHD_CMD_CPUSPEED) e = -3;
-            else if (r == BMHD_CPU_RESTORE) { if (k_saved >= 0) k_speed = k_saved; k_saved = -1; }
+            else if (r == BMHD_CPU_RESTORE) { if (k_saved >= 0) k_speed = k_saved; k_saved = -1; if (k_csaved >= 0) k_chip = k_csaved; k_csaved = -1; }
+            else if (!k_old && (r >> 16) && (r >> 16) < 3 && (r & 0xffffu) <= 10) {   /* v1.66: Chip RAM too */
+                if (k_csaved < 0) k_csaved = k_chip;
+                k_chip = (r & BMHD_SET_FAST) != 0;
+                if (r & 0xffffu) { if (k_saved < 0) k_saved = k_speed; k_speed = (int)(r & 0xffffu) - 1; }
+            }
             else if (r && r - 1 < 10) { if (k_saved < 0) k_saved = k_speed; k_speed = (int)r - 1; }
-            wr(io + 32, (uint32_t)k_speed | (k_saved >= 0 ? BMHD_CPU_SAVED : 0), 4);
+            wr(io + 32, (uint32_t)k_speed | (k_saved >= 0 ? BMHD_CPU_SAVED : 0) |
+               (k_old ? 0 : BMHD_HAS_CHIP | (k_chip ? BMHD_CHIP_FAST : 0) | (k_csaved >= 0 ? BMHD_CHIP_SAVED : 0)), 4);
             wr(io + 31, (uint32_t)e, 1);
             S(M68K_REG_D0, (uint32_t)e); return 1; }
         }
@@ -146,11 +152,26 @@ int main(int argc, char **argv)
     rc = run("full\n");
     check(rc == 0 && k_speed == 0, "CPUSpeed full");
     rc = run("A2000\n");
-    check(rc == 10 && k_speed == 0 && strstr(outbuf, "unknown speed \"A2000\"") && strstr(outbuf, "Usage"), "unbekannt: RC 10, Hilfe, nichts geändert");
+    check(rc == 10 && k_speed == 0 && strstr(outbuf, "unknown speed or option \"A2000\"\n") && strstr(outbuf, "Usage"), "unbekannt: RC 10, Hilfe, nichts geändert");
     rc = run("LIST\n");
     check(rc == 0 && strstr(outbuf, "020-14 / A1200") && strstr(outbuf, "000-7 / A500") && strstr(outbuf, "060-75"), "LIST nennt alle");
     rc = run("?\n");
     check(rc == 0 && strstr(outbuf, "Usage"), "? zeigt die Hilfe");
+    rc = run("RESTORE\n");
+    rc = run("CHIP=FAST\n");
+    check(rc == 0 && k_chip == 1 && k_speed == 0 && strstr(outbuf, "Chip RAM: Fast  (RESTORE goes back)\n"), "CHIP=FAST: nur das Chip RAM");
+    rc = run("a1200 chip=7mhz\n");
+    check(rc == 0 && k_chip == 0 && k_speed == 7 && strstr(outbuf, "A1200") && strstr(outbuf, "Chip RAM: Real (7 MHz)"), "A1200 CHIP=7MHz: beides");
+    rc = run("RESTORE\n");
+    check(rc == 0 && k_chip == 0 && k_speed == 0 && !strstr(outbuf, "goes back"), "RESTORE: beides zurück");
+    rc = run("A1200 CHIP=SLOW\n");
+    check(rc == 10 && k_speed == 0 && k_chip == 0 && strstr(outbuf, "\"A1200 CHIP=SLOW\""), "falsches CHIP: RC 10, nichts geändert");
+    k_old = 1;                                    /* the new command on a Pi4000 before v1.66 */
+    rc = run("A1200\n");
+    check(rc == 0 && k_speed == 7 && !strstr(outbuf, "Chip RAM"), "altes Pi4000: Tempo geht weiter");
+    rc = run("A500 CHIP=REAL\n");
+    check(rc == 20 && k_speed == 7 && strstr(outbuf, "does not support CHIP"), "altes Pi4000: CHIP gemeldet, nichts geändert");
+    run("RESTORE\n"); k_old = 0;
     check(n_open == n_close && n_ports == 0, "Gerät geschlossen, Ports freigegeben");
     pi4000 = 0;
     rc = run("A1200\n");

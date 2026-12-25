@@ -1,3 +1,4 @@
+#include "bm_chip_speed.h"
 #include "frf_osd_steps.h"
 /* AGA-STORM — video izlaz kroz VideoCore HVS (VC6: Pi 4 / CM4).
  * SPDX-License-Identifier: GPL-2.0-only
@@ -2870,8 +2871,8 @@ static void osd_value_text(int item, char *buf)
     }
     case OI_MOUSE_SPEED: { char *p = osd_num(buf, bm_osd_mouse_pct()); *p++ = '%'; *p = 0; return; }
     case OI_CPUSPEED: s = bm_osd_cpuspeed_name(osd_en()); break;
-    case OI_CHIPSPEED: { extern volatile int bm_chip_fast;   /* v1.52: 7 MHz like an A4000, or not held back */
-        s = bm_chip_fast ? (osd_en() ? "Fast" : "Schnell") : (osd_en() ? "Real (7 MHz)" : "Echt (7 MHz)"); break; }
+    case OI_CHIPSPEED: { /* v1.52: 7 MHz like an A4000, or not held back */
+        s = (bm_chip_read() & CHIP_FAST) ? (osd_en() ? "Fast" : "Schnell") : (osd_en() ? "Real (7 MHz)" : "Echt (7 MHz)"); break; }
     case OI_HDFNEW: {            /* "100 MB", "Anlegen 40%", "Neu1.hdf angelegt" */
         uint32_t done; const char *nm;
         int st = bm_osd_hdfnew_state(&done, &nm), mb = bm_osd_hdfnew_mb();
@@ -3173,8 +3174,8 @@ static void osd_change(int item, int dir)
     case OI_STEREO: bm_osd_stereo_set((bm_osd_stereo() + 5 + dir) % 5); return;
     case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
     case OI_CPUSPEED: bm_osd_cpuspeed_step(dir); return;
-    case OI_CHIPSPEED: { extern volatile int bm_chip_fast; bm_chip_fast = !bm_chip_fast;
-        kprintf("[BM-CFG] Chip RAM speed: %s\n", bm_chip_fast ? "fast" : "real (7 MHz)"); return; }
+    case OI_CHIPSPEED: { unsigned fast = bm_chip_toggle();
+        kprintf("[BM-CFG] Chip RAM speed: %s\n", fast ? "fast" : "real (7 MHz)"); return; }
     case OI_HDFNEW: bm_osd_hdfnew_step(dir); return;
     case OI_AFILTER: bm_osd_afilter_set((bm_osd_afilter() + 3 + dir) % 3); return;
     case OI_AUDCH: osd_audch = (osd_audch + 9 + dir) % 9; osd_audch_apply(); return;

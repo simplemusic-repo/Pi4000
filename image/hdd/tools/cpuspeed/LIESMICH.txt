@@ -1,4 +1,4 @@
-CPUSPEED - DAS CPU-TEMPO VON PI4000 AUS DER SHELL (v1.52)
+CPUSPEED - CPU- UND CHIP-RAM-TEMPO AUS DER SHELL (v1.66)
 ========================================================
 
 Pi4000 laesst die CPU des Amiga voll laufen oder wie einen echten 68000
@@ -6,10 +6,18 @@ bis 68060: F11 -> System -> CPU-Tempo. CPUSpeed macht dasselbe aus einer
 Shell oder einem Skript - praktisch fuer Spiele und Demos, die eine
 langsamere CPU brauchen, waehrend die Workbench voll weiterlaeuft.
 
-  CPUSpeed              zeigt das CPU-Tempo
+  CPUSpeed              zeigt CPU- und Chip-RAM-Tempo
   CPUSpeed A1200        stellt eines ein: FULL, A4000, A3000, A1200, A500 ...
+  CPUSpeed CHIP=REAL    Chip RAM mit 7 MHz (auch CHIP=7MHz)
+  CPUSpeed CHIP=FAST    CPU-Zugriffe auf Chip RAM ohne Begrenzung
+  CPUSpeed A1200 CHIP=REAL    beide Einstellungen zusammen
   CPUSpeed LIST         zeigt alle
   CPUSpeed RESTORE      zurueck auf das Tempo vor der ersten Aenderung
+
+CHIP= braucht Pi4000 v1.66 oder neuer und diese Version von CPUSpeed
+in C: - nach dem Update also neu dorthin kopieren. RESTORE stellt die
+ersten gespeicherten Werte wieder
+her. Eine Aenderung in F11 hebt nur die jeweilige Sicherung auf.
 
 Das Tempo gilt bis zum Ausschalten oder bis zur Aenderung im F11-Menue.
 Es wird nicht auf der Karte gespeichert (das macht "Speichern" im Menue).
@@ -27,5 +35,13 @@ In den Merkmalen (Tooltypes) eines Spiels (oder in WHDLoad.prefs fuer alle):
   ExecuteStartup=CPUSpeed A1200
   ExecuteCleanup=CPUSpeed RESTORE
 Das Spiel laeuft dann wie auf einem A1200, danach geht das Tempo zurueck.
+CHIP=REAL oder CHIP=FAST kann in der ersten Zeile dazu.
 
-Rueckgabewerte: 0 ok, 10 unbekanntes Tempo, 20 kein Pi4000 (braucht v1.52 oder neuer).
+Einzelne Programme brauchen es frueher. Fuer 9 Fingers von Spaceballs
+diesen Befehl in der Shell VOR dem Start von WHDLoad ausfuehren (getestet
+auf einem Raspberry Pi 400; in ExecuteStartup half er dort nicht):
+  CPUSpeed A1200 CHIP=REAL
+und danach CPUSpeed RESTORE.
+
+Rueckgabewerte sind 0 bei Erfolg, 10 bei ungueltigen Argumenten und
+20 bei einem Geraetefehler oder fehlender CHIP-Unterstuetzung.

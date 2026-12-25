@@ -1,8 +1,8 @@
 /* CPUSpeed - Pi4000's CPU speed from the Shell (v1.52, issue #26).
  *
  *   CPUSpeed              the speed in use
- *   CPUSpeed A1200        set one (LIST shows them all)
- *   CPUSpeed RESTORE      back to the speed before the first change
+ *   CPUSpeed A1200 CHIP=REAL  set both (LIST shows them all)
+ *   CPUSpeed RESTORE      restore each setting changed from the Shell
  *
  * The same speeds as F11 -> System -> CPU speed, in the same order: the
  * table below must match cpu_speeds[] in machine/arm/bm_cfg.c (build.sh
@@ -37,7 +37,7 @@ static const struct { const char *key, *alias, *name; } speeds[] = {
 };
 #define NSPEED ((int)(sizeof speeds / sizeof speeds[0]))
 
-static const char version[] __attribute__((used)) = "$VER: CPUSpeed 1.52 (22.12.2026) Pi4000";
+static const char version[] __attribute__((used)) = "$VER: CPUSpeed 1.66 (25.12.2026) Pi4000";
 
 static APTR sysb, dosb;
 static ULONG out;
@@ -52,12 +52,57 @@ static int ieq(const char *a, const char *b)
     return !*a && !*b;
 }
 
+enum action { SET, HELP, LIST, INVALID };
+
+static enum action parse(const char *arg, ULONG len, ULONG *req)
+{
+    ULONG i = 0, cpu = 0, chip = 0;
+    enum action act = SET;
+    while (i < len) {
+        char w[24];
+        int n = 0;
+        while (i < len && (unsigned char)arg[i] <= ' ') i++;
+        if (i == len) break;
+        if (act != SET) return INVALID;
+        int quoted = arg[i] == '"';
+        if (quoted) i++;
+        while (i < len && (unsigned char)arg[i] > ' ' && arg[i] != '"') {
+            if (n == 23) return INVALID;
+            w[n++] = arg[i++];
+        }
+        if (!n || (quoted && (i == len || arg[i++] != '"')) ||
+            (i < len && (unsigned char)arg[i] > ' ')) return INVALID;
+        w[n] = 0;
+        if (ieq(w, "CHIP=FAST") || ieq(w, "CHIP=REAL") || ieq(w, "CHIP=7MHZ")) {
+            if (chip) return INVALID;
+            chip = ieq(w, "CHIP=FAST") ? BMHD_SET_FAST : BMHD_SET_REAL;
+        } else if (ieq(w, "RESTORE") || ieq(w, "LIST") || ieq(w, "?") || ieq(w, "HELP")) {
+            if (chip || cpu) return INVALID;
+            if (ieq(w, "RESTORE")) {
+                while (i < len && (unsigned char)arg[i] <= ' ') i++;
+                if (i != len) return INVALID;
+                cpu = BMHD_CPU_RESTORE;
+            } else act = ieq(w, "LIST") ? LIST : HELP;
+        } else {
+            if (cpu) return INVALID;
+            int k = 0;
+            for (; k < NSPEED; k++) if (ieq(w, speeds[k].key) || ieq(w, speeds[k].alias)) break;
+            if (ieq(w, "MAX") || ieq(w, "FULLSPEED")) k = 0;
+            if (k == NSPEED) return INVALID;
+            cpu = (ULONG)k + 1;
+        }
+    }
+    *req = cpu | chip;
+    return act;
+}
+
+#ifndef CPUSPEED_HOST_TEST
 static void usage(void)
 {
-    put("Usage: CPUSpeed [<speed>|RESTORE|LIST]\n"
-        "  no argument: show the CPU speed in use\n"
+    put("Usage: CPUSpeed [<speed>] [CHIP=REAL|FAST|7MHZ] or RESTORE or LIST\n"
+        "  no argument: show CPU and Chip RAM speeds\n"
         "  <speed>:     set it, e.g. A1200, A500, 030-50, FULL (see LIST)\n"
-        "  RESTORE:     back to the speed before the first change\n"
+        "  RESTORE:     restore each setting changed from the Shell\n"
         "Until power-off; F11 -> System -> CPU speed shows it as well.\n");
 }
 
@@ -68,6 +113,11 @@ static void show(ULONG cur)
     put(i < NSPEED ? speeds[i].name : "?");
     if (cur & BMHD_CPU_SAVED) put("  (RESTORE goes back)");
     put("\n");
+    if (cur & BMHD_HAS_CHIP) {
+        put((cur & BMHD_CHIP_FAST) ? "Chip RAM: Fast" : "Chip RAM: Real (7 MHz)");
+        if (cur & BMHD_CHIP_SAVED) put("  (RESTORE goes back)");
+        put("\n");
+    }
 }
 
 LONG cmain(const char *arg, ULONG len)
@@ -77,33 +127,26 @@ LONG cmain(const char *arg, ULONG len)
     if (!dosb) return 20;
     out = lib_call(dosb, -60, 0, 0, 0, 0, 0, 0);                              /* Output */
 
-    char w[24]; int n = 0;                                    /* the first word */
-    ULONG i = 0;
-    while (i < len && (arg[i] == ' ' || arg[i] == '\t')) i++;
-    if (i < len && arg[i] == '"') i++;
-    while (i < len && arg[i] != ' ' && arg[i] != '\t' && arg[i] != '\n' && arg[i] != '"' && n < 23) w[n++] = arg[i++];
-    w[n] = 0;
-
     LONG rc = 0;
     ULONG req = 0;
-    if (!n) req = 0;
-    else if (ieq(w, "?") || ieq(w, "HELP")) { usage(); goto done; }
-    else if (ieq(w, "LIST")) {
+    enum action act = parse(arg, len, &req);
+    if (act == INVALID) {                                     /* say what was not understood */
+        char w[64]; int n = 0;
+        for (ULONG i = 0; i < len && n < 63 && (unsigned char)arg[i] >= ' '; i++) w[n++] = arg[i];
+        while (n && w[n - 1] == ' ') n--;
+        w[n] = 0;
+        put("CPUSpeed: unknown speed or option \""); put(w); put("\"\n");
+    }
+    if (act == INVALID || act == HELP) { usage(); rc = act == INVALID ? 10 : 0; goto done; }
+    if (act == LIST) {
         put("Speeds (name, or the short one):\n");
         for (int k = 0; k < NSPEED; k++) {
             put("  "); put(speeds[k].key);
             if (*speeds[k].alias) { put(" / "); put(speeds[k].alias); }
             put("  - "); put(speeds[k].name); put("\n");
         }
+        put("Chip RAM: CHIP=REAL (7 MHz), CHIP=FAST\n");
         goto done;
-    }
-    else if (ieq(w, "RESTORE")) req = BMHD_CPU_RESTORE;
-    else {
-        int k = 0;
-        for (; k < NSPEED; k++) if (ieq(w, speeds[k].key) || ieq(w, speeds[k].alias)) break;
-        if (k == NSPEED && (ieq(w, "MAX") || ieq(w, "FULLSPEED"))) k = 0;
-        if (k == NSPEED) { put("CPUSpeed: unknown speed \""); put(w); put("\"\n"); usage(); rc = 10; goto done; }
-        req = (ULONG)k + 1;
     }
 
     APTR port = (APTR)lib_call(sysb, -666, 0, 0, 0, 0, 0, 0);                    /* CreateMsgPort */
@@ -122,10 +165,10 @@ LONG cmain(const char *arg, ULONG len)
         LONG e = (int8_t)lib_call(sysb, -456, 0, 0, 0, 0, 0, io);   /* DoIO */
         ULONG cur = *(volatile ULONG *)(r + 32);                /* io_Actual */
         if (e) { put("CPUSpeed: Pi4000 did not answer\n"); rc = 20; }
-        else {
-            if (req == BMHD_CPU_RESTORE && !(cur & BMHD_CPU_SAVED)) { /* nothing kept: fine */ }
-            show(cur);
-        }
+        else if ((req & (BMHD_SET_REAL | BMHD_SET_FAST)) && !(cur & BMHD_HAS_CHIP)) {
+            put("CPUSpeed: this kernel does not support CHIP\n");
+            rc = 20;
+        } else show(cur);
         lib_call(sysb, -450, 0, 0, 0, 0, 0, io);                /* CloseDevice */
     }
 free:
@@ -135,3 +178,4 @@ done:
     lib_call(sysb, -414, 0, 0, 0, 0, 0, dosb);                  /* CloseLibrary */
     return rc;
 }
+#endif

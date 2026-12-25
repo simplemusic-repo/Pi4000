@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.66
+
+- **`CPUSpeed` also sets the Chip RAM speed** (pull request #47 by mcgurk; all models): `CPUSpeed CHIP=REAL` (7 MHz, like an A4000) and `CPUSpeed CHIP=FAST` do from the Shell what F11 → System → Chip RAM speed does, also together with a CPU speed: `CPUSpeed A1200 CHIP=REAL`. Without arguments both are shown. `CPUSpeed RESTORE` brings both back; a setting changed in the F11 menu in the meantime stays. **9 Fingers by Spaceballs** ran without picture errors on a Pi 400 with `CPUSpeed A1200 CHIP=REAL`, given in the Shell before WHDLoad starts. The new `CPUSpeed` has to be copied to `C:` once more.
+
 ## v1.65
 
 - **`CPUSpeed` is only done when the new speed really applies** (pull request #46 by mcgurk, tested on a Pi 400; all models): the command, also in WHDLoad start scripts, could return a moment before the CPU had taken over the new limit, so the next program started at the old speed. It now waits until the CPU has confirmed the change. A speed picked in the F11 menu in the meantime still wins.
