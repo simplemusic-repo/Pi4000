@@ -11,7 +11,13 @@ scipy.
 
 The recordings hold no single step, only the head's rattle: steps 4.19 ms
 apart. A click is put together from both ends of a rattle: the first step until
-the second one, then how the last one dies away.
+the second one, then how the last one dies away. Those make the rattle of a seek.
+
+A single step sounds different: longer and fuller, the arm swings out and the
+case thuds. The recordings have none, so singles() makes them: a real click for
+the attack, then the arm's tone (about 1.1 kHz, 20 ms) and a thud (77 and 169 Hz)
+calculated here. body() gives the disk going in and out the low end that the
+microphone (a tablet's) missed.
 """
 import os, subprocess, sys
 import numpy as np
@@ -64,23 +70,53 @@ def clicks():
     m = np.median(S, axis=0)
     best = sorted(range(len(G)), key=lambda i: ((S[i] - m) ** 2).sum())[:6]
     p = np.mean([np.abs(G[i]).max() for i in best])
-    return [G[i] * 8000 / p for i in best]
+    lift = butter(1, 700, "high", fs=R, output="sos")          # the tablet's boxy 250-500 Hz
+    return [(.35 * G[i] + .65 * sosfiltfilt(lift, G[i])) * 7000 / p for i in best]
+
+def singles(G):
+    out = []
+    n = np.arange(int(.1 * R)) / R
+    for q in range(4):
+        rng = np.random.default_rng(600 + q)
+        arm = np.zeros(len(n))
+        for f, a in ((541, .3), (1040, .35), (1088, .6), (1130, .55), (1155, .8), (1181, .4), (1238, .4), (720, .16), (1480, .3), (1840, .24), (2310, .22), (2900, .13), (3480, .12), (4600, .07)):
+            arm += a * np.sin(2 * np.pi * f * (1 + rng.normal(0, .004)) * n + rng.uniform(0, 6.28))
+        arm *= np.minimum(1, n / .004) * np.where(n < .017, 1, np.exp(-(n - .017) / .005))
+        ring = sum(a * np.sin(2 * np.pi * f * n + rng.uniform(0, 6.28)) for f, a in ((1130, .5), (541, .5), (330, .4))) * np.exp(-n / .016)
+        thud = np.sin(2 * np.pi * 77 * n - 2.2 + rng.normal(0, .15)) * np.minimum(1, n / .006) * np.exp(-n / .021)
+        thud += .45 * np.sin(2 * np.pi * 169 * n + rng.uniform(-.4, .4)) * np.minimum(1, n / .004) * np.exp(-n / .018)
+        x = 1.0 * arm + .30 * ring + .55 * thud
+        g = G[q] / np.abs(G[q]).max()
+        x[:len(g)] += .9 * g
+        x += .10 * np.exp(-n / .022) * sosfiltfilt(butter(1, [900, 6000], "band", fs=R, output="sos"), rng.normal(0, 1, len(n)))
+        x = np.tanh(1.8 * x)                                  # as hard as a small case gives it back
+        x[:12] *= np.linspace(0, 1, 12); x[-600:] *= np.linspace(1, 0, 600) ** 2
+        out.append(14000 * x / np.abs(x).max())
+    return out
+
+def body(x, at, thud):
+    y = x + 1.3 * sosfiltfilt(butter(1, 600, "low", fs=R, output="sos"), x)
+    n = np.arange(len(x) - at) / R
+    y[at:] += thud * np.abs(x).max() * np.sin(2 * np.pi * 88 * n) * np.minimum(1, n / .003) * np.exp(-n / .022)
+    y[-400:] *= np.linspace(1, 0, 400)
+    return y
 
 def cut(name, a, b, peak):
     x = load(name)[int(a * R):int(b * R)].copy()
     x[:120] *= np.linspace(0, 1, 120); x[-1200:] *= np.linspace(1, 0, 1200) ** 2
+    x = body(x, int(np.argmax(np.abs(x) > .3 * np.abs(x).max())), .5)
     return x * peak / np.abs(x).max()
 
 def rows(x):
     v = [str(int(round(q))) for q in x]
     return ",\n".join("  " + ",".join(v[i:i + 20]) for i in range(0, len(v), 20))
 
-G = clicks(); I = cut("floppy_insert", .125, .32, 18000); O = cut("floppy_eject", .185, .33, 18000)
+G = clicks(); S = singles(G); I = cut("floppy_insert", .125, .32, 18000); O = cut("floppy_eject", .185, .33, 18000)
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../machine/arm/bm_floppysnd_tab.h")
 with open(out, "w") as f:
     f.write(f"""/* made by tools/floppysnd/make.py - do not edit.
- * A real Amiga 600's floppy drive, 24 kHz: six clicks of the head, a disk going
- * in and coming out. From "Amiga 600 floppy drive sounds" by asie, CC0 1.0:
+ * A real Amiga 600's floppy drive, 24 kHz: six clicks of the head's rattle, a
+ * disk going in and coming out; and four single steps built on them. From "Amiga 600 floppy drive sounds" by asie, CC0 1.0:
  * https://opengameart.org/content/amiga-600-floppy-drive-sounds
  * SPDX-License-Identifier: CC0-1.0
  */
@@ -88,6 +124,10 @@ with open(out, "w") as f:
 #define FS_CLICK_LEN {LEN}
 static const int16_t fs_click[FS_CLICKS][FS_CLICK_LEN] = {{
 """ + ",\n".join("{\n" + rows(g) + " }" for g in G) + f""" }};
+#define FS_SINGLES 4
+#define FS_SINGLE_LEN {len(S[0])}
+static const int16_t fs_single[FS_SINGLES][FS_SINGLE_LEN] = {{
+""" + ",\n".join("{\n" + rows(g) + " }" for g in S) + f""" }};
 static const int16_t fs_disk_in[{len(I)}] = {{
 {rows(I)} }};
 static const int16_t fs_disk_out[{len(O)}] = {{
