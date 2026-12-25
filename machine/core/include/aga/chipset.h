@@ -272,6 +272,8 @@ void aga_audio_snapshot_resync(aga_t *a);
 int aga_state_live_ready(const aga_t *a);
 int aga_state_live_compatible(const aga_t *a,const void *src,size_t bytes);
 int aga_disk_media_busy(const aga_t *a);
+extern void (*aga_disk_step_hook)(int drive, int inserted);   /* a head moved one cylinder */
+unsigned aga_disk_drives(const aga_t *a);                     /* bit 0-3 motor on, 4-7 disk in */
 
 
 /* ---- DMA slot trace (build the core with -DAGA_TRACE) --------------------- */

@@ -298,6 +298,20 @@ uint8_t aga_disk_cia_prb_mask(const aga_t *a)
     return m;
 }
 
+/* v1.67, for the drives' sound: called for every cylinder a head really moves,
+   with the chipset lock held */
+void (*aga_disk_step_hook)(int drive, int inserted);
+/* bit 0-3 motor on, 4-7 disk in */
+unsigned aga_disk_drives(const aga_t *a)
+{
+    unsigned m = 0;
+    if (a->dsk) for (int i = 0; i < AGA_MAX_DRIVES; i++) {
+        if (a->dsk->drv[i].motor) m |= 1u << i;
+        if (a->dsk->drv[i].inserted) m |= 0x10u << i;
+    }
+    return m;
+}
+
 /* CIA-B PRB: 7 MTR, 6 SEL3, 5 SEL2, 4 SEL1, 3 SEL0, 2 SIDE, 1 DIR, 0 STEP (svi aktivni nisko) */
 void aga_disk_cia_prb(aga_t *a, uint8_t prb)
 {
@@ -324,8 +338,10 @@ void aga_disk_cia_prb(aga_t *a, uint8_t prb)
             dr->motor = !(prb & 0x80);                       /* MTR se pamti na silaznom rubu SEL-a */
         dr->side = (prb & 0x04) ? 0 : 1;
         if (sel && (old & 1) && !(prb & 1)) {                /* silazni rub STEP-a */
+            int at = dr->cyl;
             if (prb & 0x02) { if (dr->cyl > 0) dr->cyl--; }
             else            { if (dr->cyl < DSK_MAX_CYL - 1) dr->cyl++; }
+            if (dr->cyl != at && aga_disk_step_hook) aga_disk_step_hook(i, dr->inserted);
             if (dr->inserted) dr->changed = 0;
         }
     }

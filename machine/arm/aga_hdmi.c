@@ -1539,6 +1539,29 @@ static uint32_t fx_word(void)
          | (uint32_t)(fx_req[FX_PRE] + 12) << 4 | (uint32_t)(fx_req[FX_BAL] + 12) << 9 | (uint32_t)fx.nb << 14;
 }
 
+/* ---- v1.67: the floppy drives' sound (bm_floppysnd.h) ---------------------
+   Mixed in after the Amiga's filters and effects, on whichever output plays:
+   here for HDMI and USB, in aga_pwm.c for the jack. */
+#include "bm_floppysnd.h"
+static volatile int fs_volume;                           /* 0..100 % of its own; F11 -> Sound */
+void bm_floppysnd_volume(int pct) { __atomic_store_n(&fs_volume, pct < 0 ? 0 : pct > 100 ? 100 : pct, __ATOMIC_RELEASE); }
+void bm_floppysnd_step(int drive, int inserted)
+{
+    if (fs_volume && (inserted || drive == 0)) fs_note(FS_STEP, cntvct());
+}
+void bm_floppysnd_drives(unsigned d) { fs_drives(d, cntvct()); }
+/* a block begins: its gain, 16.16, 0 = no sound to add. The menu's volume
+   counts too, but only down: above 100 % it lifts quiet games, not this */
+int32_t bm_floppysnd_begin(uint32_t rate)
+{
+    int v = __atomic_load_n(&fs_volume, __ATOMIC_ACQUIRE);
+    int32_t g = __atomic_load_n(&hdmi_gain16, __ATOMIC_ACQUIRE);
+    if (!v || g <= 0 || !rate) return 0;
+    fs_begin(cntvct(), cntfrq(), rate);
+    return (int32_t)((int64_t)(g > 0x10000 ? 0x10000 : g) * v / 100);
+}
+int32_t bm_floppysnd_next(void) { return fs_next(); }
+
 /* ---- feed: što dijele oba Paulina puta ------------------------------------- */
 
 struct feed {
@@ -1552,6 +1575,7 @@ struct feed {
     uint32_t lead;
     struct mon_hdr *mon;                 /* Sound monitorov ring, ili nijedan */
     int fx;                              /* efekti rade (aga_fx.h) */
+    int32_t fs_g;                        /* v1.67: the floppy drives' gain, 0 = none */
     int usb_only;                        /* v1.26: HDMI ne svira (DVI, nema linka) - samo USB ring */
 };
 
@@ -1626,6 +1650,7 @@ common:
     f->fl = filt_led;
     f->fk = hf_k[f->ri];
     f->gain16 = hdmi_muted ? 0 : hdmi_gain16;
+    f->fs_g = hdmi_muted ? 0 : bm_floppysnd_begin(rate_hz[f->ri]);
     f->ahi_g = hdmi_muted ? 0 : __atomic_load_n(&hifi_gain16, __ATOMIC_ACQUIRE);
     /* efekti: izračunati ponovno kad se postavka ili rate promijenio */
     uint32_t fq = __atomic_load_n(&fx_seq, __ATOMIC_ACQUIRE);
@@ -1742,6 +1767,11 @@ static inline void feed_emit(struct feed *f, int32_t pl, int32_t pr)
         ahi_under++;
     }
     if (f->fx) fx_run(&fx, &l, &r);                     /* efekti, na cijeli mix */
+    if (f->fs_g) {                                       /* v1.67: the floppy drives */
+        int32_t d = (int32_t)(((int64_t)fs_next() * f->fs_g) >> 8);
+        l = clamp24(l) + d;
+        r = clamp24(r) + d;
+    }
     l = clamp24(l);                                      /* već u rasponu bez AHI-ja ili efekata */
     r = clamp24(r);
     if (f->mon) {                                        /* Sound monitor: gornjih 16 od onoga što izlazi */

@@ -3815,6 +3815,11 @@ void aga_chipset_main(void)
             static uint32_t vwords[4096];
             aga_voice_t vinf[4];
             int nv = aga_audio_voices(aga, vwords, 4096, vinf);
+            {   /* v1.67: what the floppy drives do, for their sound (aga_hdmi.c) */
+                extern void bm_floppysnd_step(int drive, int inserted), bm_floppysnd_drives(unsigned d);
+                aga_disk_step_hook = bm_floppysnd_step;
+                bm_floppysnd_drives(aga_disk_drives(aga));
+            }
             unlock();
             aga_hdmi_voices(vwords, nv, vinf, aga_audio_rate());
             if (bl && aga_loop_stop == 0)

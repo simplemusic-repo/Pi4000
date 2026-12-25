@@ -41,6 +41,7 @@ for src in tests/*.c; do
         test_pi4_r148_beam|test_pi4_r151a_core_state|test_pi4_r151d_roundtrip|\
         test_pi4_r152a_live_roundtrip|test_pi4_r152b_chip_guard) extra=$CORE ;;
         test_rc11_floppy_swap) extra=machine/core/src/disk.c ;;
+        test_v167_floppysnd) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
         test_rc13_drive_id) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
     esac
     # shellcheck disable=SC2086

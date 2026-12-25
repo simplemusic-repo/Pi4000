@@ -182,7 +182,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages); also on the network share and the file page |
 | `amiga/dat` | Pi4000's own files (`amiga/` holds only folders): |
-| `amiga/dat/bm-amiga.ini` | Menu language, floppy turbo, Pi clock, mouse speed, sound (output, stereo, filter), Bluetooth on/off, welcome window |
+| `amiga/dat/bm-amiga.ini` | Menu language, floppy turbo, Pi clock, mouse speed, sound (output, floppy sounds, stereo, filter), Bluetooth on/off, welcome window |
 | `amiga/dat/uhr.txt` | The Amiga's clock at the last power-off – Pi4000 makes it by itself |
 | `amiga/sys/log.txt` | The only file in `amiga/sys`, which is also on the network share. For troubleshooting: only while this file exists, Pi4000 collects a log and writes it into it. Make an empty file with this name to switch the log on, delete it to switch it off |
 | `amiga/dat/monitor.txt`, `bluetooth.txt` | Screen size and paired controllers – Pi4000 makes them by itself |
@@ -232,7 +232,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | Controller | Amiga port, button mapping (fire, fire 2, jump, menu button), autofire, keyboard joystick, mouse speed |
 | Bluetooth | Search for controllers, pair, show paired ones |
 | WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |
-| Sound | Sound output (HDMI, jack, USB sound card), volume, stereo, audio filter, sound channels |
+| Sound | Sound output (HDMI, jack, USB sound card), volume, floppy drive sounds (0–100 %), stereo, audio filter, sound channels |
 | Menu | Language English / Deutsch |
 
 ![F11 > WLAN](docs/images/menu-wlan.png)

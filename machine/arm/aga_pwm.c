@@ -177,12 +177,15 @@ void aga_pwm_feed(const int16_t *lr, int frames)
     }
     int on = __atomic_load_n(&jack_on, __ATOMIC_ACQUIRE);
     int32_t g = on ? aga_hdmi_gain16() : 0;           /* the menu's volume, 0 when HDMI */
+    extern int32_t bm_floppysnd_begin(uint32_t rate), bm_floppysnd_next(void);
+    int32_t fg = on ? bm_floppysnd_begin(aga_audio_rate()) : 0;   /* v1.67: the floppy drives (aga_hdmi.c) */
     int drop = lead > LEAD + LEAD_SLACK, dup = lead < LEAD - LEAD_SLACK;
     for (int i = 0; i < frames; i++) {
         if (drop && i == frames - 1) break;           /* one frame less */
         int reps = (dup && i == 0) ? 2 : 1;           /* or one more */
         for (int r = 0; r < reps; r++) {
             int64_t l = ((int64_t)lr[2 * i] * g) >> 16, rr = ((int64_t)lr[2 * i + 1] * g) >> 16;
+            if (fg) { int64_t d = ((int64_t)bm_floppysnd_next() * fg) >> 16; l += d; rr += d; }
             int64_t vl = (int64_t)mid + ((l * (int64_t)range) >> 16);
             int64_t vr = (int64_t)mid + ((rr * (int64_t)range) >> 16);
             if (vl < 0) vl = 0;
