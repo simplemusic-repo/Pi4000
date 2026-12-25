@@ -381,6 +381,7 @@ Pi4000 stands on the shoulders of these projects:
   BSD-2-Clause)
 - **AmiTCP_NG** – Andy Taylor (MW0MWZ), based on AmiTCP/IP 3.0b2 by the AmiTCP/IP
   Group (TCP/IP stack in `amiga/hdd/tools/wifi`, unchanged, with source, GPL-2.0)
+- **Amiga 600 floppy drive sounds** – asie (the clicks of the floppy drives, CC0)
 
 Please support the original projects directly:
 [AGA-Storm](https://astair86.itch.io/aga-storm) ·

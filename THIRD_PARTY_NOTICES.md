@@ -195,3 +195,10 @@ It is a separate program: Pi4000 only copies it onto the card, and the Amiga
 installs it when the user double-clicks `WiFi-Install`. Pi4000's own files
 in that folder (`WiFi-Install`, `NetInterfaces/uaenet`, `Startup/`, the
 read-mes and icons) are part of Pi4000.
+
+## Amiga 600 floppy drive sounds (`machine/arm/bm_floppysnd_tab.h`)
+
+Recorded by **asie** from an Amiga 600 in 2014, released under **CC0 1.0** (public
+domain): <https://opengameart.org/content/amiga-600-floppy-drive-sounds>. Single
+clicks were cut from the recordings by `tools/floppysnd/make.py`. CC0 asks for no
+credit; it is given with thanks.

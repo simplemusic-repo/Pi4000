@@ -4,7 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## v1.67
 
-- **Floppy drive sounds** (all models): the steps of the head, the turning motor, and a disk going in or out can be heard, on HDMI, USB sound and the headphone jack. **F11 → Sound → Floppy sounds**, 0 to 100 % in steps of 10; 0 % is off and the default, Save keeps it. DF0 also clicks when it is empty, like a real Amiga; empty DF1–DF3 stay silent. The sounds are calculated by Pi4000, no recordings are used. At 0 % the Amiga's sound is the same as before.
+- **Floppy drive sounds** (all models): the steps of the head, the turning motor, and a disk going in or out can be heard, on HDMI, USB sound and the headphone jack. **F11 → Sound → Floppy sounds**, 0 to 100 % in steps of 10; 0 % is off and the default, Save keeps it. DF0 also clicks when it is empty, like a real Amiga; empty DF1–DF3 stay silent. The clicks are those of a real Amiga 600, from a free recording by asie (CC0). At 0 % the Amiga's sound is the same as before.
 
 ## v1.66
 

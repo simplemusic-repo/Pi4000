@@ -1,11 +1,11 @@
 /* bm_floppysnd.h - Pi4000 v1.67: the sound of the floppy drives.
  *
- * Made here from a few damped oscillations and noise - no recording of a
- * drive is used, so there is nothing to license. What is heard:
+ * The clicks and the disk going in and out are a real Amiga 600's (CC0, see
+ * bm_floppysnd_tab.h), the motor is made here after what is heard of it there.
  *   step    the head moves one cylinder (disk.c reports it; pulses against
  *           the stop at track 0 move nothing and are silent, as "NoClick"
- *           programs expect)
- *   motor   the disk turns: a hum and a rub, five turns a second
+ *           programs expect). A seek is many of them, each at its time
+ *   motor   the disk turns: a quiet hum and a rub, five turns a second
  *   disk    put in / taken out
  * DF0 also clicks when empty, like a real Amiga's. Empty DF1-DF3 stay silent:
  * Pi4000 has four drives by default, and all would click every few seconds.
@@ -20,6 +20,7 @@
 #ifndef BM_FLOPPYSND_H
 #define BM_FLOPPYSND_H
 #include <stdint.h>
+#include "bm_floppysnd_tab.h"
 
 #define FS_RATE 24000u
 #define FS_EV   64u
@@ -45,22 +46,12 @@ static void fs_drives(uint32_t now, uint64_t t)     /* aga_disk_drives(), with e
     __atomic_store_n(&fs_disks, now, __ATOMIC_RELAXED);
 }
 
-/* y = c1 y1 - c2 y2 + x; c1 in Q29, c2 in Q30, gain sin(w) in Q15 */
-static const struct { int32_t c1, c2, g; } fs_mode[4] = {
-    { 1069490829, 1067369488, 1458 },   /* body: 170 Hz, 14.0 ms */
-    { 1056721044, 1061034969, 4617 },   /* arm: 540 Hz, 7.0 ms */
-    { 985499415, 1048478490, 12142 },   /* rail: 1450 Hz, 3.5 ms */
-    { 676891180, 1011693612, 24917 },   /* tick: 3300 Hz, 1.4 ms */
-};
-static const int16_t fs_amp[3][4] = {               /* how hard each is struck */
-    { 5200, 4200, 3000, 1500 },                     /* step */
-    { 9000, 5200, 4200, 2600 },                     /* disk in: clunk */
-    { 6500, 6000, 3600, 2000 },                     /* disk out */
-};
+#define FS_VOICES 24                                /* a click lasts 46 ms, steps come every 3 */
 static struct {
-    int32_t y1[4], y2[4], n1, n2;                   /* oscillations, the rub's band; Q8 */
+    struct { const int16_t *p; uint32_t left; } v[FS_VOICES];
+    int32_t n1, n2;                                 /* the rub's band, Q8 */
     int32_t motor;                                  /* 0..65536: how fast it turns */
-    uint32_t hum, turn, rnd, ring, side;
+    uint32_t hum[4], turn, rnd, last;
     uint32_t frac, inc;                             /* 16.16 of one 24 kHz step */
     int32_t a, b;                                   /* the two values between which the output lies */
     uint32_t pos;                                   /* 24 kHz steps made */
@@ -68,6 +59,7 @@ static struct {
     uint64_t t;
 } fs = { .rnd = 0x1234567u };
 
+static uint32_t fs_rnd(void) { fs.rnd ^= fs.rnd << 13; fs.rnd ^= fs.rnd >> 17; fs.rnd ^= fs.rnd << 5; return fs.rnd; }
 static int32_t fs_sine(uint32_t p)                  /* a parabola's idea of a sine, +-32767 */
 {
     int32_t x = (int32_t)p >> 16;
@@ -78,39 +70,39 @@ static int32_t fs_make(void)
 {
     for (uint32_t i = 0; i < fs.n; ) {
         if ((int32_t)(fs.pos - fs.at[i]) < 0) { i++; continue; }
-        uint32_t k = fs.kind[i];
-        int32_t h = k == FS_STEP ? (fs.side ^= 1) ? 256 : 214 : 256;    /* the coils are not quite alike */
-        for (int m = 0; m < 4; m++) fs.y1[m] += (int32_t)(((int64_t)fs_amp[k][m] * h * fs_mode[m].g) >> 15);
-        fs.ring = FS_RATE / 4;
+        const int16_t *p; uint32_t len;
+        if (fs.kind[i] == FS_STEP) {                /* any of the six but the last one */
+            fs.last = (fs.last + 1 + fs_rnd() % (FS_CLICKS - 1)) % FS_CLICKS;
+            p = fs_click[fs.last]; len = FS_CLICK_LEN;
+        } else if (fs.kind[i] == FS_IN) { p = fs_disk_in; len = sizeof fs_disk_in / 2; }
+        else { p = fs_disk_out; len = sizeof fs_disk_out / 2; }
+        uint32_t w = 0;                             /* a free voice, else the one nearest its end */
+        for (uint32_t k = 1; k < FS_VOICES; k++) if (fs.v[k].left < fs.v[w].left) w = k;
+        fs.v[w].p = p; fs.v[w].left = len;
         fs.n--;
         fs.at[i] = fs.at[fs.n]; fs.kind[i] = fs.kind[fs.n];
     }
     fs.pos++;
     int32_t out = 0;
-    if (fs.ring) {
-        if (--fs.ring) for (int m = 0; m < 4; m++) {
-            int32_t y = (int32_t)(((int64_t)fs_mode[m].c1 * fs.y1[m] * 2 - (int64_t)fs_mode[m].c2 * fs.y2[m]) >> 30);
-            fs.y2[m] = fs.y1[m]; fs.y1[m] = y;
-            out += y;
-        } else for (int m = 0; m < 4; m++) fs.y1[m] = fs.y2[m] = 0;
-    }
+    for (int k = 0; k < FS_VOICES; k++) if (fs.v[k].left) { fs.v[k].left--; out += *fs.v[k].p++; }
     uint32_t d = __atomic_load_n(&fs_disks, __ATOMIC_RELAXED);
     int32_t want = d == ~0u ? 0 : (d & (d >> 4) & 15u) ? 65536 : 0;      /* a motor with a disk on it */
     if (want > fs.motor) { fs.motor += ((want - fs.motor) >> 12) + 1; if (fs.motor > want) fs.motor = want; }
     else if (want < fs.motor) { fs.motor -= (fs.motor >> 13) + 1; if (fs.motor < 0) fs.motor = 0; }
     if (fs.motor) {
+        /* 300, 360, 382 and 1193 Hz at full speed, as in the recording */
+        static const uint32_t f[4] = { 819u, 983u, 1043u, 3258u };
+        static const int32_t lv[4] = { 3, 5, 3, 1 };
         uint32_t v = (uint32_t)fs.motor;
-        fs.rnd ^= fs.rnd << 13; fs.rnd ^= fs.rnd >> 17; fs.rnd ^= fs.rnd << 5;
-        fs.hum += v * 328u;                                             /* 120 Hz at full speed */
+        int32_t s = 0;
+        for (int k = 0; k < 4; k++) { fs.hum[k] += v * f[k]; s += lv[k] * (fs_sine(fs.hum[k]) >> 1); }
         fs.turn += (v * 14u) - (v >> 5);                                /* 5 Hz */
-        int32_t x = (int32_t)fs.rnd >> 19;                              /* +-4096 */
-        int32_t y = (int32_t)(((int64_t)986747595 * fs.n1 * 2 - (int64_t)953230974 * fs.n2) >> 30) + x * 14;
+        int32_t x = (int32_t)fs_rnd() >> 19;                            /* +-4096 */
+        int32_t y = (int32_t)(((int64_t)986747595 * fs.n1 * 2 - (int64_t)953230974 * fs.n2) >> 30) + x * 6;
         fs.n2 = fs.n1; fs.n1 = y;
-        int32_t rub = 20000 + (fs_sine(fs.turn) * 3 >> 3);              /* louder once a turn */
-        int32_t s = (int32_t)(((int64_t)y * rub) >> 16) + 2 * fs_sine(fs.hum) + fs_sine(fs.hum * 2u + 0x30000000u);
-        out += (int32_t)(((int64_t)s * fs.motor) >> 16);
+        s += (int32_t)(((int64_t)y * (20000 + (fs_sine(fs.turn) * 3 >> 3))) >> 16);   /* the rub: louder once a turn */
+        out += (int32_t)(((int64_t)s * fs.motor) >> 25);                /* s is Q8 */
     } else fs.n1 = fs.n2 = 0;
-    out >>= 8;
     return out > 32767 ? 32767 : out < -32768 ? -32768 : out;
 }
 
