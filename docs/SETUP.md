@@ -236,6 +236,14 @@ USB controller slots even when the controller is off. Only connected
 controllers count in the menu. If a GPIO joystick is enabled on the same
 Amiga port, it takes priority.
 
+**CD32 pad** (v1.68, all models, USB and Bluetooth): with **F11 → Controller
+→ CD32 pad** on, the controller is the seven button pad of the CD32 for games
+that know it. Red is Fire, blue is Fire 2. The other five have rows of their
+own, by default the controller's buttons 3 (green), 4 (yellow), 5 and 6
+(shoulders) and 8 (Play/Pause). A button that is already fire, jump, autofire
+or the menu button stays that; the row then says "in use". Off by default.
+In Amiga port 1 it is there while a controller is used, not the mouse.
+
 The three devices tested on a Pi 400 were a Microsoft receiver with an
 Xbox 360 wireless controller, an Arduino adapter using wired Xbox 360
 input and an Arduino HID joystick (`2341:8036`). Each was tested separately.

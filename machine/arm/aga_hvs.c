@@ -2202,6 +2202,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM, OI_CPUSPEED, OI_CD0, OI_RCTRL,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
        OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW, OI_WLAN_AMIGA, OI_CD0AUTO, OI_PAD_MENU, OI_CHIPSPEED, OI_USB, OI_USBAUTO, OI_FLSOUND, OI_CDMUSIC,
+       OI_PAD_CD32, OI_PAD_GREEN, OI_PAD_YELLOW, OI_PAD_REW, OI_PAD_FFW, OI_PAD_PLAY,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -2216,6 +2217,7 @@ static const char *const osd_label[OI_N] = {
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM", "CPU speed", "CD0", "Right Ctrl",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
     "WLAN", "Network", "Status", "File page", "Share", "Share password", "Amiga in network", "CD0 automatic", "Menu button", "Chip RAM speed", "USB stick", "USB automatic", "Floppy sounds", "CD music",
+    "CD32 pad", "Green", "Yellow", "Left shoulder", "Right shoulder", "Play/Pause",
     "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth", "WLAN",
 };
@@ -2231,6 +2233,7 @@ static const char *const osd_label_de[OI_N] = {
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM", "CPU-Tempo", "CD0", "Rechte Strg",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
     "WLAN", "Netzwerk", "Status", "Dateiseite", "Freigabe", "Freigabe-Passwort", "Amiga im Netz", "CD0 automatisch", "Menue-Taste", "Chip-RAM-Tempo", "USB-Stick", "USB automatisch", "Floppy-Geraeusche", "CD-Musik",
+    "CD32-Pad", "Gruen", "Gelb", "Schulter links", "Schulter rechts", "Play/Pause",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth", "WLAN",
 };
@@ -2243,7 +2246,30 @@ static const uint8_t osd_list_system[] = { OI_KICK, OI_CPU, OI_CPUSPEED, OI_CHIP
                                            OI_RCTRL, OI_AMIGA_RESET };
 /* like BMCA's "Controller": what each pad button does, autofire, keys */
 static const uint8_t osd_list_pad[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP,
-                                        OI_PAD_AUTO, OI_PAD_MENU, OI_PAD_RATE, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
+                                        OI_PAD_AUTO, OI_PAD_MENU, OI_PAD_RATE, OI_PAD_CD32, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
+/* v1.68: with the CD32 pad on, its other buttons too */
+static const uint8_t osd_list_pad32[] = { OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP,
+                                          OI_PAD_AUTO, OI_PAD_MENU, OI_PAD_RATE, OI_PAD_CD32, OI_PAD_GREEN, OI_PAD_YELLOW, OI_PAD_REW,
+                                          OI_PAD_FFW, OI_PAD_PLAY, OI_KBJOY, OI_KB_AUTO, OI_MOUSE_SPEED, OI_PAD_HELD };
+extern volatile int bm_pad_cd32;
+static volatile int *osd_pad_button(int item)      /* the rows that take a controller's button; NULL: another row */
+{
+    extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto, bm_pad_menu,
+                        bm_pad_green, bm_pad_yellow, bm_pad_rew, bm_pad_ffw, bm_pad_play;
+    switch (item) {
+    case OI_PAD_FIRE:   return &bm_pad_fire;
+    case OI_PAD_FIRE2:  return &bm_pad_fire2;
+    case OI_PAD_UP:     return &bm_pad_up;
+    case OI_PAD_AUTO:   return &bm_pad_auto;
+    case OI_PAD_MENU:   return &bm_pad_menu;
+    case OI_PAD_GREEN:  return &bm_pad_green;
+    case OI_PAD_YELLOW: return &bm_pad_yellow;
+    case OI_PAD_REW:    return &bm_pad_rew;
+    case OI_PAD_FFW:    return &bm_pad_ffw;
+    case OI_PAD_PLAY:   return &bm_pad_play;
+    default:            return 0;
+    }
+}
 static int osd_learn;               /* OI_PAD_*: waiting for a pad button (the row) */
 static uint32_t osd_learn_prev;     /* buttons held when it began */   /* one machine: no model row */
 static const uint8_t osd_list_mem[] = { OI_CHIPRAM, OI_FASTRAM, OI_EMURAM };
@@ -2941,18 +2967,24 @@ static void osd_value_text(int item, char *buf)
         s = (osd_en() ? en : de)[bm_osd_afilter() % 3];
         break;
     }
-    case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: case OI_PAD_MENU: {
-        extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto, bm_pad_menu;
+    case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: case OI_PAD_MENU:
+    case OI_PAD_GREEN: case OI_PAD_YELLOW: case OI_PAD_REW: case OI_PAD_FFW: case OI_PAD_PLAY: {
+        extern int bm_osd_pad_taken(int b);
         if (osd_learn == item) { s = osd_en() ? "press a button..." : "Taste druecken..."; break; }
-        int b = item == OI_PAD_FIRE ? bm_pad_fire : item == OI_PAD_FIRE2 ? bm_pad_fire2
-              : item == OI_PAD_UP ? bm_pad_up : item == OI_PAD_MENU ? bm_pad_menu : bm_pad_auto;
+        int b = *osd_pad_button(item);
         if (!b) { s = osd_en() ? "none" : "keine"; break; }
         const char *t = osd_en() ? "Button " : "Taste ";
         char *p = buf;
         while (*t) *p++ = *t++;
-        osd_num(p, b);
+        p = osd_num(p, b);
+        if (item >= OI_PAD_GREEN && item <= OI_PAD_PLAY && bm_osd_pad_taken(b)) {
+            t = osd_en() ? " (in use)" : " (belegt)";
+            while (*t) *p++ = *t++;
+            *p = 0;
+        }
         return;
     }
+    case OI_PAD_CD32: s = bm_pad_cd32 ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break;
     case OI_PAD_RATE: {
         extern volatile int bm_pad_rate;
         static const char *const de[3] = { "langsam", "mittel", "schnell" }, *const en[3] = { "slow", "medium", "fast" };
@@ -3209,14 +3241,14 @@ static void osd_change(int item, int dir)
         else osd_bt_forget = 1;
         return;
     }
-    case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: case OI_PAD_MENU: {
-        extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto, bm_pad_menu;
-        volatile int *b = item == OI_PAD_FIRE ? &bm_pad_fire : item == OI_PAD_FIRE2 ? &bm_pad_fire2
-                        : item == OI_PAD_UP ? &bm_pad_up : item == OI_PAD_MENU ? &bm_pad_menu : &bm_pad_auto;
+    case OI_PAD_FIRE: case OI_PAD_FIRE2: case OI_PAD_UP: case OI_PAD_AUTO: case OI_PAD_MENU:
+    case OI_PAD_GREEN: case OI_PAD_YELLOW: case OI_PAD_REW: case OI_PAD_FFW: case OI_PAD_PLAY: {
+        volatile int *b = osd_pad_button(item);
         *b = (*b + 13 + dir) % 13;               /* none, buttons 1-12 */
         osd_learn = 0;
         return;
     }
+    case OI_PAD_CD32: bm_pad_cd32 = !bm_pad_cd32; return;
     case OI_PAD_RATE: { extern volatile int bm_pad_rate; bm_pad_rate = (bm_pad_rate + 3 + dir) % 3; return; }
     case OI_KB_AUTO: { extern volatile int bm_kb_auto; bm_kb_auto = !bm_kb_auto; return; }
     case OI_RCTRL:   { extern volatile int bm_rctrl_ramiga; bm_rctrl_ramiga = !bm_rctrl_ramiga; return; }
@@ -3281,7 +3313,10 @@ static const uint8_t *osd_cat_list(int cat, int *n)
         if (!bm_usb_host) { *n = (int)sizeof osd_list_drives_nousb; return osd_list_drives_nousb; }
         *n = (int)sizeof osd_list_drives;  return osd_list_drives;
     }
-    case OI_CAT_PAD:     *n = (int)sizeof osd_list_pad;     return osd_list_pad;
+    case OI_CAT_PAD:
+        if (bm_pad_cd32) { *n = (int)sizeof osd_list_pad32; return osd_list_pad32; }
+        *n = (int)sizeof osd_list_pad;
+        return osd_list_pad;
     case OI_CAT_SOUND:   *n = (int)sizeof osd_list_sound;   return osd_list_sound;
     case OI_CAT_BT:      return osd_bt_rows(n);
     case OI_CAT_WLAN:    *n = (int)sizeof osd_list_wlan;    return osd_list_wlan;
@@ -3291,6 +3326,7 @@ static const uint8_t *osd_cat_list(int cat, int *n)
 
 static void osd_bt_refresh(void)
 {
+    if (osd_level && osd_cat == OI_CAT_PAD) { osd_list = osd_cat_list(OI_CAT_PAD, &osd_list_n); return; }   /* v1.68: CD32 pad on/off */
     if (!osd_level || osd_cat != OI_CAT_BT) return;
     int was = osd_list_n;
     osd_list = osd_bt_rows(&osd_list_n);
@@ -3559,7 +3595,7 @@ static void osd_enter(void)
         osd_act_result = bm_osd_save_restart(d);
         return;
     }
-    if (it == OI_PAD_FIRE || it == OI_PAD_FIRE2 || it == OI_PAD_UP || it == OI_PAD_AUTO || it == OI_PAD_MENU) {
+    if (osd_pad_button(it)) {
         extern volatile uint32_t bm_pad_raw;
         osd_learn = osd_learn == it ? 0 : it;     /* Enter again: stop waiting */
         osd_learn_prev = bm_pad_raw;
@@ -3651,15 +3687,13 @@ void aga_osd_tick(void)
     if (!osd_open) { osd_rep_code = 0; osd_learn = 0; return; }
     if (osd_learn) {   /* a pad button that was not held when learning began */
         extern volatile uint32_t bm_pad_raw;
-        extern volatile int bm_pad_fire, bm_pad_fire2, bm_pad_up, bm_pad_auto, bm_pad_menu;
         uint32_t r = bm_pad_raw, nw = r & ~osd_learn_prev;
         osd_learn_prev &= r;                      /* released ones count again */
         if (nw) {
             int b = 1;
             while (!(nw & 1u) && b < 32) { nw >>= 1; b++; }
-            volatile int *t = osd_learn == OI_PAD_FIRE ? &bm_pad_fire : osd_learn == OI_PAD_FIRE2 ? &bm_pad_fire2
-                            : osd_learn == OI_PAD_UP ? &bm_pad_up : osd_learn == OI_PAD_MENU ? &bm_pad_menu : &bm_pad_auto;
-            *t = b;
+            volatile int *t = osd_pad_button(osd_learn);
+            if (t) *t = b;
             osd_learn = 0;
         }
     }

@@ -1078,6 +1078,7 @@ static void frf_vcia_write_one_locked(int is_a, unsigned r, uint8_t v)
     case 0:
         if (is_a) {
             c->pra = (uint8_t)((c->pra & (uint8_t)~0xc3u) | (v & 0xc3u));
+            aga_virtual_cd32_cia(c->pra, c->ddra);
             frf_vcia_overlay_recalc_locked();
         } else c->pra = v;
         break;
@@ -1085,7 +1086,10 @@ static void frf_vcia_write_one_locked(int is_a, unsigned r, uint8_t v)
         c->prb = v;
         if (!is_a) aga_virtual_disk_prb(v);
         break;
-    case 2: c->ddra = v; if (is_a) frf_vcia_overlay_recalc_locked(); break;
+    case 2:
+        c->ddra = v;
+        if (is_a) { aga_virtual_cd32_cia(c->pra, v); frf_vcia_overlay_recalc_locked(); }
+        break;
     case 3: c->ddrb = v; break;
     case 4: c->la = (uint16_t)((c->la & 0xff00u) | v); break;
     case 5:

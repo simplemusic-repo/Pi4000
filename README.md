@@ -233,7 +233,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | Memory | Chip RAM, Fast RAM (Zorro III card, 128 MB), Emu68 RAM (the Pi's RAM, about 880 MB) – each free / total |
 | Display | Scanlines, shape, CRT mask, look, size, scale, brightness, gamma, flicker fixer, softening (Soft H/V), HDMI output, Monitor (the Pi's temperature and frames per second in the top right corner: green, yellow at the temperature limit, red while the Pi throttles or gets too little voltage) |
 | Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, the CD drive CD0 (the disc changes at once), the USB stick (mount / eject, automatic), make a new hard disk (an .hdf or a folder) |
-| Controller | Amiga port, button mapping (fire, fire 2, jump, menu button), autofire, keyboard joystick, mouse speed |
+| Controller | Amiga port, button mapping (fire, fire 2, jump, menu button), CD32 pad with seven buttons, autofire, keyboard joystick, mouse speed |
 | Bluetooth | Search for controllers, pair, show paired ones |
 | WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |
 | Sound | Sound output (HDMI, jack, USB sound card), volume, CD music (0–100 %), floppy drive sounds (0–100 %), stereo, audio filter, sound channels |

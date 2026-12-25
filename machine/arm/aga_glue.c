@@ -33,6 +33,7 @@ extern volatile struct frf_um_shared *frf_um_host;
 #endif
 
 #include "frf_potgor_model.h"
+#include "frf_cd32pad.h"
 void aga_hdmi_voice_gains(int *on, int32_t gl[4], int32_t gr[4]);
 void aga_hdmi_voices(const uint32_t *v, int n, const aga_voice_t info[4], uint32_t rate);
 
@@ -222,6 +223,25 @@ void aga_virtual_joy_link_stats(uint32_t out[4])
 static volatile uint16_t frf_potgo;
 static volatile uint16_t frf_pad_potgor[2];
 static volatile uint32_t frf_pad_fullbuttons[2];
+/* v1.68: a pad as the CD32's (F11 -> Controller -> CD32 pad). Port 2 has one
+   as long as that is on; port 1 only while a controller is used there - with
+   the mouse in it, it is a mouse. */
+static struct frf_cd32pad cd32 = { { 8, 8 }, { 0, 0 } };
+static volatile uint32_t cd32_held[2];
+static volatile uint8_t cd32_port1;
+volatile int bm_cd32_seen;                 /* a program has read the pad's buttons (for the log) */
+static int cd32_on(int port)
+{
+    extern volatile int bm_pad_cd32;
+    return bm_pad_cd32 && (port == 1 || cd32_port1);
+}
+/* the 68k wrote CIA-A's port A or its direction (vectors.c) */
+void aga_virtual_cd32_cia(uint8_t pra, uint8_t ddra)
+{
+    uint8_t was = cd32.left[0] < cd32.left[1] ? cd32.left[0] : cd32.left[1];
+    frf_cd32_cia(&cd32, __atomic_load_n(&frf_potgo, __ATOMIC_ACQUIRE), pra, ddra);
+    if (was == 2 && !bm_cd32_seen && (cd32.left[0] == 1 || cd32.left[1] == 1)) bm_cd32_seen = 1;
+}
 
 /* BM-Amiga: keyboard joystick (core 1, frf_native_keyboard.c), on top of
    what a USB pad says for port 2. Bits: 1 up, 2 down, 4 left, 8 right. */
@@ -281,10 +301,16 @@ static uint8_t frf_virtual_ciaa_buttons_value(uint8_t buttons)
     if ((fire & 2u) || (kf && (!bm_kb_auto || ph)) || ((ab & 2u) && ph)) v &= (uint8_t)~0x80u;
     return v;
 }
+static uint8_t cd32_fire_lines(uint8_t v)
+{
+    uint16_t pg = __atomic_load_n(&frf_potgo, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < 2; i++) if (cd32_on(i)) v = frf_cd32_fire(v, pg, i);
+    return v;
+}
 uint8_t aga_virtual_ciaa_buttons(void)
 {
     __atomic_fetch_add(&frf_guest_ciaa_reads,1u,__ATOMIC_RELAXED);
-    return frf_virtual_ciaa_buttons_value(port1_buttons());
+    return cd32_fire_lines(frf_virtual_ciaa_buttons_value(port1_buttons()));
 }
 void aga_virtual_joy_set(int port, uint16_t joydat, int fire)
 {
@@ -314,6 +340,8 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
  if(port==1 && (buttons&2u))mask|=0x4000u;
  if(port==1 && (buttons&4u))mask|=0x1000u;
  __atomic_store_n(&frf_pad_potgor[port],mask,__ATOMIC_RELEASE);
+ __atomic_store_n(&cd32_held[port],buttons&(CD32_BLUE|CD32_EXTRA),__ATOMIC_RELEASE);
+ if(port==0 && (buttons || __atomic_load_n(&frf_joydat[0],__ATOMIC_ACQUIRE)))cd32_port1=1;
  /* v1.50: the first pad also works the F11 menu - its menu button
     (F11 -> Controller) opens it, then stick, fire (choose), button 2 (back);
     the menu button closes it. The game sees nothing of it meanwhile. */
@@ -333,6 +361,7 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
             else __atomic_store_n(&frf_joydat[port],0,__ATOMIC_RELEASE);
             __atomic_fetch_and(&frf_fire_bits,(uint8_t)~(1u<<port),__ATOMIC_ACQ_REL);
             __atomic_store_n(&frf_pad_potgor[port],0,__ATOMIC_RELEASE);
+            __atomic_store_n(&cd32_held[port],0,__ATOMIC_RELEASE);
         }
     }
  }
@@ -341,6 +370,7 @@ void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
     extern int bm_osd_off_state(void);
     if (bm_osd_off_state()) { dx = 0; dy = 0; buttons = 0; }   /* switching off: no more input */
+    if (dx || dy || buttons) cd32_port1 = 0;              /* v1.68: a mouse again */
     if (port1_shared()) {                                 /* v1.57: shared with stick 2 */
         extern volatile int bm_mouse_pct;
         bm_p1_mouse(&port1, dx, dy, buttons, bm_mouse_pct);
@@ -372,13 +402,19 @@ static uint16_t frf_virtual_potgor_value(uint8_t mb)
     if (frf_usb_early_startup_active()) mb |= 3u;
     uint16_t pad = __atomic_load_n(&frf_pad_potgor[0],__ATOMIC_ACQUIRE) |
                    __atomic_load_n(&frf_pad_potgor[1],__ATOMIC_ACQUIRE);
-    return frf_potgor_model(pg,mb,pad);
+    uint16_t v = frf_potgor_model(pg,mb,pad);
+    for (int i = 0; i < 2; i++) if (cd32_on(i)) {
+        uint32_t held = __atomic_load_n(&cd32_held[i], __ATOMIC_ACQUIRE);
+        if (frf_cd32_serial(pg, i) && !(frf_virtual_ciaa_buttons_value(port1_buttons()) & (0x40u << i))) held |= CD32_RED;
+        v = frf_cd32_potgor(&cd32, v, pg, i, held);
+    }
+    return v;
 }
 
 void aga_virtual_pad_line_snapshot(uint8_t *pra, uint16_t *potgor)
 {
     uint8_t buttons = port1_buttons();
-    if (pra) *pra = frf_virtual_ciaa_buttons_value(buttons);
+    if (pra) *pra = cd32_fire_lines(frf_virtual_ciaa_buttons_value(buttons));
     if (potgor) *potgor = frf_virtual_potgor_value(buttons);
 }
 
@@ -822,6 +858,7 @@ static void hook_ext_write_body(void *u, uint32_t reg, uint16_t v)
         break;
     case POTGO:
         __atomic_store_n(&frf_potgo, (uint16_t)(v & 0xFF00u), __ATOMIC_RELEASE);
+        frf_cd32_potgo(&cd32, v);
         break;
     default:
         break;
@@ -913,6 +950,7 @@ static void hook_ext_write_body(void *u, uint32_t reg, uint16_t v)
            OUT/DAT state so POTGOR behaves like the controller port. START is
            a strobe and therefore is not retained. */
         __atomic_store_n(&frf_potgo, (uint16_t)(v & 0xFF00u), __ATOMIC_RELEASE);
+        frf_cd32_potgo(&cd32, v);
         break;
 #endif
     default:

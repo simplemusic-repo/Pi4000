@@ -124,6 +124,7 @@ void aga_chipset_main(void);
 #ifdef FRF_VIRTUAL_AGA
 void aga_virtual_cia_irq(uint16_t bit, int active);
 uint8_t aga_virtual_ciaa_buttons(void);
+void aga_virtual_cd32_cia(uint8_t pra, uint8_t ddra);     /* v1.68: the CD32 pad's clock */
 void aga_virtual_joy_set(int port, uint16_t joydat, int fire);
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons);
 int  aga_boot_insert_adf(int drive, const uint8_t *adf, uint32_t size, int wprot);

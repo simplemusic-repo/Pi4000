@@ -42,6 +42,9 @@ for src in tests/*.c; do
         test_pi4_r152a_live_roundtrip|test_pi4_r152b_chip_guard) extra=$CORE ;;
         test_rc11_floppy_swap) extra=machine/core/src/disk.c ;;
         test_v167_floppysnd) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
+        test_v168_cd32pad)                                     # with the real button mapping of bm_cfg.c
+            sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
+            extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -ffunction-sections -fdata-sections -Wl,--gc-sections $T/bm_cfg_host.c" ;;
         test_rc13_drive_id) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
     esac
     # shellcheck disable=SC2086

@@ -160,7 +160,10 @@ two lines.
   write-protected), `TD_GETGEOMETRY` (2048-byte sectors, CD-ROM, removable),
   `TD_ADDCHANGEINT` / `TD_REMCHANGEINT` (the file system hears of a disc
   change at once).
-- Not there: writing, CD32/CDTV (`cd.device`).
+- Not there: writing, CD32/CDTV (`cd.device`). CD32 games need a CD32
+  emulation on the Amiga side, such as the one of IDEfix97, set to
+  `bmhd.device` unit 4 (not tried yet). For their controls see
+  [CD32 pad](SETUP.md#usb-controllers-on-pi-4-and-pi-400).
 
 While a disc is in, its files cannot be deleted or overwritten over the
 network (as with mounted hard disks and inserted floppies).

@@ -5,6 +5,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 ## v1.68
 
 - **The CD drive plays music** (all models; not tested on real hardware yet): the audio tracks of a `.cue`/`.bin` image are played, for CD players on the Workbench and for games that start their music with SCSI commands: play, pause, go on, stop, the position, and the volume a program sets. The music is mixed into the Amiga's sound on HDMI, USB sound and the headphone jack. **F11 → Sound → CD music**, 0 to 100 % in steps of 10, 100 % is the default. Programs can also read audio tracks as data. As in a real drive, reading data ends the music. While no CD plays, the Amiga's sound is the same as before. More in [docs/CDROM.md](CDROM.md).
+- **CD32 pad** (all models; not tested on real hardware yet): a USB or Bluetooth controller can be the seven button pad of the CD32. Games that know that pad get all its buttons. **F11 → Controller → CD32 pad → On**; red is Fire, blue is Fire 2, and five rows appear for green, yellow, the two shoulder buttons and Play/Pause, each set like the other buttons. It is off by default, and then everything about controllers is as before. Games that do not know the pad see an ordinary two button joystick.
 
 ## v1.67
 
