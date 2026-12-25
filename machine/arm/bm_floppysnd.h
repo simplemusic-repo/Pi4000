@@ -119,7 +119,7 @@ static int32_t fs_make(void)
         int32_t y = (int32_t)(((int64_t)986747595 * fs.n1 * 2 - (int64_t)953230974 * fs.n2) >> 30) + x * 26;
         fs.n2 = fs.n1; fs.n1 = y;
         s += (int32_t)(((int64_t)y * (20000 + (fs_sine(fs.turn) * 3 >> 3))) >> 16);   /* the rub: louder once a turn */
-        out += (int32_t)(((int64_t)s * fs.motor) >> 25);                /* s is Q8 */
+        out += (int32_t)(((int64_t)s * fs.motor) >> 26);                /* s is Q8 */
     } else fs.n1 = fs.n2 = 0;
     return out > 32767 ? 32767 : out < -32768 ? -32768 : out;
 }
