@@ -47,9 +47,16 @@ enum { BMHD_READ = 1, BMHD_WRITE = 2,
        BMHD_FS_RENAME = 13,  /* lba = key 1, arg = key 2, data = name1 \0 name2 -> result 0 */
        BMHD_FS_INFO = 14,    /* -> data: uint32 blocks in all, free (512 bytes each)        */
        /* v1.42: the CD drive (unit BMHD_CD_UNIT) */
-       BMHD_CD_READ = 15 };  /* lba = 2048-byte sector, count sectors -> data, result n,
+       BMHD_CD_READ = 15,    /* lba = 2048-byte sector, count sectors -> data, result n,
                                 -1 no disc, -2 outside the disc, -3 not a data track,
                                 -4 card error                                               */
+       /* v1.68: audio tracks (bm_cdda.h) */
+       BMHD_CD_RAW = 16,     /* as BMHD_CD_READ, 2352-byte sectors of an audio track        */
+       BMHD_CD_PLAY = 17,    /* lba = from (ffffffff: where it is), count = sectors         */
+       BMHD_CD_PAUSE = 18,   /* lba = 1 pause, 0 go on; -5 nothing is playing               */
+       BMHD_CD_STOP = 19,
+       BMHD_CD_VOLUME = 20 };/* lba = left channel, volume, right channel, volume (a byte
+                                each; SCSI mode page 0E: channel 0 none, 1 left, 2 right)   */
 
 #define BMHD_UF_FOLDER 1u    /* bmhd_unit.flags: a folder, not an image */
 
@@ -131,6 +138,13 @@ struct bmhd_cursor {
 #define BMHD_OPT_CD0   1u   /* mount CD0 (ODFileSystem, unit 4) at the start - F11 Drives "CD0 automatic" */
 #define BMHD_CD_MAXSEC (BMHD_CHUNK / 2048u)   /* sectors in one BMHD_CD_READ */
 #define BMHD_CD_TRACKS 99u
+#define BMHD_CD_RAWSEC (BMHD_CHUNK / 2352u)   /* ... in one BMHD_CD_RAW */
+/* bmhd_cd.play_state: SCSI's audio status */
+#define BMHD_PLAY_ON     0x11u
+#define BMHD_PLAY_PAUSED 0x12u
+#define BMHD_PLAY_DONE   0x13u           /* came to its end */
+#define BMHD_PLAY_ERROR  0x14u
+#define BMHD_PLAY_NONE   0x15u
 struct bmhd_cd {
     uint32_t present;                    /* 1 = a disc is in                         */
     uint32_t blocks;                     /* 2048-byte sectors: the lead-out's address */
@@ -139,6 +153,8 @@ struct bmhd_cd {
     uint32_t start[BMHD_CD_TRACKS + 1];  /* track n+1 begins at start[n]; [ntracks] = blocks */
     uint8_t  ctl[BMHD_CD_TRACKS + 1];    /* its control nibble: 4 data, 0 audio      */
     char     name[64];                   /* the file, for the log                   */
+    uint32_t play_state, play_lba;       /* v1.68: BMHD_PLAY_*, the sector being played */
+    uint32_t play_seq;                   /* +1 with every BMHD_CD_PLAY               */
 };
 
 /* v1.43: a network card for the Amiga, as WinUAE's uaenet.device (SANA-II,
@@ -218,6 +234,14 @@ void bm_cd_attach(volatile struct bmhd_cd *c);
 void bm_cd_poll(void);
 /* core 2: one BMHD_CD_READ */
 int32_t bm_cd_read(uint32_t lba, uint32_t n, volatile uint8_t *out);
+/* v1.68, core 2: BMHD_CD_RAW; the player's commands; reading ahead, every round */
+int32_t bm_cd_raw(uint32_t lba, uint32_t n, volatile uint8_t *out);
+int32_t bm_cd_play(uint32_t cmd, uint32_t lba, uint32_t n);
+void bm_cdda_service(void);
+/* core 3: the music for the sound output (bm_cdda.h) */
+int  bm_cdda_begin(uint32_t rate, int32_t master, int32_t *gain);
+void bm_cdda_next(int32_t *l, int32_t *r);
+void bm_cdda_volume(int pct);                       /* F11 -> Sound -> CD music */
 /* menu (any core): put the image path in ("" = take the disc out); done on
    core 2 at its next round */
 void bm_cd_insert(const char *path);

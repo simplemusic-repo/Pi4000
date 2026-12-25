@@ -67,8 +67,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   PFS3/SFS from the image, also over 4 GB) and subfolders of `amiga/hdd`
   (read and write); DH0 boots
 - A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
-  changed in the F11 menu at any time; the Amiga sees it as a SCSI CD drive
-  (unit 4 of `bmhd.device`). The Amiga needs a CD file system for it, set up
+  changed in the F11 menu at any time, also with music from audio tracks
+  (v1.68; F11 → Sound → CD music); the Amiga sees it as a SCSI CD drive (unit 4
+  of `bmhd.device`). The Amiga needs a CD file system for it, set up
   once – the folder `amiga/hdd/tools/cd-rom` has an installer to double-click,
   see [docs/CDROM.md](docs/CDROM.md)
 - Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
@@ -185,7 +186,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages); also on the network share and the file page |
 | `amiga/dat` | Pi4000's own files (`amiga/` holds only folders): |
-| `amiga/dat/bm-amiga.ini` | Menu language, floppy turbo, Pi clock, mouse speed, sound (output, floppy sounds, stereo, filter), Bluetooth on/off, welcome window |
+| `amiga/dat/bm-amiga.ini` | Menu language, floppy turbo, Pi clock, mouse speed, sound (output, CD music, floppy sounds, stereo, filter), Bluetooth on/off, welcome window |
 | `amiga/dat/uhr.txt` | The Amiga's clock at the last power-off – Pi4000 makes it by itself |
 | `amiga/sys/log.txt` | The only file in `amiga/sys`, which is also on the network share. For troubleshooting: only while this file exists, Pi4000 collects a log and writes it into it. Make an empty file with this name to switch the log on, delete it to switch it off |
 | `amiga/dat/monitor.txt`, `bluetooth.txt` | Screen size and paired controllers – Pi4000 makes them by itself |
@@ -235,7 +236,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | Controller | Amiga port, button mapping (fire, fire 2, jump, menu button), autofire, keyboard joystick, mouse speed |
 | Bluetooth | Search for controllers, pair, show paired ones |
 | WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |
-| Sound | Sound output (HDMI, jack, USB sound card), volume, floppy drive sounds (0–100 %), stereo, audio filter, sound channels |
+| Sound | Sound output (HDMI, jack, USB sound card), volume, CD music (0–100 %), floppy drive sounds (0–100 %), stereo, audio filter, sound channels |
 | Menu | Language English / Deutsch |
 
 ![F11 > WLAN](docs/images/menu-wlan.png)
@@ -326,7 +327,7 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 | HDMI picture, PAL at 50 Hz, smooth scrolling | Works, also switching PAL/NTSC in the menu (Pi4000 uses only one of the two HDMI sockets, HDMI0 – no picture or only the Pi's rainbow? Try the other socket) |
 | HDMI sound | Works (48 kHz stereo); longest logged run so far: 32 minutes |
 | Hard disks (`.hdf`), folder drives | Work: new disks made in the menu, Workbench 3.1 starts from a disk and from a folder |
-| CD drive (`.iso`, `.cue`/`.bin`) | Works, also changing the disc while running; audio tracks are not played, as on the other models |
+| CD drive (`.iso`, `.cue`/`.bin`) | Works, also changing the disc while running; audio tracks are played since v1.68 (not tested on real hardware yet) |
 | RTG (Picasso96) | Works in 16 and 32 bit, up to 1920x1080; 8-bit modes are still missing |
 | Built-in keyboard, USB mouse, menus | Works |
 | USB hubs, plugging in later, USB sound cards | Not tested yet |

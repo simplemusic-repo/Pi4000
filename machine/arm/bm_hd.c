@@ -998,6 +998,7 @@ void bm_hd_service(void)
     if (!s) return;
     cpu_service(s);
     net_service(s);
+    bm_cdda_service();                           /* v1.68: CD0's music, read ahead */
     usbd_poll();                                 /* v1.57: USB0: mount, eject, a stick pulled */
     {   uint32_t o = bm_cd_auto ? BMHD_OPT_CD0 : 0u;   /* v1.47: a menu change, for the next Amiga start */
         if (s->reserved[0] != o) s->reserved[0] = o; }
@@ -1109,10 +1110,11 @@ void bm_hd_service(void)
         return;
     }
     if (un == BMHD_CD_UNIT) {                    /* v1.42: the CD drive */
-        res = cmd == BMHD_CD_READ ? bm_cd_read(lba, n, s->data) : -9;
+        res = cmd == BMHD_CD_READ ? bm_cd_read(lba, n, s->data)
+            : cmd == BMHD_CD_RAW ? bm_cd_raw(lba, n, s->data) : bm_cd_play(cmd, lba, n);
         if (res < 0) {
             static uint32_t nlog;
-            if (nlog++ < 50) kprintf("[BM-CD] read %u + %u -> %d\n", lba, n, res);
+            if (nlog++ < 50) kprintf("[BM-CD] command %u: %u + %u -> %d\n", cmd, lba, n, res);
         }
     }
     else if (un >= (uint32_t)nunits) res = -1;

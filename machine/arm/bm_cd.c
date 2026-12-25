@@ -6,7 +6,7 @@
  *   .cue   a cue sheet: one or more .bin files, data and audio tracks
  * Each file's place on the card is noted as runs of card sectors when the
  * disc goes in; after that a read is a sector number inside the disc.
- * Audio tracks are listed in the table of contents but not played.
+ * Audio tracks are played by bm_cdda.h (v1.68).
  *
  * The menu asks for a change (bm_cd_insert, any core); core 2 does it
  * between two requests of the Amiga (bm_cd_poll), as a drive would.
@@ -226,6 +226,8 @@ static int parse_cue(const char *text, int len, const char *dir)
     return 0;
 }
 
+#include "bm_cdda.h"
+
 /* ---- in and out --------------------------------------------------------- */
 
 static void publish(void)
@@ -247,6 +249,7 @@ static void publish(void)
 
 static void unload(void)
 {
+    cdda_stop();
     if (pg) { pg->present = 0; __asm__ volatile("dsb ish" ::: "memory"); }
     for (int i = 0; i < ncf; i++) file_free(&cf[i]);
     ncf = 0; ntr = 0; leadout = 0;
@@ -344,6 +347,8 @@ void bm_cd_boot(const char *t)
 void bm_cd_attach(volatile struct bmhd_cd *c)
 {
     pg = c;
+    cp.halt = 1;                         /* v1.68: the Amiga was reset - the music ends */
+    c->play_state = BMHD_PLAY_NONE;
     publish();
 }
 
@@ -388,6 +393,7 @@ int32_t bm_cd_read(uint32_t lba, uint32_t n, volatile uint8_t *out)
 {
     if (!ki.present) return -1;
     if (!n || n > BMHD_CD_MAXSEC || lba >= leadout || n > leadout - lba) return -2;
+    cdda_stop();                         /* v1.68: one head - reading ends the music */
     uint32_t done = 0;
     while (done < n) {
         uint32_t s = lba + done;
@@ -412,4 +418,17 @@ int32_t bm_cd_read(uint32_t lba, uint32_t n, volatile uint8_t *out)
         if (nlog < 40) { nlog++; kprintf("[BM-CD] read %u + %u ok\n", lba, n); }
     }
     return (int32_t)n;
+}
+
+/* v1.68: an audio track's samples as data (READ CD, "CDDA as files") */
+int32_t bm_cd_raw(uint32_t lba, uint32_t n, volatile uint8_t *out)
+{
+    if (!ki.present) return -1;
+    if (!n || n > BMHD_CD_RAWSEC || lba >= leadout || n > leadout - lba) return -2;
+    for (int t = 0; t < ntr; t++) {
+        uint32_t end = t + 1 < ntr ? tr[t + 1].lba : leadout;
+        if (tr[t].ctl && tr[t].lba < lba + n && end > lba) return -3;
+    }
+    cdda_stop();
+    return cdda_read(lba, n, (uint8_t *)out) ? -4 : (int32_t)n;
 }

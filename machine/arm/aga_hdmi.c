@@ -1575,6 +1575,7 @@ struct feed {
     uint32_t lead;
     struct mon_hdr *mon;                 /* Sound monitorov ring, ili nijedan */
     int fx;                              /* efekti rade (aga_fx.h) */
+    int32_t cd_g; int cd_on;             /* v1.68: CD0's music (bm_cdda.h) */
     int32_t fs_g;                        /* v1.67: the floppy drives' gain, 0 = none */
     int usb_only;                        /* v1.26: HDMI ne svira (DVI, nema linka) - samo USB ring */
 };
@@ -1650,6 +1651,8 @@ common:
     f->fl = filt_led;
     f->fk = hf_k[f->ri];
     f->gain16 = hdmi_muted ? 0 : hdmi_gain16;
+    {   extern int bm_cdda_begin(uint32_t rate, int32_t master, int32_t *gain);
+        f->cd_on = hdmi_muted ? 0 : bm_cdda_begin(rate_hz[f->ri], hdmi_gain16, &f->cd_g); }
     f->fs_g = hdmi_muted ? 0 : bm_floppysnd_begin(rate_hz[f->ri]);
     f->ahi_g = hdmi_muted ? 0 : __atomic_load_n(&hifi_gain16, __ATOMIC_ACQUIRE);
     /* efekti: izračunati ponovno kad se postavka ili rate promijenio */
@@ -1767,6 +1770,13 @@ static inline void feed_emit(struct feed *f, int32_t pl, int32_t pr)
         ahi_under++;
     }
     if (f->fx) fx_run(&fx, &l, &r);                     /* efekti, na cijeli mix */
+    if (f->cd_on) {                                      /* v1.68: CD0's music */
+        extern void bm_cdda_next(int32_t *l, int32_t *r);
+        int32_t cl, cr;
+        bm_cdda_next(&cl, &cr);
+        l = clamp24(l) + (int32_t)(((int64_t)cl * f->cd_g) >> 8);
+        r = clamp24(r) + (int32_t)(((int64_t)cr * f->cd_g) >> 8);
+    }
     if (f->fs_g) {                                       /* v1.67: the floppy drives */
         int32_t d = (int32_t)(((int64_t)fs_next() * f->fs_g) >> 8);
         l = clamp24(l) + d;

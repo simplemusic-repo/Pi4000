@@ -179,12 +179,17 @@ void aga_pwm_feed(const int16_t *lr, int frames)
     int32_t g = on ? aga_hdmi_gain16() : 0;           /* the menu's volume, 0 when HDMI */
     extern int32_t bm_floppysnd_begin(uint32_t rate), bm_floppysnd_next(void);
     int32_t fg = on ? bm_floppysnd_begin(aga_audio_rate()) : 0;   /* v1.67: the floppy drives (aga_hdmi.c) */
+    extern int bm_cdda_begin(uint32_t rate, int32_t master, int32_t *gain);
+    extern void bm_cdda_next(int32_t *l, int32_t *r);
+    int32_t cg = 0;
+    int cd = on ? bm_cdda_begin(aga_audio_rate(), g, &cg) : 0;     /* v1.68: CD0's music (bm_cdda.h) */
     int drop = lead > LEAD + LEAD_SLACK, dup = lead < LEAD - LEAD_SLACK;
     for (int i = 0; i < frames; i++) {
         if (drop && i == frames - 1) break;           /* one frame less */
         int reps = (dup && i == 0) ? 2 : 1;           /* or one more */
         for (int r = 0; r < reps; r++) {
             int64_t l = ((int64_t)lr[2 * i] * g) >> 16, rr = ((int64_t)lr[2 * i + 1] * g) >> 16;
+            if (cd) { int32_t cl, cr; bm_cdda_next(&cl, &cr); l += ((int64_t)cl * cg) >> 16; rr += ((int64_t)cr * cg) >> 16; }
             if (fg) { int64_t d = ((int64_t)bm_floppysnd_next() * fg) >> 16; l += d; rr += d; }
             int64_t vl = (int64_t)mid + ((l * (int64_t)range) >> 16);
             int64_t vr = (int64_t)mid + ((rr * (int64_t)range) >> 16);

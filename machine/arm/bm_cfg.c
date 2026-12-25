@@ -93,6 +93,7 @@ volatile int bm_pad_menu_held;            /* ...held now */
 static int    floppy_turbo = 1;
 volatile int  osd_hd_rescan_req;          /* a new .hdf: the DHn lists read amiga/hdf again */
 static int    stereo_i;
+static int    cdmusic_vol = 100;          /* v1.68: CD0's audio tracks, 0-100 % (ini cdmusic=) */
 static int    floppy_vol;                 /* v1.67: the floppy drives' sound, 0-100 % (ini floppysound=) */
 static int    afilter;                    /* Pi4000: 0 off, 1 A500, 2 A1200/A4000 LED filter (ini filter=) */                   /* Pi4000: 0 Amiga 100 %, 75, 50, 25, 4 mono (ini stereo=) */
 volatile int  bm_mouse_pct = 100;         /* Pi4000: mouse speed 50..200 % (ini maus=) */  /* Pi4000: disk DMA 64x (bm-amiga.ini turbo=) */
@@ -882,6 +883,9 @@ static void card_load(void)
         bm_rctrl_ramiga = ieq(c, "amiga");
         kv_get(ini_text, "filter", c, sizeof c);
         afilter = ieq(c, "a500") ? 1 : ieq(c, "a1200") || ieq(c, "led") ? 2 : 0;
+        kv_get(ini_text, "cdmusic", c, sizeof c);       /* v1.68 */
+        if (c[0] >= '0' && c[0] <= '9') { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9' && j < 3; j++) v = v * 10 + (c[j] - '0');
+                    cdmusic_vol = v > 100 ? 100 : v / 10 * 10; }
         kv_get(ini_text, "floppysound", c, sizeof c);   /* v1.67 */
         if (c[0]) { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9' && j < 3; j++) v = v * 10 + (c[j] - '0');
                     floppy_vol = v > 100 ? 100 : v / 10 * 10; }
@@ -1789,6 +1793,7 @@ void bm_cfg_boot_late(void)
     bm_osd_stereo_set(stereo_i);
     bm_osd_afilter_set(afilter);
     bm_osd_floppyvol_step(0);
+    bm_osd_cdmusic_step(0);
     if (!sd_ok) return;
     flp = bm_alloc(FLP_MAX * sizeof *flp);
     flp_buf = bm_alloc(1802240u);
@@ -1946,6 +1951,14 @@ void bm_osd_afilter_set(int m)
     extern void aga_hdmi_filter(int mode);
     afilter = m < 0 || m > 2 ? 0 : m;
     aga_hdmi_filter(afilter);                 /* HF_OFF 0, HF_A500 1, HF_A1200 2 */
+}
+int  bm_osd_cdmusic(void) { return cdmusic_vol; }
+void bm_osd_cdmusic_step(int dir)
+{
+    extern void bm_cdda_volume(int pct);
+    int v = cdmusic_vol + 10 * dir;
+    cdmusic_vol = v < 0 ? 0 : v > 100 ? 100 : v;
+    bm_cdda_volume(cdmusic_vol);
 }
 int  bm_osd_floppyvol(void) { return floppy_vol; }
 void bm_osd_floppyvol_step(int dir)
@@ -2204,6 +2217,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     }
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
+    {   char b[16]; itoa_s(b, cdmusic_vol); kv_set(ini_text, &ini_len, 4096, "cdmusic", b); }
     {   char b[16]; itoa_s(b, floppy_vol); kv_set(ini_text, &ini_len, 4096, "floppysound", b); }
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "cpu", cpu_speeds[bm_cpu_speed_get(NULL)].key);

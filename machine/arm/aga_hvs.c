@@ -2201,7 +2201,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM, OI_CPUSPEED, OI_CD0, OI_RCTRL,
        OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
-       OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW, OI_WLAN_AMIGA, OI_CD0AUTO, OI_PAD_MENU, OI_CHIPSPEED, OI_USB, OI_USBAUTO, OI_FLSOUND,
+       OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW, OI_WLAN_AMIGA, OI_CD0AUTO, OI_PAD_MENU, OI_CHIPSPEED, OI_USB, OI_USBAUTO, OI_FLSOUND, OI_CDMUSIC,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
        OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_N };
 static const char *const osd_label[OI_N] = {
@@ -2215,7 +2215,7 @@ static const char *const osd_label[OI_N] = {
     "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM", "CPU speed", "CD0", "Right Ctrl",
     "Bluetooth", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
-    "WLAN", "Network", "Status", "File page", "Share", "Share password", "Amiga in network", "CD0 automatic", "Menu button", "Chip RAM speed", "USB stick", "USB automatic", "Floppy sounds",
+    "WLAN", "Network", "Status", "File page", "Share", "Share password", "Amiga in network", "CD0 automatic", "Menu button", "Chip RAM speed", "USB stick", "USB automatic", "Floppy sounds", "CD music",
     "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth", "WLAN",
 };
@@ -2230,7 +2230,7 @@ static const char *const osd_label_de[OI_N] = {
     "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM", "CPU-Tempo", "CD0", "Rechte Strg",
     "Bluetooth", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
-    "WLAN", "Netzwerk", "Status", "Dateiseite", "Freigabe", "Freigabe-Passwort", "Amiga im Netz", "CD0 automatisch", "Menue-Taste", "Chip-RAM-Tempo", "USB-Stick", "USB automatisch", "Floppy-Geraeusche",
+    "WLAN", "Netzwerk", "Status", "Dateiseite", "Freigabe", "Freigabe-Passwort", "Amiga im Netz", "CD0 automatisch", "Menue-Taste", "Chip-RAM-Tempo", "USB-Stick", "USB automatisch", "Floppy-Geraeusche", "CD-Musik",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth", "WLAN",
 };
@@ -2252,7 +2252,7 @@ static const uint8_t osd_list_display[] = { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK,
                                             OI_BRIGHT, OI_GAMMA, OI_FLICKER, OI_DISPLAY_DETAIL,
                                             OI_SOFT_H, OI_SOFT_V, OI_HDMIMODE, OI_HUD };
 /* Pi4000: everything about sound in an area of its own */
-static const uint8_t osd_list_sound[] = { OI_AUDIO_OUT, OI_HDMI_VOLUME, OI_FLSOUND, OI_STEREO, OI_AFILTER, OI_AUDCH };
+static const uint8_t osd_list_sound[] = { OI_AUDIO_OUT, OI_HDMI_VOLUME, OI_CDMUSIC, OI_FLSOUND, OI_STEREO, OI_AFILTER, OI_AUDCH };
 /* Pi4000: which of Paula's four channels are heard - to find the one that
    misbehaves (0 all, 1-4 only channel 0-3, 5-8 all but channel 0-3). Not saved. */
 static int osd_audch;
@@ -2869,6 +2869,7 @@ static void osd_value_text(int item, char *buf)
         s = (osd_en() ? en : de)[bm_osd_stereo() % 5];
         break;
     }
+    case OI_CDMUSIC: { char *p = osd_num(buf, bm_osd_cdmusic()); *p++ = '%'; *p = 0; return; }
     case OI_FLSOUND: { char *p = osd_num(buf, bm_osd_floppyvol()); *p++ = '%'; *p = 0; return; }
     case OI_MOUSE_SPEED: { char *p = osd_num(buf, bm_osd_mouse_pct()); *p++ = '%'; *p = 0; return; }
     case OI_CPUSPEED: s = bm_osd_cpuspeed_name(osd_en()); break;
@@ -3173,6 +3174,7 @@ static void osd_change(int item, int dir)
     }
     case OI_PAD_PORT: { extern volatile int bm_pad_port1; bm_pad_port1 = !bm_pad_port1; return; }
     case OI_STEREO: bm_osd_stereo_set((bm_osd_stereo() + 5 + dir) % 5); return;
+    case OI_CDMUSIC: bm_osd_cdmusic_step(dir); return;
     case OI_FLSOUND: bm_osd_floppyvol_step(dir); return;
     case OI_MOUSE_SPEED: bm_osd_mouse_step(dir); return;
     case OI_CPUSPEED: bm_osd_cpuspeed_step(dir); return;

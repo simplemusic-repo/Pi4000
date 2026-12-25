@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.68
+
+- **The CD drive plays music** (all models; not tested on real hardware yet): the audio tracks of a `.cue`/`.bin` image are played, for CD players on the Workbench and for games that start their music with SCSI commands: play, pause, go on, stop, the position, and the volume a program sets. The music is mixed into the Amiga's sound on HDMI, USB sound and the headphone jack. **F11 → Sound → CD music**, 0 to 100 % in steps of 10, 100 % is the default. Programs can also read audio tracks as data. As in a real drive, reading data ends the music. While no CD plays, the Amiga's sound is the same as before. More in [docs/CDROM.md](CDROM.md).
+
 ## v1.67
 
 - **Floppy drive sounds** (all models): the steps of the head, the turning motor, and a disk going in or out can be heard, on HDMI, USB sound and the headphone jack. **F11 → Sound → Floppy sounds**, 0 to 100 % in steps of 10; 0 % is off and the default, Save keeps it. DF0 also clicks when it is empty, like a real Amiga; empty DF1–DF3 stay silent. They are built on a free recording of a real Amiga 600 by asie (CC0): the rattle of a seek and the disk going in and out come from it, the fuller single click and the motor are partly or fully calculated. At 0 % the Amiga's sound is the same as before.

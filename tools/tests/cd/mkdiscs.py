@@ -51,4 +51,13 @@ open(d + "/Mixed/audio.bin", "wb").write(audio)
 open(d + "/Mixed/mixed.cue", "w").write(
     'FILE "data.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
     'FILE "C:\\Rips\\audio.bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:02:00\n')
+# v1.68: three tracks in one file, the last with a PREGAP the file does not hold
+os.makedirs(d + "/Music", exist_ok=True)
+b2 = bytes(rnd.getrandbits(8) for _ in range(2352 * 300))
+b3 = bytes(rnd.getrandbits(8) for _ in range(2352 * 200))
+open(d + "/Music/music.bin", "wb").write(bytes(raw) + b2 + b3)
+t = lambda s: "%02d:%02d:%02d" % (s // 4500, s // 75 % 60, s % 75)
+open(d + "/Music/music.cue", "w").write(
+    'FILE "music.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 %s\n'
+    '  TRACK 03 AUDIO\n    PREGAP 00:01:00\n    INDEX 01 %s\n' % (t(n), t(n + 300)))
 print(n)

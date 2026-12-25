@@ -20,8 +20,16 @@ or file page), also one folder deeper:
 listed as the `.cue`. The choice is kept in the `.uae` (`cdimage0=`, as in
 WinUAE), so the disc is still in after a restart.
 
-Audio tracks are listed in the disc's table of contents but are not played
-(no CD audio yet).
+## Music from the CD (v1.68)
+
+Audio tracks of a `.cue`/`.bin` image are played: by CD players on the
+Workbench and by games that start their music with the usual SCSI commands.
+The music is mixed into the Amiga's sound, on HDMI, USB sound and the
+headphone jack. **F11 → Sound → CD music** sets how loud it is, 0 to 100 % in
+steps of 10 (100 % is the default). A plain `.iso` has no audio tracks; tracks
+as `.mp3`, `.ogg` or `.wav` files in the cue sheet are not supported.
+
+As in a real drive there is one head: reading data ends the music.
 
 ## On the Amiga
 
@@ -141,8 +149,10 @@ two lines.
 
 - SCSI commands (`HD_SCSICMD`): INQUIRY (a removable CD-ROM drive "PI4000
   CD-ROM"), TEST UNIT READY, REQUEST SENSE, READ CAPACITY, READ (6), (10),
-  (12), READ CD (user data), READ TOC (tracks, MSF, sessions), READ
-  SUB-CHANNEL, MODE SENSE / SELECT, START STOP, PREVENT ALLOW. A disc
+  (12), READ CD (user data, audio sectors), READ TOC (tracks, MSF, sessions),
+  READ SUB-CHANNEL (with the playing position), PLAY AUDIO (10), (12), MSF,
+  TRACK INDEX and relative, PAUSE / RESUME, STOP PLAY, MODE SENSE / SELECT
+  (with the volume page 0E), START STOP, PREVENT ALLOW. A disc
   change is reported once as UNIT ATTENTION, as a real drive does; an empty
   drive answers NOT READY / MEDIUM NOT PRESENT.
 - Trackdisk commands: `CMD_READ`, `TD_READ64`, `NSCMD_TD_READ64` at any byte
@@ -150,7 +160,7 @@ two lines.
   write-protected), `TD_GETGEOMETRY` (2048-byte sectors, CD-ROM, removable),
   `TD_ADDCHANGEINT` / `TD_REMCHANGEINT` (the file system hears of a disc
   change at once).
-- Not there: playing audio tracks, writing, CD32/CDTV (`cd.device`).
+- Not there: writing, CD32/CDTV (`cd.device`).
 
 While a disc is in, its files cannot be deleted or overwritten over the
 network (as with mounted hard disks and inserted floppies).

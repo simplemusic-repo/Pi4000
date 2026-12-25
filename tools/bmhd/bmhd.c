@@ -35,6 +35,8 @@ struct BMHDDev {
     struct List cd_ints;             /* TD_ADDCHANGEINT requests */
     struct Interrupt cd_vbl;         /* looks for a disc change every frame */
     ULONG cd_vbl_on, cd_seen, cd_ua, cd_nlog;
+    ULONG cd_told;                   /* v1.68: the play_seq whose end was reported */
+    UBYTE cd_aud[8];                 /* mode page 0E: the four outputs' channel and volume */
     UBYTE sense[18];                 /* for REQUEST SENSE */
     /* v1.51: log.txt, per hard disk unit: refused commands, SCSI commands */
     UBYTE hd_nerr[BMHD_UNITS], hd_nscsi[BMHD_UNITS];
@@ -1234,6 +1236,9 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
         return d;
     }
     d->mb->reserved[2] = 0;          /* v1.31: Forbid() until the kernel says AmigaOS is up */
+    d->cd_told = d->mb->cd.play_seq;
+    d->cd_aud[0] = 1; d->cd_aud[1] = 255; d->cd_aud[2] = 2; d->cd_aud[3] = 255;
+    d->cd_aud[4] = d->cd_aud[5] = d->cd_aud[6] = d->cd_aud[7] = 0;
     d->cd_seen = d->cd_ua = d->mb->cd.changes;   /* v1.42: the disc in at power-on is no change */
     rtg_install(d->mb);              /* uaegfx.card (rtg.c), before the drives */
     net_install(d->mb);              /* v1.43: uaenet.device (net.c) */
@@ -1321,11 +1326,11 @@ void cd_vbl(struct BMHDDev *d);
 
 /* n sectors from lba (n <= BMHD_CD_MAXSEC): bytes skip .. skip+take-1 of
    them to dst. The kernel's answer: n, or < 0 (bm_hd.h) */
-static LONG cd_req(struct BMHDDev *d, ULONG lba, ULONG n, UBYTE *dst, ULONG skip, ULONG take)
+static LONG cd_ask(struct BMHDDev *d, ULONG cmd, ULONG lba, ULONG n, UBYTE *dst, ULONG skip, ULONG take)
 {
     volatile struct bmhd_shared *m = d->mb;
     int sem = page_lock(d);
-    m->cmd = BMHD_CD_READ;
+    m->cmd = cmd;
     m->unit = BMHD_CD_UNIT;
     m->lba = lba;
     m->count = n;
@@ -1336,10 +1341,15 @@ static LONG cd_req(struct BMHDDev *d, ULONG lba, ULONG n, UBYTE *dst, ULONG skip
         if ((st == BMHD_DONE || st == BMHD_ERROR) && m->completed == d->seq) break;
     }
     LONG res = (LONG)m->result;
-    if (res == (LONG)n) CopyMem((UBYTE *)m->data + skip, dst, take);
+    if (dst && res == (LONG)n) CopyMem((UBYTE *)m->data + skip, dst, take);
     m->state = BMHD_IDLE;
     page_unlock(d, sem);
     return res;
+}
+
+static LONG cd_req(struct BMHDDev *d, ULONG lba, ULONG n, UBYTE *dst, ULONG skip, ULONG take)
+{
+    return cd_ask(d, BMHD_CD_READ, lba, n, dst, skip, take);
 }
 
 /* whole sectors; 0 = ok, else the kernel's error */
@@ -1397,7 +1407,7 @@ static void put_addr(UBYTE *b, ULONG max, ULONG i, ULONG lba, int msf)
 static const char inq_vendor[] = "PI4000  CD-ROM          1.42";
 
 /* the mode pages a CD file system may ask for; returns the bytes */
-static ULONG mode_page(UBYTE *b, ULONG max, ULONG i, ULONG pc)
+static ULONG mode_page(struct BMHDDev *d, UBYTE *b, ULONG max, ULONG i, ULONG pc)
 {
     ULONG s = i;
     if (pc == 0x01 || pc == 0x3f) {                     /* read error recovery */
@@ -1406,18 +1416,42 @@ static ULONG mode_page(UBYTE *b, ULONG max, ULONG i, ULONG pc)
         i += 8;
     }
     if (pc == 0x0e || pc == 0x3f) {                     /* CD audio control */
-        static const UBYTE p[16] = { 0x0e, 14, 4, 0, 0, 0, 0, 75, 1, 0xff, 2, 0xff, 0, 0, 0, 0 };
-        for (int k = 0; k < 16; k++) put(b, max, i + k, p[k]);
+        static const UBYTE p[8] = { 0x0e, 14, 4, 0, 0, 0, 0, 75 };
+        for (int k = 0; k < 8; k++) { put(b, max, i + k, p[k]); put(b, max, i + 8 + k, d->cd_aud[k]); }
         i += 16;
     }
-    if (pc == 0x2a || pc == 0x3f) {                     /* capabilities: reads, tray, eject */
-        static const UBYTE p[22] = { 0x2a, 20, 0, 0, 0, 0, 0x29, 0, 0x05, 0x80, 0x01, 0x00,
+    if (pc == 0x2a || pc == 0x3f) {                     /* capabilities: reads, plays audio, tray, eject */
+        static const UBYTE p[22] = { 0x2a, 20, 0, 0, 0x01, 0x01, 0x29, 0, 0x05, 0x80, 0x01, 0x00,
                                      0x00, 0x40, 0x05, 0x80, 0, 0, 0, 0, 0, 0 };
         for (int k = 0; k < 22; k++) put(b, max, i + k, p[k]);
         i += 22;
     }
     return i - s;
 }
+
+/* v1.68: MODE SELECT - only page 0E, the audio outputs' volume, does something */
+static void cd_mode_select(struct BMHDDev *d, const UBYTE *b, ULONG n, int ten)
+{
+    ULONG i = ten ? 8 : 4;
+    if (n < i) return;
+    i += ten ? ((ULONG)b[6] << 8 | b[7]) : b[3];
+    for (; i + 2 <= n; i += 2 + (ULONG)b[i + 1]) {
+        if ((b[i] & 0x3f) != 0x0e || i + 12 > n || b[i + 1] < 10) continue;
+        for (ULONG k = 0; k < 8 && i + 8 + k < n; k++) d->cd_aud[k] = k & 1 ? b[i + 8 + k] : b[i + 8 + k] & 15;
+        cd_ask(d, BMHD_CD_VOLUME, (ULONG)d->cd_aud[0] << 24 | (ULONG)d->cd_aud[1] << 16 | (ULONG)d->cd_aud[2] << 8 | d->cd_aud[3], 0, 0, 0, 0);
+    }
+}
+/* the sense for the player's answers */
+static void cd_played(LONG r, ULONG *key, ULONG *asc)
+{
+    if (r >= 0) return;
+    if (r == -1) { *key = 2; *asc = 0x3a; }              /* no disc */
+    else if (r == -2) { *key = 5; *asc = 0x21; }         /* outside the disc */
+    else if (r == -3) { *key = 5; *asc = 0x64; }         /* not an audio track */
+    else if (r == -5) { *key = 5; *asc = 0x2c; }         /* pause while nothing plays */
+    else { *key = 3; *asc = 0x11; }
+}
+#define MSF(p) ((((ULONG)(p)[0] * 60 + (p)[1]) * 75 + (p)[2]) - 150)
 
 static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
 {
@@ -1470,7 +1504,7 @@ static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
             put32(b, max, i + 4, 2048);
             i += 8;
         }
-        if (pc) i += mode_page(b, max, i, pc);
+        if (pc) i += mode_page(d, b, max, i, pc);
         if (ten) { put(b, max, 0, (i - 2) >> 8); put(b, max, 1, i - 2); for (int k = 2; k < 6; k++) put(b, max, k, 0);
                    put(b, max, 6, 0); put(b, max, 7, bd); }
         else { put(b, max, 0, i - 1); put(b, max, 1, 0); put(b, max, 2, 0); put(b, max, 3, bd); }
@@ -1479,10 +1513,48 @@ static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
         break;
     }
     case 0x15: case 0x55:                                /* MODE SELECT: block size etc. - taken */
+        if (b) cd_mode_select(d, b, max, op == 0x55);
         act = max;
         break;
-    case 0x1b: case 0x1e: case 0x2b: case 0x0b: case 0x2f: case 0x35: case 0x4b: case 0x4e:
-        break;                                           /* start/stop, lock, seek, verify ... */
+    case 0x1b:                                           /* START STOP: stop ends the music */
+        if (cdb[4] & 1) break;
+        /* fall through */
+    case 0x2b: case 0x0b: case 0x4e:                     /* SEEK, STOP PLAY */
+        if (present && c->play_state != BMHD_PLAY_NONE) cd_ask(d, BMHD_CD_STOP, 0, 0, 0, 0, 0);
+        break;
+    case 0x1e: case 0x2f: case 0x35:                     /* lock, verify, flush */
+        break;
+    case 0x4b:                                           /* PAUSE RESUME */
+        cd_played(cd_ask(d, BMHD_CD_PAUSE, !(cdb[8] & 1), 0, 0, 0, 0), &key, &asc);
+        break;
+    case 0x45: case 0xa5: case 0x47: case 0x48: case 0x49: case 0xa9: {   /* PLAY AUDIO (10), (12), MSF, TRACK INDEX, TRACK RELATIVE */
+        if (!present) { key = 2; asc = 0x3a; break; }
+        ULONG from, n;
+        if (op == 0x47) {
+            ULONG end = MSF(cdb + 6);
+            from = cdb[3] == 0xff && cdb[4] == 0xff && cdb[5] == 0xff ? 0xffffffff : MSF(cdb + 3);
+            ULONG at = from == 0xffffffff ? c->play_lba : from;
+            if ((LONG)at < 0 || (LONG)end < (LONG)at) { key = 5; asc = 0x24; break; }
+            n = end - at;
+        } else if (op == 0x48) {
+            ULONG t0 = cdb[4], t1 = cdb[7];
+            if (t1 > nt) t1 = nt;
+            if (!t0 || t0 > nt || t1 < t0) { key = 5; asc = 0x24; break; }
+            from = c->start[t0 - 1];
+            n = c->start[t1] - from;                     /* only INDEX 01 is known: whole tracks */
+        } else {
+            from = (ULONG)cdb[2] << 24 | (ULONG)cdb[3] << 16 | (ULONG)cdb[4] << 8 | cdb[5];
+            n = op == 0x45 || op == 0x49 ? ((ULONG)cdb[7] << 8 | cdb[8])
+              : ((ULONG)cdb[6] << 24 | (ULONG)cdb[7] << 16 | (ULONG)cdb[8] << 8 | cdb[9]);
+            if (op == 0x49 || op == 0xa9) {              /* counted from a track's start */
+                ULONG t = op == 0x49 ? cdb[6] : cdb[10];
+                if (!t || t > nt) { key = 5; asc = 0x24; break; }
+                from += c->start[t - 1];
+            }
+        }
+        cd_played(cd_ask(d, BMHD_CD_PLAY, from, n, 0, 0, 0), &key, &asc);
+        break;
+    }
     case 0x25:                                           /* READ CAPACITY */
         if (!present) { key = 2; asc = 0x3a; break; }
         put32(b, max, 0, blocks ? blocks - 1 : 0);
@@ -1497,7 +1569,22 @@ static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
             n = op == 0x28 ? ((ULONG)cdb[7] << 8 | cdb[8])
               : op == 0xbe ? ((ULONG)cdb[6] << 16 | (ULONG)cdb[7] << 8 | cdb[8])
               : ((ULONG)cdb[6] << 24 | (ULONG)cdb[7] << 16 | (ULONG)cdb[8] << 8 | cdb[9]);
-            if (op == 0xbe && (cdb[9] & 0xf8) != 0x10) { key = 5; asc = 0x24; break; }   /* user data only */
+            if (op == 0xbe) {
+                ULONG t = 0, type = (cdb[1] >> 2) & 7;
+                while (t + 1 < nt && c->start[t + 1] <= lba) t++;
+                if (present && type < 2 && lba < blocks && !c->ctl[t] && (cdb[9] & 0x10) && !(cdb[9] & 7) && !(cdb[10] & 7)) {
+                    if (n > blocks - lba) { key = 5; asc = 0x21; break; }     /* v1.68: audio, 2352 bytes a sector */
+                    if (n > max / 2352) n = max / 2352;
+                    LONG r = 0;
+                    for (ULONG k; n && !key; n -= k, lba += k) {
+                        k = n > BMHD_CD_RAWSEC ? BMHD_CD_RAWSEC : n;
+                        r = cd_ask(d, BMHD_CD_RAW, lba, k, b + act, 0, k * 2352);
+                        if (r != (LONG)k) cd_played(r < 0 ? r : -4, &key, &asc); else act += k * 2352;
+                    }
+                    break;
+                }
+                if ((cdb[9] & 0xf8) != 0x10 || type == 1) { key = 5; asc = type == 1 ? 0x64 : 0x24; break; }   /* user data only */
+            }
         }
         if (!present) { key = 2; asc = 0x3a; break; }
         if (lba > blocks || n > blocks - lba) { key = 5; asc = 0x21; break; }
@@ -1537,20 +1624,33 @@ static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
         act = i < al ? i : al;
         break;
     }
-    case 0x42: {                                         /* READ SUB-CHANNEL: nothing is playing */
+    case 0x42: {                                         /* READ SUB-CHANNEL: what is playing, and where */
+        if (!present) { key = 2; asc = 0x3a; break; }
+        ULONG st = c->play_state, at = c->play_lba, t = 0;
+        if (st == BMHD_PLAY_DONE || st == BMHD_PLAY_ERROR) {      /* said once, as SCSI has it */
+            if (d->cd_told == c->play_seq) st = BMHD_PLAY_NONE;
+            d->cd_told = c->play_seq;
+        }
+        while (t + 1 < nt && c->start[t + 1] <= at) t++;
         ULONG al = (ULONG)cdb[7] << 8 | cdb[8], n = 4, fmt = cdb[3];
-        put(b, max, 0, 0); put(b, max, 1, 0x15);
+        put(b, max, 0, 0); put(b, max, 1, st);
         if (cdb[2] & 0x40) {
             n = fmt == 1 ? 16 : 24;
             for (ULONG k = 4; k < n; k++) put(b, max, k, 0);
             put(b, max, 4, fmt);
-            if (fmt == 1) { put(b, max, 5, 0x10 | c->ctl[0]); put(b, max, 6, 1); put(b, max, 7, 1); }
+            if (fmt == 1) {
+                put(b, max, 5, 0x10 | c->ctl[t]); put(b, max, 6, t + 1); put(b, max, 7, 1);
+                put_addr(b, max, 8, at, cdb[1] & 2);
+                ULONG rel = at > c->start[t] ? at - c->start[t] : 0;
+                if (cdb[1] & 2) { put(b, max, 12, 0); put(b, max, 13, rel / 4500); put(b, max, 14, rel / 75 % 60); put(b, max, 15, rel % 75); }
+                else put32(b, max, 12, rel);
+            }
         }
         put(b, max, 2, 0); put(b, max, 3, n - 4);
         act = n < al ? n : al;
         break;
     }
-    default:                                             /* playing audio, writing ...: not here */
+    default:                                             /* writing ...: not here */
         key = 5; asc = 0x20;
         break;
     }

@@ -55,6 +55,9 @@ void m68k_write_memory_32(unsigned int a, unsigned int v) { wr(a, v, 4); }
 static uint32_t alloc(uint32_t n) { uint32_t a = heap; heap = (heap + n + 7) & ~7u; memset(mem + a, 0, n); return a; }
 
 /* ---- the kernel side --------------------------------------------------- */
+static uint64_t clk = 1000000;                    /* v1.68: the Pi's clock, 1 MHz */
+uint64_t cdda_now(void) { return clk; }
+uint64_t cdda_hz(void) { return 1000000; }
 static struct bmhd_cd hcd;
 static uint8_t hbuf[BMHD_BUF];
 static void sync_cd(void)
@@ -68,6 +71,9 @@ static void sync_cd(void)
         wr(o + offsetof(struct bmhd_cd, start) + 4 * i, hcd.start[i], 4);
         wr(o + offsetof(struct bmhd_cd, ctl) + i, hcd.ctl[i], 1);
     }
+    wr(o + offsetof(struct bmhd_cd, play_state), hcd.play_state, 4);
+    wr(o + offsetof(struct bmhd_cd, play_lba), hcd.play_lba, 4);
+    wr(o + offsetof(struct bmhd_cd, play_seq), hcd.play_seq, 4);
 }
 static void service(void)
 {
@@ -78,6 +84,12 @@ static void service(void)
         res = bm_cd_read(lba, n, hbuf);
         if (res > 0) memcpy(mem + PAGE + 0x200, hbuf, (size_t)res * 2048);
     }
+    if (un == BMHD_CD_UNIT && cmd == BMHD_CD_RAW) {
+        res = bm_cd_raw(lba, n, hbuf);
+        if (res > 0) memcpy(mem + PAGE + 0x200, hbuf, (size_t)res * 2352);
+    }
+    if (un == BMHD_CD_UNIT && cmd >= BMHD_CD_PLAY) res = bm_cd_play(cmd, lba, n);
+    if (un == BMHD_CD_UNIT) sync_cd();
     wr(PAGE + 0x28, (uint32_t)res, 4);
     wr(PAGE + 0x2c, seq, 4);
     for (int i = 3; i >= 0; i--) mem[PAGE + 0x10 + (3 - i)] = (uint8_t)((res < 0 ? BMHD_ERROR : BMHD_DONE) >> (i * 8));
@@ -225,6 +237,138 @@ static int read10_all(const uint8_t *iso, uint32_t nsec, uint32_t step)
 }
 static void tur_clear(void) { uint8_t c[6] = { 0 }; scsi(c, 6, 0); }
 
+/* ---- v1.68: music ---- */
+static int16_t snd[2u << 20][2];
+static int32_t s_gain;
+static uint32_t listen(uint32_t rate, uint32_t frames)   /* core 3 and core 2 in turn; returns the frames with music on */
+{
+    uint32_t n = 0, on = 0;
+    while (n < frames) {
+        uint32_t k = frames - n < 110 ? frames - n : 110;
+        bm_cdda_service();
+        if (bm_cdda_begin(rate, 0x10000, &s_gain)) {
+            for (uint32_t i = 0; i < k; i++) { int32_t l, r; bm_cdda_next(&l, &r); snd[n + i][0] = (int16_t)l; snd[n + i][1] = (int16_t)r; }
+            on += k;
+        } else memset(snd[n], 0, k * 4);
+        n += k; clk += (uint64_t)k * 1000000 / rate;
+    }
+    bm_cdda_service(); sync_cd();
+    return on;
+}
+static int same(const uint8_t *pcm, uint32_t at, uint32_t frames)      /* two frames late: the curve's */
+{
+    for (uint32_t i = 0; i < frames; i++) for (int c = 0; c < 2; c++) {
+        int16_t want = pcm ? (int16_t)(pcm[4 * i + 2 * c] | pcm[4 * i + 2 * c + 1] << 8) : 0;
+        if (snd[at + 2 + i][c] != want) { printf("    frame %u/%d: %d, not %d\n", at + i, c, snd[at + 2 + i][c], want); return 0; }
+    }
+    return 1;
+}
+struct sq { int st, track; uint32_t abs, rel; };
+static struct sq subq(int msf_)
+{
+    uint8_t c[10] = { 0x42, (uint8_t)(msf_ ? 2 : 0), 0x40, 1, 0, 0, 0, 0, 16, 0 };
+    struct sres s = scsi(c, 10, 16);
+    struct sq q = { s.err ? -1 : (int)mem[DATA + 1], (int)mem[DATA + 6], rd(DATA + 8, 4), rd(DATA + 12, 4) };
+    return q;
+}
+static struct sres play10(uint32_t l, uint32_t n) { uint8_t c[10] = { 0x45, 0, l >> 24, l >> 16, l >> 8, l, 0, n >> 8, n, 0 }; return scsi(c, 10, 0); }
+
+static void music(const char *dir, uint32_t nsec)
+{
+    char p[300]; size_t z;
+    struct sres s;
+    snprintf(p, sizeof p, "%s/Music/music.bin", dir);
+    uint8_t *bin = load_file(p, &z), *a2 = bin + (size_t)nsec * 2352, *a3 = a2 + 300 * 2352;
+    snprintf(p, sizeof p, "%s/Mixed/audio.bin", dir);
+    uint8_t *au = load_file(p, &z);
+
+    disc("amiga/iso/Music/music.cue"); tur_clear();
+    uint32_t t2 = nsec, t3 = nsec + 300 + 75, end = t3 + 200;
+    check(hcd.ntracks == 3 && hcd.start[1] == t2 && hcd.start[2] == t3 && hcd.blocks == end, "music.cue: drei Spuren, eine mit PREGAP");
+    check(listen(44100, 2000) == 0 && subq(0).st == 0x15, "still: am Ton wird nichts geaendert");
+    { uint8_t c[10] = { 0x4b, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; s = scsi(c, 10, 0); check(s.err == 45 && s.key == 5 && s.asc == 0x2c, "PAUSE ohne Musik: 5/2C"); }
+
+    s = play10(t2, 300);
+    check(!s.err && subq(0).st == 0x11, "PLAY AUDIO(10): spielt");
+    listen(44100, 588 * 100);
+    check(same(a2, 0, 588 * 100 - 2) && s_gain == 0xC000, "100 Sektoren: jedes Sample wie im Image");
+    { struct sq q = subq(0); check(q.st == 0x11 && q.track == 2 && q.abs == t2 + 100 && q.rel == 100, "Position: Spur 2, 100 Sektoren weiter"); }
+    { struct sq q = subq(1); uint32_t l = t2 + 100 + 150; check(q.abs == (l / 4500 << 16 | l / 75 % 60 << 8 | l % 75) && q.rel == (1 << 8 | 25), "Position in Minute/Sekunde/Frame"); }
+    { uint8_t c[10] = { 0x4b, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; s = scsi(c, 10, 0); check(!s.err && subq(0).st == 0x12, "PAUSE"); }
+    listen(44100, 4000);
+    check(snd[3999][0] == 0 && snd[3999][1] == 0 && listen(44100, 500) == 0 && subq(0).abs == t2 + 100, "... still, und bleibt stehen");
+    { uint8_t c[10] = { 0x4b, 0, 0, 0, 0, 0, 0, 0, 1, 0 }; s = scsi(c, 10, 0); check(!s.err && subq(0).st == 0x11, "RESUME"); }
+    listen(44100, 588 * 205);
+    check(subq(0).st == 0x13 && subq(0).st == 0x15, "am Ende: einmal 13 (fertig), dann 15");
+
+    /* the PREGAP between the tracks is silence, then track 3; the end is the disc's */
+    s = play10(t2 + 290, 0xffff);
+    listen(44100, 588 * 285 + 2);
+    check(!s.err && same(a2 + 290 * 2352, 0, 588 * 10) && same(NULL, 588 * 10, 588 * 75) && same(a3, 588 * 85, 588 * 200), "ueber die Spurgrenze: PREGAP still, Spur 3 ganz");
+    listen(44100, 3000);
+    check(subq(0).st == 0x13 && snd[2999][0] == 0, "... und Schluss am Ende der CD");
+
+    { uint32_t m0 = t3 + 150, m1 = t3 + 50 + 150; uint8_t c[10] = { 0x47, 0, 0, m0 / 4500, m0 / 75 % 60, m0 % 75, m1 / 4500, m1 / 75 % 60, m1 % 75, 0 };
+      s = scsi(c, 10, 0); listen(44100, 588 * 50 + 200);
+      check(!s.err && same(a3, 0, 588 * 50) && subq(0).st == 0x13, "PLAY AUDIO MSF"); }
+    { uint8_t c[10] = { 0x48, 0, 0, 0, 2, 1, 0, 2, 1, 0 }; s = scsi(c, 10, 0); listen(44100, 588 * 20);
+      struct sq q = subq(0); check(!s.err && same(a2, 0, 588 * 20 - 2) && q.track == 2 && q.rel == 20, "PLAY TRACK INDEX"); }
+    { uint8_t c[12] = { 0xa5, 0, t3 >> 24, t3 >> 16, t3 >> 8, t3, 0, 0, 0, 30, 0, 0 }; s = scsi(c, 12, 0); listen(44100, 588 * 31);
+      check(!s.err && same(a3, 0, 588 * 30) && subq(0).st == 0x13, "PLAY AUDIO(12), mitten im Spielen neu gestartet"); }
+    s = play10(5, 10); check(s.err == 45 && s.key == 5 && s.asc == 0x64, "PLAY auf der Datenspur: 5/64");
+    s = play10(end, 1); check(s.err == 45 && s.key == 5 && s.asc == 0x21, "PLAY hinter dem Ende: 5/21");
+
+    /* one head: reading ends the music; so do STOP, START STOP and the menu */
+    play10(t2, 300); listen(44100, 588);
+    { uint8_t c[10] = { 0x28, 0, 0, 0, 0, 16, 0, 0, 1, 0 }; s = scsi(c, 10, 2048); check(!s.err && subq(0).st == 0x15, "READ beendet die Musik"); }
+    play10(t2, 300); { uint8_t c[10] = { 0x4e }; s = scsi(c, 10, 0); check(!s.err && subq(0).st == 0x15, "STOP PLAY"); }
+    play10(t2, 300); { uint8_t c[6] = { 0x1b, 0, 0, 0, 0, 0 }; s = scsi(c, 6, 0); check(!s.err && subq(0).st == 0x15, "START STOP UNIT: Stopp"); }
+    play10(t2, 300); { uint8_t c[6] = { 0 }; s = scsi(c, 6, 0); check(!s.err && subq(0).st == 0x11, "TEST UNIT READY stoert nicht"); }
+    listen(44100, 588 * 3);
+    { bm_cd_attach(&hcd); uint32_t on = listen(44100, 2000); check(on < 500 && hcd.play_state == 0x15 && listen(44100, 500) == 0, "Amiga-Reset: Musik aus"); }
+
+    /* the volume of mode page 0E, left and right swapped */
+    { uint8_t c[6] = { 0x15, 0x10, 0, 0, 20, 0 };
+      for (int i = 0; i < 6; i++) wr(CDB + i, c[i], 1);
+      uint8_t pg_[20] = { 0, 0, 0, 0, 0x0e, 14, 4, 0, 0, 0, 0, 75, 2, 255, 1, 128, 0, 0, 0, 0 };
+      memcpy(mem + DATA, pg_, 20);
+      wr(SC + 0, DATA, 4); wr(SC + 4, 20, 4); wr(SC + 12, CDB, 4); wr(SC + 16, 6, 2); wr(SC + 20, 2, 1); wr(SC + 21, 0, 1);
+      check(beginio(IO, HD_SCSICMD_, SC, 30, 0, 0) == 0, "MODE SELECT Seite 0E");
+      play10(t2, 300); listen(44100, 1000);
+      int ok = 1; for (int i = 0; i < 900; i++) { int16_t l = (int16_t)(a2[4 * i] | a2[4 * i + 1] << 8), r = (int16_t)(a2[4 * i + 2] | a2[4 * i + 3] << 8);
+          if (snd[i + 2][0] != r || snd[i + 2][1] != l * 128 / 255) ok = 0; }
+      check(ok, "... links/rechts getauscht, rechts halb so laut");
+      uint8_t q[6] = { 0x1a, 8, 0x0e, 0, 255, 0 }; s = scsi(q, 6, 255);
+      check(!s.err && mem[DATA + 12] == 2 && mem[DATA + 13] == 255 && mem[DATA + 14] == 1 && mem[DATA + 15] == 128, "MODE SENSE sagt es zurueck");
+      bm_cd_play(BMHD_CD_VOLUME, 0x01ff02ff, 0); }
+
+    /* other rates: the length holds, and the volume of the menu */
+    static const uint32_t rates[] = { 27928, 32000, 48000, 96000, 192000 };
+    for (int i = 0; i < 5; i++) { play10(t2, 300); listen(rates[i], rates[i] * 3); uint32_t a = subq(0).abs - t2;
+        char t[60]; snprintf(t, sizeof t, "%u Hz: nach 3 s bei Sektor %u", rates[i], a); check(a >= 224 && a <= 226, t); }
+    bm_cdda_volume(0); play10(t2, 75); { uint32_t on = listen(48000, 24000); check(on == 24000 && s_gain == 0 && subq(0).abs - t2 >= 37, "Menue 0 %: stumm, die CD laeuft weiter"); }
+    bm_cdda_volume(100);
+
+    /* no sound output at all: it still comes to its end */
+    play10(t2, 75); clk += 300000;
+    for (int i = 0; i < 600; i++) { clk += 1000; bm_cdda_service(); } sync_cd();
+    check(subq(0).st == 0x11, "ohne Tonausgabe: laeuft nach der Uhr");
+    for (int i = 0; i < 400; i++) { clk += 1000; bm_cdda_service(); } sync_cd();
+    check(subq(0).st == 0x13, "... und wird fertig");
+
+    { uint8_t c[12] = { 0xbe, 1 << 2, t2 >> 24, t2 >> 16, t2 >> 8, t2, 0, 0, 40, 0x10, 0, 0 }; s = scsi(c, 12, 40 * 2352);
+      check(!s.err && s.actual == 40 * 2352 && !memcmp(mem + DATA, a2, 40 * 2352), "READ CD: Audiospur als Daten (40 Sektoren)"); }
+    { uint8_t c[12] = { 0xbe, 1 << 2, 0, 0, 0, 16, 0, 0, 1, 0x10, 0, 0 }; s = scsi(c, 12, 2352); check(s.err == 45 && s.asc == 0x64, "READ CD Audio auf der Datenspur: 5/64"); }
+
+    /* two files: the audio file begins with the track's INDEX 00 */
+    disc("amiga/iso/Mixed/mixed.cue"); tur_clear();
+    s = play10(nsec, 600); listen(44100, 588 * 601);
+    check(!s.err && same(au, 0, 588 * 600) && subq(0).st == 0x13, "mixed.cue: aus der Luecke (INDEX 00) bis zum Ende");
+    play10(nsec + 150, 100); listen(44100, 588 * 2); disc("");
+    check(hcd.play_state == 0x15 && listen(44100, 588) < 588, "CD im Menue herausgenommen: Musik aus");
+    free(bin); free(au);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 5) { fprintf(stderr, "cd_bench card.img bmhd.bin bmhd.sym test.iso\n"); return 2; }
@@ -300,7 +444,7 @@ int main(int argc, char **argv)
             mem[DATA + 36] == 0x2a && s.actual == (uint32_t)mem[DATA] + 1, "MODE SENSE(6) alle Seiten"); }
     { uint8_t c[10] = { 0x5a, 8, 0x2a, 0, 0, 0, 0, 0, 255, 0 }; s = scsi(c, 10, 255);
       check(!s.err && mem[DATA + 7] == 0 && mem[DATA + 8] == 0x2a, "MODE SENSE(10) Seite 2A ohne Blockbeschreibung"); }
-    { uint8_t c[10] = { 0x47 }; s = scsi(c, 10, 0); check(s.err == 45 && s.key == 5 && s.asc == 0x20, "PLAY AUDIO MSF: nicht unterstuetzt"); }
+    { uint8_t c[10] = { 0x2a }; s = scsi(c, 10, 0); check(s.err == 45 && s.key == 5 && s.asc == 0x20, "WRITE(10): nicht unterstuetzt"); }
     { uint8_t c[6] = { 0x03, 0, 0, 0, 18, 0 }; s = scsi(c, 6, 18);
       check(!s.err && mem[DATA] == 0x70 && (mem[DATA + 2] & 15) == 5 && mem[DATA + 12] == 0x20, "REQUEST SENSE"); }
 
@@ -363,6 +507,9 @@ int main(int argc, char **argv)
     check(bm_cd_in_use("amiga/iso/raw/RAW.BIN") && !bm_cd_in_use("amiga/iso/test.iso"), "in Benutzung: raw.bin, test.iso nicht");
     disc("amiga/iso/Mixed/mixed.cue");
     check(bm_cd_in_use("amiga/iso/Mixed/audio.bin") && bm_cd_in_use("amiga/iso/Mixed/data.bin"), "mixed.cue: beide .bin in Benutzung");
+
+    if (argc > 5) music(argv[5], nsec);
+    disc("amiga/iso/Mixed/mixed.cue");
 
     uint32_t c1 = n_cause;
     beginio(IO2, 21, 0, 0, 0, 0);
