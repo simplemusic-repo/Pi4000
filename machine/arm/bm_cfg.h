@@ -62,6 +62,8 @@ int  bm_osd_audio_jack(void); void bm_osd_audio_jack_set(int on); /* jack (1) or
 int  bm_osd_hdmi_native(void); void bm_osd_hdmi_native_set(int on); int bm_osd_hdmi_changed(void);   /* monitor's own mode */
 int  bm_osd_hdfnew_mb(void); void bm_osd_hdfnew_step(int dir); void bm_osd_hdfnew_start(void);
 int  bm_osd_hdfnew_state(uint32_t *done_mb, const char **name);
+int  bm_osd_pseudo(void);  void bm_osd_pseudo_step(int dir);        /* v1.68: 0 off - 100 % */
+int  bm_osd_pseudo_ms(void);  void bm_osd_pseudo_ms_step(int dir);  /* its delay */
 int  bm_osd_cdmusic(void); void bm_osd_cdmusic_step(int dir);       /* CD0's audio tracks */
 int  bm_osd_floppyvol(void); void bm_osd_floppyvol_step(int dir);   /* the floppy drives' sound */
 int  bm_osd_afilter(void); void bm_osd_afilter_set(int m);   /* audio filter */

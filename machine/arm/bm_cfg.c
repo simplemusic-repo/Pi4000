@@ -95,6 +95,7 @@ volatile int bm_pad_menu_held;            /* ...held now */
 static int    floppy_turbo = 1;
 volatile int  osd_hd_rescan_req;          /* a new .hdf: the DHn lists read amiga/hdf again */
 static int    stereo_i;
+static int    pseudo_pct, pseudo_ms = 12; /* v1.68: pseudo stereo, 0 off - 100 %, and its delay (ini pseudostereo=, stereodelay=) */
 static int    cdmusic_vol = 100;          /* v1.68: CD0's audio tracks, 0-100 % (ini cdmusic=) */
 static int    floppy_vol;                 /* v1.67: the floppy drives' sound, 0-100 % (ini floppysound=) */
 static int    afilter;                    /* Pi4000: 0 off, 1 A500, 2 A1200/A4000 LED filter (ini filter=) */                   /* Pi4000: 0 Amiga 100 %, 75, 50, 25, 4 mono (ini stereo=) */
@@ -893,6 +894,14 @@ static void card_load(void)
         kv_get(ini_text, "floppysound", c, sizeof c);   /* v1.67 */
         if (c[0]) { int v = 0; for (int j = 0; c[j] >= '0' && c[j] <= '9' && j < 3; j++) v = v * 10 + (c[j] - '0');
                     floppy_vol = v > 100 ? 100 : v / 10 * 10; }
+        for (int i = 0; i < 2; i++) {
+            kv_get(ini_text, i ? "stereodelay" : "pseudostereo", c, sizeof c);
+            if (!c[0]) continue;
+            int n = 0;
+            for (int j = 0; j < 3 && c[j] >= '0' && c[j] <= '9'; j++) n = n * 10 + (c[j] - '0');
+            if (i) pseudo_ms = n < 1 ? 1 : n > 23 ? 23 : n;
+            else   pseudo_pct = n > 100 ? 100 : n;
+        }
         kv_get(ini_text, "stereo", c, sizeof c);
         if (c[0] >= '0' && c[0] <= '4') stereo_i = c[0] - '0';
         kv_get(ini_text, "maus", c, sizeof c);
@@ -1763,6 +1772,7 @@ static void boot_floppy(int d, const char *v)
 
 void bm_osd_turbo_set(int on);
 void bm_osd_stereo_set(int i);
+void bm_osd_pseudo_step(int dir);
 void bm_osd_afilter_set(int m);
 void bm_cfg_boot_late(void)
 {
@@ -1795,6 +1805,7 @@ void bm_cfg_boot_late(void)
     }
     bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
     bm_osd_stereo_set(stereo_i);
+    bm_osd_pseudo_step(0);
     bm_osd_afilter_set(afilter);
     bm_osd_floppyvol_step(0);
     bm_osd_cdmusic_step(0);
@@ -1987,6 +1998,24 @@ void bm_osd_stereo_set(int i)
     extern void aga_audio_stereo(int i);
     stereo_i = i < 0 ? 0 : i > 4 ? 4 : i;
     aga_audio_stereo(stereo_i);
+}
+int  bm_osd_pseudo(void)    { return pseudo_pct; }
+int  bm_osd_pseudo_ms(void) { return pseudo_ms; }
+void bm_osd_pseudo_step(int dir)
+{
+    extern void aga_audio_pseudo(int pct, int ms);
+    int v = pseudo_pct + 10 * dir;
+    pseudo_pct = v < 0 ? 0 : v > 100 ? 100 : v;
+    aga_audio_pseudo(pseudo_pct, pseudo_ms);
+}
+void bm_osd_pseudo_ms_step(int dir)
+{
+    static const int st[6] = { 1, 3, 6, 12, 18, 23 };
+    int k = 0;
+    for (int i = 0; i < 6; i++) if (st[i] <= pseudo_ms) k = i;
+    k += dir;
+    pseudo_ms = st[k < 0 ? 0 : k > 5 ? 5 : k];
+    bm_osd_pseudo_step(0);
 }
 int  bm_osd_mouse_pct(void) { return bm_mouse_pct; }
 /* v1.37: CPU speed - full, then from the fastest CPU down to the A500 */
@@ -2234,6 +2263,8 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     {   char b[16]; itoa_s(b, cdmusic_vol); kv_set(ini_text, &ini_len, 4096, "cdmusic", b); }
     {   char b[16]; itoa_s(b, floppy_vol); kv_set(ini_text, &ini_len, 4096, "floppysound", b); }
+    {   char b[16]; itoa_s(b, pseudo_pct); kv_set(ini_text, &ini_len, 4096, "pseudostereo", b);
+        itoa_s(b, pseudo_ms); kv_set(ini_text, &ini_len, 4096, "stereodelay", b); }
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "cpu", cpu_speeds[bm_cpu_speed_get(NULL)].key);
     kv_set(ini_text, &ini_len, 4096, "chipspeed", (bm_chip_read() & CHIP_FAST) ? "fast" : "real");

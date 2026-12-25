@@ -52,6 +52,29 @@ static inline void mix_stereo(int16_t *l, int16_t *r, int32_t width16, int swap)
     *r = (int16_t)b;
 }
 
+/* v1.68: pseudo stereo, as WinUAE's stereo delay: Paula's voices are hard left
+   or hard right; here each side also gets some of the other one, a few
+   milliseconds late. A voice stays on its side and still is in the whole room.
+   cross16: how much of the other side, 16.16, at most a half; the sum is an
+   average, so it never gets louder. buf: mask + 1 frames (a power of two). */
+struct mix_pseudo { uint32_t pos; int live; };
+static inline void mix_pseudo_frame(struct mix_pseudo *p, int16_t (*buf)[2], uint32_t mask, uint32_t delay,
+                                    int32_t cross16, int16_t *l, int16_t *r)
+{
+    if (!p->live) {                          /* just switched on: nothing old */
+        for (uint32_t i = 0; i <= mask; i++) buf[i][0] = buf[i][1] = 0;
+        p->live = 1;
+    }
+    int32_t a = *l, b = *r, k = 0x10000 - cross16;
+    const int16_t *o = buf[(p->pos - (delay > mask ? mask : delay)) & mask];
+    int32_t oa = o[0], ob = o[1];
+    buf[p->pos & mask][0] = (int16_t)a;
+    buf[p->pos & mask][1] = (int16_t)b;
+    p->pos++;
+    *l = (int16_t)(((int64_t)a * k + (int64_t)ob * cross16) >> 16);
+    *r = (int16_t)(((int64_t)b * k + (int64_t)oa * cross16) >> 16);
+}
+
 /* mekano koljeno: ravno do MIX_KNEE, zatim prema punoj skali i nikad preko */
 static inline int16_t mix_soft(int32_t v)
 {

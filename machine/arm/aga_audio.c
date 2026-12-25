@@ -334,6 +334,14 @@ uint32_t aga_audio_rate(void)
 static volatile int32_t stereo_width16 = 0x10000;     /* Amigina vlastita separacija */
 static volatile int stereo_swap;
 void aga_audio_stereo(int i) { if (i >= 0 && i < 5) stereo_width16 = (int32_t)((mix_width_pc(i) << 16) / 100); }
+/* v1.68: pseudo stereo - strength 0 (off) to 100 %, delay in ms */
+static volatile int pseudo_pct, pseudo_ms = 12;
+void aga_audio_pseudo(int pct, int ms) { pseudo_ms = ms < 1 ? 1 : ms > 23 ? 23 : ms; pseudo_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; }
+int32_t aga_audio_pseudo_get(uint32_t rate, uint32_t *delay)       /* the share of the other side, 16.16; 0 off */
+{
+    *delay = rate * (uint32_t)pseudo_ms / 1000u;
+    return pseudo_pct * 0x8000 / 100;
+}
 void aga_audio_swap(int on)  { stereo_swap = on ? 1 : 0; }
 void aga_audio_width_swap(int32_t *width16, int *swap) { *width16 = stereo_width16; *swap = stereo_swap; }
 
@@ -348,6 +356,16 @@ void aga_audio_stream(const int16_t *lr, int frames)
     if (w16 != 0x10000 || sw) {
         int16_t *m = (int16_t *)lr;
         for (int i = 0; i < frames; i++) mix_stereo(&m[2 * i], &m[2 * i + 1], w16, sw);
+    }
+    {   static struct mix_pseudo ps;
+        static int16_t old[1024][2];         /* 36 ms at Paula's rate */
+        uint32_t d;
+        int32_t x = aga_audio_pseudo_get(aga_audio_rate(), &d);
+        if (!x) ps.live = 0;
+        else {
+            int16_t *m = (int16_t *)lr;
+            for (int i = 0; i < frames; i++) mix_pseudo_frame(&ps, old, 1023u, d, x, &m[2 * i], &m[2 * i + 1]);
+        }
     }
     aga_diag_set(AGA_D_AUDIO_MIX, (uint32_t)((w16 * 100 + 0x8000) >> 16) | (uint32_t)sw << 8);
     /* isti mix prvo na HDMI: ne treba ring u pravom chip RAM-u, pa svira i

@@ -1957,15 +1957,22 @@ void aga_hdmi_feed_steps(const aga_step_t *s, int n, uint64_t now, uint32_t cck_
     int32_t w16;
     int sw;
     aga_audio_width_swap(&w16, &sw);
+    extern int32_t aga_audio_pseudo_get(uint32_t rate, uint32_t *delay);
+    static struct mix_pseudo ps;                         /* v1.68 */
+    static int16_t ps_old[8192][2];                      /* 42 ms at 192 kHz */
+    uint32_t ps_d;
+    int32_t ps_x = aga_audio_pseudo_get(rate_hz[f.ri], &ps_d);
+    if (!ps_x) ps.live = 0;
     for (uint32_t k = blep_ready(&blep, now); k; k--) {
         int32_t l, r2;
         blep_out(&blep, &l, &r2);
         l *= 2;                                          /* dva kanala po strani, kao coreov mix: 32,512 pun */
         r2 *= 2;
-        if (w16 != 0x10000 || sw) {                      /* stereo Sound prozora, kako to radi aga_audio_stream */
+        if (w16 != 0x10000 || sw || ps_x) {              /* stereo Sound prozora, kako to radi aga_audio_stream */
             int16_t a = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
             int16_t b = (int16_t)(r2 > 32767 ? 32767 : r2 < -32768 ? -32768 : r2);
             mix_stereo(&a, &b, w16, sw);
+            if (ps_x) mix_pseudo_frame(&ps, ps_old, 8191u, ps_d, ps_x, &a, &b);
             l = a;
             r2 = b;
         }
