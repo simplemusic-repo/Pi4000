@@ -5,8 +5,8 @@
  * here.
  *   step    the head moves one cylinder (disk.c reports it; pulses against
  *           the stop at track 0 move nothing and are silent, as "NoClick"
- *           programs expect). On its own it is a full "clack"; steps in quick
- *           succession are the lighter rattle of a seek, each at its time
+ *           programs expect). Every step is a light tick, so a seek rattles in
+ *           its own time, and when the head comes to rest it is a full "clack"
  *   motor   the disk turns: a quiet hum and a rub, five turns a second
  *   disk    put in / taken out
  * DF0 also clicks when empty, like a real Amiga's. Empty DF1-DF3 stay silent:
@@ -54,7 +54,7 @@ static struct {
     int32_t n1, n2;                                 /* the rub's band, Q8 */
     int32_t motor;                                  /* 0..65536: how fast it turns */
     uint32_t hum[6], turn, rnd, last;
-    uint32_t step, row, single;                     /* the last step's time, how many in quick succession, voice + 1 of the "clack" */
+    uint32_t step, rest, single;                    /* the last step's time, the head still has to come to rest, voice + 1 of the "clack" */
     uint32_t frac, inc;                             /* 16.16 of one 24 kHz step */
     int32_t a, b;                                   /* the two values between which the output lies */
     uint32_t pos;                                   /* 24 kHz steps made */
@@ -69,32 +69,33 @@ static int32_t fs_sine(uint32_t p)                  /* a parabola's idea of a si
     int32_t y = (x * (32768 - (x < 0 ? -x : x))) >> 13;
     return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
 }
+#define FS_REST (FS_RATE * 7u / 1000u)              /* no step for so long: it rests */
+static uint32_t fs_play(const int16_t *p, uint32_t len)
+{
+    uint32_t w = 0;                                 /* a free voice, else the one nearest its end */
+    for (uint32_t k = 1; k < FS_VOICES; k++) if (fs.v[k].left < fs.v[w].left) w = k;
+    fs.v[w].p = p; fs.v[w].left = len; fs.v[w].g = 32768; fs.v[w].cut = 0;
+    if (fs.single == w + 1) fs.single = 0;
+    return w;
+}
 static int32_t fs_make(void)
 {
     for (uint32_t i = 0; i < fs.n; ) {
         if ((int32_t)(fs.pos - fs.at[i]) < 0) { i++; continue; }
-        const int16_t *p; uint32_t len;
-        int one = 0;
-        if (fs.kind[i] == FS_STEP) {
-            fs.row = fs.pos - fs.step < FS_RATE / 100 ? fs.row + 1 : 0;
-            fs.step = fs.pos;
-            one = !fs.row;
+        if (fs.kind[i] == FS_IN) fs_play(fs_disk_in, sizeof fs_disk_in / 2);
+        else if (fs.kind[i] == FS_OUT) fs_play(fs_disk_out, sizeof fs_disk_out / 2);
+        else {                                      /* mostly the same tick again: a seek is even, not a crackle */
+            if (!(fs_rnd() & 3u)) fs.last = (fs.last + 1 + fs_rnd() % (FS_CLICKS - 1)) % FS_CLICKS;
+            fs_play(fs_click[fs.last], FS_CLICK_LEN);
+            if (fs.single && fs.pos - fs.step < FS_REST + FS_RATE / 100) fs.v[fs.single - 1].cut = 1;    /* it goes on after all */
+            fs.step = fs.pos; fs.rest = 1;
         }
-        if (one) {
-            fs.last = (fs.last + 1 + fs_rnd() % (FS_SINGLES - 1)) % FS_SINGLES;
-            p = fs_single[fs.last]; len = FS_SINGLE_LEN;
-        } else if (fs.kind[i] == FS_STEP) {         /* any of the six but the last one */
-            if (fs.row == 2 && fs.single) fs.v[fs.single - 1].cut = 1;      /* it is a seek: the "clack" gives way */
-            fs.last = (fs.last + 1 + fs_rnd() % (FS_CLICKS - 1)) % FS_CLICKS;
-            p = fs_click[fs.last]; len = FS_CLICK_LEN;
-        } else if (fs.kind[i] == FS_IN) { p = fs_disk_in; len = sizeof fs_disk_in / 2; }
-        else { p = fs_disk_out; len = sizeof fs_disk_out / 2; }
-        uint32_t w = 0;                             /* a free voice, else the one nearest its end */
-        for (uint32_t k = 1; k < FS_VOICES; k++) if (fs.v[k].left < fs.v[w].left) w = k;
-        fs.v[w].p = p; fs.v[w].left = len; fs.v[w].g = 32768; fs.v[w].cut = 0;
-        if (one) fs.single = w + 1; else if (fs.single == w + 1) fs.single = 0;
         fs.n--;
         fs.at[i] = fs.at[fs.n]; fs.kind[i] = fs.kind[fs.n];
+    }
+    if (fs.rest && fs.pos - fs.step >= FS_REST) {
+        fs.rest = 0;
+        fs.single = fs_play(fs_single[fs_rnd() % FS_SINGLES], FS_SINGLE_LEN) + 1;
     }
     fs.pos++;
     int32_t out = 0;

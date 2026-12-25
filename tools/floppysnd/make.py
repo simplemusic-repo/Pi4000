@@ -71,7 +71,7 @@ def clicks():
     best = sorted(range(len(G)), key=lambda i: ((S[i] - m) ** 2).sum())[:6]
     p = np.mean([np.abs(G[i]).max() for i in best])
     lift = butter(1, 700, "high", fs=R, output="sos")          # the tablet's boxy 250-500 Hz
-    return [(.35 * G[i] + .65 * sosfiltfilt(lift, G[i])) * 7000 / p for i in best]
+    return [(.35 * G[i] + .65 * sosfiltfilt(lift, G[i])) * 9000 / p for i in best]
 
 def singles(G):
     out = []
@@ -81,30 +81,30 @@ def singles(G):
         arm = np.zeros(len(n))
         for f, a in ((541, .3), (1040, .35), (1088, .6), (1130, .55), (1155, .8), (1181, .4), (1238, .4), (720, .16), (1480, .3), (1840, .24), (2310, .22), (2900, .13), (3480, .12), (4600, .07)):
             arm += a * np.sin(2 * np.pi * f * (1 + rng.normal(0, .004)) * n + rng.uniform(0, 6.28))
-        arm *= np.minimum(1, n / .004) * np.where(n < .017, 1, np.exp(-(n - .017) / .005))
+        arm *= np.minimum(1, .35 + n / .006) * np.where(n < .017, 1, np.exp(-(n - .017) / .005))
         ring = sum(a * np.sin(2 * np.pi * f * n + rng.uniform(0, 6.28)) for f, a in ((1130, .5), (541, .5), (330, .4))) * np.exp(-n / .016)
         thud = np.sin(2 * np.pi * 77 * n - 2.2 + rng.normal(0, .15)) * np.minimum(1, n / .006) * np.exp(-n / .021)
-        thud += .45 * np.sin(2 * np.pi * 169 * n + rng.uniform(-.4, .4)) * np.minimum(1, n / .004) * np.exp(-n / .018)
-        x = 1.0 * arm + .30 * ring + .55 * thud
+        thud += .75 * np.sin(2 * np.pi * 169 * n + rng.uniform(-.4, .4)) * np.minimum(1, n / .004) * np.exp(-n / .022)
+        x = 1.0 * arm + .34 * ring + .62 * thud
         g = G[q] / np.abs(G[q]).max()
-        x[:len(g)] += .9 * g
-        x += .10 * np.exp(-n / .022) * sosfiltfilt(butter(1, [900, 6000], "band", fs=R, output="sos"), rng.normal(0, 1, len(n)))
-        x = np.tanh(1.8 * x)                                  # as hard as a small case gives it back
+        x[:len(g)] += .5 * g
+        x += .16 * np.exp(-n / .022) * sosfiltfilt(butter(1, [900, 6000], "band", fs=R, output="sos"), rng.normal(0, 1, len(n)))
+        x = np.tanh(3.2 * x)                                  # as hard as a small case gives it back
         x[:12] *= np.linspace(0, 1, 12); x[-600:] *= np.linspace(1, 0, 600) ** 2
-        out.append(14000 * x / np.abs(x).max())
+        out.append(10500 * x / np.abs(x).max())
     return out
 
 def body(x, at, thud):
     y = x + 1.3 * sosfiltfilt(butter(1, 600, "low", fs=R, output="sos"), x)
     n = np.arange(len(x) - at) / R
-    y[at:] += thud * np.abs(x).max() * np.sin(2 * np.pi * 88 * n) * np.minimum(1, n / .003) * np.exp(-n / .022)
+    y[at:] += thud * np.abs(x).max() * np.sin(2 * np.pi * 68 * n) * np.minimum(1, n / .003) * np.exp(-n / .026)
     y[-400:] *= np.linspace(1, 0, 400)
     return y
 
 def cut(name, a, b, peak):
     x = load(name)[int(a * R):int(b * R)].copy()
     x[:120] *= np.linspace(0, 1, 120); x[-1200:] *= np.linspace(1, 0, 1200) ** 2
-    x = body(x, int(np.argmax(np.abs(x) > .3 * np.abs(x).max())), .5)
+    x = body(x, int(np.argmax(np.abs(x) > .3 * np.abs(x).max())), .9)
     return x * peak / np.abs(x).max()
 
 def rows(x):

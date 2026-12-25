@@ -55,10 +55,11 @@ int main(void)
         fs_drives(0x10, t); play(r, 4); play(r, .2); CHECK(peak == 0);    /* the motor runs down and is off */
         fs_drives(1, t); play(r, .5); play(r, .5); CHECK(peak == 0);      /* a motor without a disk is not heard */
     }
-    fs_note(FS_STEP, t); play(48000, .02); CHECK(fs.single && !fs.v[fs.single - 1].cut);   /* a seek of many steps ends the "clack" */
-    play(48000, .2); fs_note(FS_STEP, t); play(48000, .003); fs_note(FS_STEP, t); play(48000, .003); fs_note(FS_STEP, t); play(48000, .012);
-    CHECK(fs.row == 2 && fs.v[fs.single - 1].left == 0);
-    play(48000, .3);
+    /* a seek: ticks, and one "clack" when the head has come to rest */
+    for (int i = 0; i < 20; i++) { fs_note(FS_STEP, t); play(48000, .003); CHECK(fs.rest); }
+    play(48000, .008); CHECK(fs.single && !fs.rest && !fs.v[fs.single - 1].cut);
+    fs_note(FS_STEP, t); play(48000, .004); CHECK(!fs.single || fs.v[fs.single - 1].cut);      /* it goes on: the "clack" gives way */
+    play(48000, .5); CHECK(fs.single && !fs.rest); play(48000, .1); CHECK(peak == 0);          /* once, not again */
     for (int i = 0; i < 500; i++) fs_note(FS_STEP, t);    /* nobody listens: full, not over the end */
     CHECK(fs_wr - fs_rd == FS_EV);
     t += 5 * HZ; play(48000, .3); CHECK(peak == 0 && fs_wr == fs_rd);      /* and old noise is not played later */
