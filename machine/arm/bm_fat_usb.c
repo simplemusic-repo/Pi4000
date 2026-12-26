@@ -25,6 +25,7 @@
 #define bm_fat_truncate     ufat_truncate
 #define bm_fat_alloc_run    ufat_alloc_run
 #define bm_fat_delete       ufat_delete
+#define bm_fat_mend         ufat_mend
 #define bm_fat_rename       ufat_rename
 #define bm_fat_space        ufat_space
 #define bm_fat_label        ufat_label

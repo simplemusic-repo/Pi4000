@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.69
+
+- **Damaged files on the card fixed** (all models; found in a log of Munjetta, issue #36): when a file was emptied, replaced or deleted over the network share while Pi4000 or the Amiga was still writing it, the writing went on in the old place, which was free by then. The next new file on the card could get the same place, and both were damaged. It could happen to `amiga/sys/log.txt` when it was replaced over the share with the Pi running, and to files in a folder drive that the Amiga and a PC change at the same time. HDFs, ADFs and CDs in use were never affected: the share refuses changes to them. Now the file system looks up where a file is before every change. A `log.txt` damaged by an older version is repaired at the start. Checked on the PC with 57,500 random operations on 13 cards; not tested on real hardware yet.
+- If you have replaced or emptied `log.txt` over the share with an older version: switch the Pi off, put the card into a computer and let it check the drive PI4000 once (Mac: Disk Utility, First Aid; Windows: drive Properties, Tools, Check).
+
 ## v1.68
 
 - **The CD drive plays music** (all models; not tested on real hardware yet): the audio tracks of a `.cue`/`.bin` image are played, for CD players on the Workbench and for games that start their music with SCSI commands: play, pause, go on, stop, the position, and the volume a program sets. The music is mixed into the Amiga's sound on HDMI, USB sound and the headphone jack. **F11 → Sound → CD music**, 0 to 100 % in steps of 10, 100 % is the default. Programs can also read audio tracks as data. As in a real drive, reading data ends the music. While no CD plays, the Amiga's sound is the same as before. More in [docs/CDROM.md](CDROM.md).

@@ -360,6 +360,7 @@ static int walk_fat32(const bm_file_t *dir, walk_fn cb, void *ctx, int all)
             f.is_dir = (d[11] & 0x10) != 0;
             f.attr = d[11];
             f.mtime = (uint32_t)le16(d + 24) << 16 | le16(d + 22);
+            memcpy(f.sfn, d, 11);
             f.dirent_lba = dpos_lba(&p);
             f.dirent_off = (uint16_t)p.off;
             fill_parent(&f, &ch, dir->clus);
@@ -845,6 +846,71 @@ static int set_entry(bm_file_t *f)
     return set_io(f, buf, n, 1) ? BM_FAT_E_IO : 0;
 }
 
+/* v1.69: before a file is changed: is its entry still there, and where is the
+   file now? Somebody else may have it open and have emptied, replaced or
+   deleted it meanwhile (a PC over the share while the Amiga or log.txt writes
+   it). Writing on with the old place went into clusters that were free again,
+   and pointed the entry at them: the next file on the card got the same ones. */
+static int entry_now(bm_file_t *f)
+{
+    uint32_t clus; uint64_t size; uint8_t contig = 0;
+    if (!f->dirent_lba) return BM_FAT_E_TYPE;
+    if (!f_exfat) {
+        uint8_t *d = load(f->dirent_lba);
+        if (!d) return BM_FAT_E_IO;
+        d += f->dirent_off;
+        if (memcmp(d, f->sfn, 11) || (d[11] & 0x18)) return BM_FAT_E_NOTFOUND;
+        clus = (uint32_t)le16(d + 20) << 16 | le16(d + 26);
+        size = le32(d + 28);
+    } else {
+        uint8_t buf[19 * 32];
+        int n = (int)(f->slot_short - f->slot_first) + 1;
+        if (n < 3 || n > 19) return BM_FAT_E_NOTFOUND;
+        if (set_io(f, buf, n, 0)) return BM_FAT_E_IO;
+        uint8_t *st = buf + 32;
+        if (buf[0] != 0x85 || buf[1] != n - 1 || (buf[4] & 0x10) || st[0] != 0xc0) return BM_FAT_E_NOTFOUND;
+        char nm[sizeof f->name];
+        int len = st[3], got = 0;
+        memset(nm, 0, sizeof nm);
+        for (int i = 2; i < n && buf[i * 32] == 0xc1; i++)
+            for (int k = 0; k < 15 && got < len; k++, got++) {
+                uint16_t c = le16(buf + i * 32 + 2 + 2 * k);
+                if (got < (int)sizeof nm - 1) nm[got] = c < 256 ? (char)c : '_';
+            }
+        if (!ieq(nm, f->name, (int)sizeof nm)) return BM_FAT_E_NOTFOUND;
+        contig = (st[1] & 2) != 0;
+        clus = le32(st + 20);
+        size = le64(st + 24);
+    }
+    f->clus = clus; f->size = size; f->contig = contig;
+    return 0;
+}
+
+/* v1.69: a file that an older version left on clusters which count as free
+   (exFAT): they are marked again; if its chain is broken the file starts
+   anew, empty, and nothing is freed. 1: something was wrong. */
+static int fat_mend_nl(bm_file_t *f)
+{
+    if (!f_ok || !f_exfat || f->is_dir) return 0;
+    int r = entry_now(f);
+    if (r) return r;
+    if (f->clus < 2) return 0;
+    uint32_t want = nclus_of(f->size), n = 0, bad = 0, c = f->clus;
+    chain_t ch = chain_of_file(f);
+    for (; !is_eoc(c) && c < f_nclus && n <= want; c = chain_next(&ch, c), n++) {
+        uint32_t lba, by; uint8_t m;
+        if (bmp_bit(c, &lba, &by, &m)) break;
+        uint8_t *s = load(lba);
+        if (!s) return BM_FAT_E_IO;
+        if (!(s[by] & m)) { s[by] |= m; sec_dirty = 1; bad++; if (f_free > 0) f_free--; }
+    }
+    if (n != want) {
+        f->clus = 0; f->size = 0; f->contig = 0; bad++;
+        if (set_entry(f)) return BM_FAT_E_IO;
+    }
+    return flush() ? BM_FAT_E_IO : bad != 0;
+}
+
 /* the directory (root: clus 0) gets one more cluster; p stands at its end */
 static int grow_dir(bm_file_t *dir, struct dpos *p)
 {
@@ -975,6 +1041,7 @@ static int add_entry(bm_file_t *dir, const char *name, uint8_t attr, uint32_t cl
         out->dirent_lba = dpos_lba(&p); out->dirent_off = (uint16_t)p.off;
         out->is_dir = (attr & 0x10) != 0; out->attr = attr;
         out->mtime = now_dos();
+        memcpy(out->sfn, d, 11);
         fill_parent(out, &dch, dir->clus);
         out->slot_first = first; out->slot_short = p.slot;
     }
@@ -1115,6 +1182,7 @@ static int write_range(bm_file_t *f, uint64_t off, const uint8_t *data, uint32_t
 static int fat_write_at_nl(bm_file_t *f, uint64_t off, const void *data, uint32_t len)
 {
     if (!f_ok || f->is_dir) return BM_FAT_E_TYPE;
+    {   int e = entry_now(f); if (e) return e; }
     uint64_t end = off + len;
     if (!f_exfat && end > 0xffffffffull) return BM_FAT_E_FULL;   /* FAT32: 4 GB a file */
     int r = 0;
@@ -1142,6 +1210,7 @@ static int fat_write_at_nl(bm_file_t *f, uint64_t off, const void *data, uint32_
 static int fat_alloc_run_nl(bm_file_t *f, uint64_t size, uint32_t zero_bytes)
 {
     if (!f_ok || f->is_dir || !f_exfat) return BM_FAT_E_TYPE;
+    {   int e = entry_now(f); if (e) return e; }
     if (f->clus >= 2 || f->size) return BM_FAT_E_TYPE;
     uint32_t need = nclus_of(size);
     if (!need) return 0;
@@ -1175,6 +1244,7 @@ static int fat_alloc_run_nl(bm_file_t *f, uint64_t size, uint32_t zero_bytes)
 static int fat_truncate_nl(bm_file_t *f, uint64_t size)
 {
     if (!f_ok || f->is_dir) return BM_FAT_E_TYPE;
+    {   int e = entry_now(f); if (e) return e; }
     if (size > f->size) return fat_write_at_nl(f, size, "", 0);
     uint32_t keep = nclus_of(size);
     if (f->contig) {
@@ -1349,6 +1419,7 @@ int bm_fat_write_at(bm_file_t *f, uint64_t off, const void *data, uint32_t len)
 { fat_lock(); int r = fat_write_at_nl(f, off, data, len); fat_unlock(); return r; }
 int bm_fat_truncate(bm_file_t *f, uint64_t size) { fat_lock(); int r = fat_truncate_nl(f, size); fat_unlock(); return r; }
 int bm_fat_alloc_run(bm_file_t *f, uint64_t size, uint32_t zero_bytes) { fat_lock(); int r = fat_alloc_run_nl(f, size, zero_bytes); fat_unlock(); return r; }
+int bm_fat_mend(bm_file_t *f) { fat_lock(); int r = fat_mend_nl(f); fat_unlock(); return r; }
 int bm_fat_delete(const char *path) { fat_lock(); int r = fat_delete_nl(path); fat_unlock(); return r; }
 int bm_fat_rename(const char *from, const char *todir, const char *name)
 { fat_lock(); int r = fat_rename_nl(from, todir, name); fat_unlock(); return r; }

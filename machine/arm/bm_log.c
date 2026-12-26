@@ -556,6 +556,7 @@ void bm_log_service(void)
             state = -1; return;
 #endif
         }
+        if (bm_fat_mend(&f) == 1) kprintf("[LOG] log.txt was damaged on the card - repaired\n");
         txt = tlsf_malloc(tlsf, TXT_CAP);
         if (!txt) { state = -1; return; }
         log_on = 1;
@@ -581,6 +582,8 @@ void bm_log_service(void)
             if (bm_fat_find("amiga/sys/log.txt", &g) || g.is_dir || g.dirent_lba != f.dirent_lba) {
                 log_on = 0; state = -1; kprintf("[LOG] amiga/sys/log.txt gone - log off\n"); return;
             }
+            /* v1.69: emptied or replaced over the share: all of it, into the file as it is now */
+            if (g.clus != f.clus || g.size != f.size || g.slot_first != f.slot_first) { f = g; prev_len = 0; }
         }
         drain();
         uint32_t n = with_kernel();

@@ -21,6 +21,7 @@ typedef struct {
     uint32_t slot_first;    /* its first directory slot (long name / file)   */
     uint32_t slot_short;    /* its last slot (short entry / last name)       */
     uint32_t mtime;         /* last change, DOS format: date << 16 | time    */
+    uint8_t  sfn[11];       /* FAT32: the short name as the card has it (entry_now) */
 } bm_file_t;
 
 /* Mount the n-th FAT32 or exFAT partition of the card (1 = boot, 2 = data).
@@ -71,6 +72,8 @@ int bm_fat_write_at(bm_file_t *f, uint64_t off, const void *data, uint32_t len);
 /* Read up to len bytes at off. Returns bytes read or <0. */
 int bm_fat_read_at(const bm_file_t *f, uint64_t off, void *buf, uint32_t len);
 /* Set the file's size: cut off, or grow with zeros. */
+/* clusters of the file that count as free are marked again (v1.69); 1: there were some */
+int bm_fat_mend(bm_file_t *f);
 int bm_fat_truncate(bm_file_t *f, uint64_t size);
 /* a new, empty exFAT file: size bytes as one contiguous run, only the first
    zero_bytes zeroed (v1.32). BM_FAT_E_FULL: no run that long free */
