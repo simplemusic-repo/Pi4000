@@ -79,6 +79,7 @@ static const char *base_of(const char *p, int n, int *bn)
 }
 
 #include "frf_hdgeom.h"
+extern uint32_t bm_boot_fakeid;                 /* bm_cfg.c: 0 off, 1 UAE */
 static int hdgeom_rd(void *f, uint32_t block, uint8_t *b)
 {
     return bm_fat_read_at(f, (uint64_t)block * 512u, b, 512) == 512 ? 0 : -1;
@@ -321,7 +322,7 @@ uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
     usbd_publish(s);                     /* v1.57: USB0: (kept over an Amiga reset) */
     bm_cd_attach(&s->cd);                /* v1.42 */
     {   extern volatile int bm_cd_auto;    /* v1.47: the driver mounts CD0 itself */
-        s->reserved[0] = bm_cd_auto ? BMHD_OPT_CD0 : 0u; }
+        s->reserved[0] = (bm_cd_auto ? BMHD_OPT_CD0 : 0u) | (bm_boot_fakeid == 1 ? BMHD_OPT_UAE : 0u); }
     bm_anet_attach(&s->net);             /* v1.43 */
     if (bm_native_reset) { bm_native_reset(); s->native = BM_NAT_ABI; }
     {   /* RTG: the card memory Emu68 set aside (vc4-mem), for uaegfx.card */
@@ -1055,7 +1056,7 @@ void bm_hd_service(void)
     net_service(s);
     bm_cdda_service();                           /* v1.68: CD0's music, read ahead */
     usbd_poll();                                 /* v1.57: USB0: mount, eject, a stick pulled */
-    {   uint32_t o = bm_cd_auto ? BMHD_OPT_CD0 : 0u;   /* v1.47: a menu change, for the next Amiga start */
+    {   uint32_t o = (bm_cd_auto ? BMHD_OPT_CD0 : 0u) | (bm_boot_fakeid == 1 ? BMHD_OPT_UAE : 0u);   /* v1.47: a menu change, for the next Amiga start */
         if (s->reserved[0] != o) s->reserved[0] = o; }
     if (s->state != BMHD_REQ) { bm_cd_poll(); return; }   /* v1.42: a disc change, between requests */
     __asm__ volatile("dmb ish" ::: "memory");

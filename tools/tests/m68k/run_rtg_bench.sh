@@ -9,7 +9,7 @@ mkdir -p "$w"
 if [ ! -f "$w/musashi/m68kops.c" ]; then (cd "$w/musashi" && gcc -o m68kmake m68kmake.c && ./m68kmake . m68k_in.c >/dev/null); fi
 (cd "$bm" && ./build.sh >/dev/null 2>&1)
 sed 's/^\(\s*\)\. = 0;/\1. = 0x100000;/' "$bm/bmhd.ld" > "$w/bench.ld"
-m68k-linux-gnu-ld -q -T "$w/bench.ld" -o "$w/bmhd.elf" "$bm/build/stubs.o" "$bm/build/bmhd.o" "$bm/build/rtg_stubs.o" "$bm/build/rtg.o" "$bm/build/net_stubs.o" "$bm/build/net.o" "$bm/build/odfs.o" 2>/dev/null
+m68k-linux-gnu-ld -q -T "$w/bench.ld" -o "$w/bmhd.elf" "$bm/build/stubs.o" "$bm/build/bmhd.o" "$bm/build/rtg_stubs.o" "$bm/build/rtg.o" "$bm/build/net_stubs.o" "$bm/build/net.o" "$bm/build/ahi_stubs.o" "$bm/build/ahi.o" "$bm/build/odfs.o" 2>/dev/null
 m68k-linux-gnu-objcopy -O binary "$w/bmhd.elf" "$w/bmhd.bin"
 m68k-linux-gnu-nm "$w/bmhd.elf" > "$w/bmhd.sym"
 M=$w/musashi

@@ -2535,7 +2535,7 @@ void boot(void *dtree)
     { extern void bm_time(const char *); bm_time("Amiga: switched on"); }
 #ifdef FRF_VIRTUAL_AGA
     { extern void bm_z2ram_alone(void); bm_z2ram_alone(); }
-    { extern void bm_fakeid_init(void); bm_fakeid_init(); }     /* F11 > System > Fake identity */
+    { extern void bm_fakeid_init(void); bm_fakeid_init(); }     /* F11 > System > Compatibility */
 #endif
     M68K_StartEmu(0, NULL);
 

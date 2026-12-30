@@ -1,6 +1,6 @@
 /* frf_fakeid.c - Pi4000: a Zorro II card that is nothing but a name plate, so
  * that Amiga software takes Pi4000 for another system. Off as shipped:
- * F11 -> System -> Fake identity, "identify=uae" in amiga/dat/bm-amiga.ini.
+ * F11 -> System -> Compatibility, "identify=uae" in amiga/dat/bm-amiga.ini.
  *
  * UAE: programs such as DetectUAE (Coffin) call FindConfigDev() for
  * manufacturer 2011, "special ID for test cards", which all of UAE's own cards
@@ -35,7 +35,7 @@ static const uint16_t uae_rom[32] = {
 
 static void fake_map(struct ExpansionBoard *board)
 {
-    kprintf("[BOARD] Fake identity: UAE, card %d/%d at %08x\n", UAE_MANUF, UAE_PRODUCT, board->map_base);
+    kprintf("[BOARD] Compatibility: UAE, card %d/%d at %08x\n", UAE_MANUF, UAE_PRODUCT, board->map_base);
 }
 
 static struct ExpansionBoard fake_board = { uae_rom, FAKE_BYTES, 0, 0, 0, fake_map };

@@ -21,6 +21,7 @@ void frf_speed_kick(void) { }
 uint32_t frf_card_lo, frf_card_size;
 int bm_cpu_speed_set(int i) { (void)i; return 0; }
 int bm_wlan_state(void) { return 0; }
+uint32_t bm_boot_fakeid;
 int bm_net_undecided(void) { return 0; }
 int bm_net_ip(char *out) { (void)out; return 0; }
 int ufat_create(const char *dir, const char *name, int is_dir, bm_file_t *out);

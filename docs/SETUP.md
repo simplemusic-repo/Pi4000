@@ -231,10 +231,11 @@ The ones most people need:
   a Zorro II card alone, for old programs that only know 24-bit addresses.
 - **AHI sound on HDMI:** programs that play through AHI can go to HDMI in 16 or 24
   bits instead of through Paula. Needs AHI 6. The driver and how to install it: `amiga/hdd/tools/ahi`.
-- **Fake identity:** F11 → System → Fake identity → **UAE**, then Save (the Amiga restarts).
+- **Compatibility:** F11 → System → Compatibility → **UAE**, then Save (the Amiga restarts).
   Software that looks for UAE by its expansion cards (manufacturer 2011), such as
   `DetectUAE` in Coffin, then takes Pi4000 for UAE. Off as shipped.
-  Coffin R65 then picks the sound driver `uae.audio`, which crashes here: use the AHI driver above.
+  Coffin R65 then picks the sound driver `uae.audio`. It plays on HDMI as well, in 16 bits and without
+  installing anything; it cannot record. The AHI driver above has 24 bits too.
 
 ### Bluetooth controllers
 

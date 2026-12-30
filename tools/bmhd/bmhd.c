@@ -1240,6 +1240,7 @@ static APTR boot_board(struct Library *eb)
 /* rtg.c: the built-in Picasso96 card, uaegfx.card */
 void rtg_install(volatile struct bmhd_shared *m);
 void net_install(volatile struct bmhd_shared *m);
+void uahi_install(volatile struct bmhd_shared *m);
 
 static void hd_start(struct BMHDDev *d);
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
@@ -1273,6 +1274,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     d->cd_seen = d->cd_ua = d->mb->cd.changes;   /* v1.42: the disc in at power-on is no change */
     rtg_install(d->mb);              /* uaegfx.card (rtg.c), before the drives */
     net_install(d->mb);              /* v1.43: uaenet.device (net.c) */
+    uahi_install(d->mb);             /* uae.resource (ahi.c): sound for uae.audio */
     ULONG n = d->mb->units;
     dbg("[BMHD] page at "); dbg_hex(page); dbg(", units "); dbg_hex(n); dbg("\n");
     if (!n && !(d->mb->reserved[0] & BMHD_OPT_CD0) && !d->mb->usb.present) { d->mb->reserved[1] = 0x8000u; return d; }

@@ -1154,7 +1154,7 @@ void bm_cfg_boot(void)
     bm_boot_z3_mb = (uint32_t)msys.z3_mb;             /* 0 with the Zorro II card */
     bm_boot_z2_mb = (uint32_t)msys.z2_mb;
     bm_boot_fakeid = (uint32_t)fakeid;
-    if (fakeid) kprintf("[BM-CFG] fake identity: UAE\n");
+    if (fakeid) kprintf("[BM-CFG] compatibility: UAE\n");
 
     frf_boot_progress(15);
     int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);

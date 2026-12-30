@@ -13,5 +13,7 @@ $CC $FLAGS -c rtg_stubs.S -o build/rtg_stubs.o
 $CC $FLAGS -O2 -fno-strict-aliasing -fno-tree-loop-distribute-patterns -c rtg.c -o build/rtg.o
 $CC $FLAGS -c net_stubs.S -o build/net_stubs.o
 $CC $FLAGS -fno-tree-loop-distribute-patterns -c net.c -o build/net.o
-m68k-linux-gnu-ld -q -T bmhd.ld -o build/bmhd.elf build/stubs.o build/bmhd.o build/rtg_stubs.o build/rtg.o build/net_stubs.o build/net.o build/odfs.o
+$CC $FLAGS -c ahi_stubs.S -o build/ahi_stubs.o
+$CC $FLAGS -O2 -fno-tree-loop-distribute-patterns -c ahi.c -o build/ahi.o
+m68k-linux-gnu-ld -q -T bmhd.ld -o build/bmhd.elf build/stubs.o build/bmhd.o build/rtg_stubs.o build/rtg.o build/net_stubs.o build/net.o build/ahi_stubs.o build/ahi.o build/odfs.o
 python3 elf2hunk.py build/bmhd.elf build/bmhd.device ../../machine/Emu68/src/boards/bmhd.device.h bmhd_device

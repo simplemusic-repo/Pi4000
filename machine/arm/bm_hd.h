@@ -140,6 +140,7 @@ struct bmhd_cursor {
 #define BMHD_NET_OFF       2u           /* the Pi's WLAN is switched off: nothing to wait for */
 /* v1.47: shared->reserved[0], the kernel's options for the 68k driver */
 #define BMHD_OPT_CD0   1u   /* mount CD0 (ODFileSystem, unit 4) at the start - F11 Drives "CD0 automatic" */
+#define BMHD_OPT_UAE   2u   /* add uae.resource (tools/bmhd/ahi.c) - F11 System "Compatibility" on UAE */
 #define BMHD_CD_MAXSEC (BMHD_CHUNK / 2048u)   /* sectors in one BMHD_CD_READ */
 #define BMHD_CD_TRACKS 99u
 #define BMHD_CD_RAWSEC (BMHD_CHUNK / 2352u)   /* ... in one BMHD_CD_RAW */

@@ -1,4 +1,4 @@
-/* Pi4000: F11 > System > Fake identity. The real frf_fakeid.c: what AmigaOS
+/* Pi4000: F11 > System > Compatibility. The real frf_fakeid.c: what AmigaOS
  * reads of the card, and that it is only there when it is switched on.
  * SPDX-License-Identifier: GPL-2.0-only */
 #include <stdio.h>
