@@ -83,7 +83,7 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   Greaseweazle or DrawBridge – by katrav2, first tests by xinteksik; [docs/REAL-FLOPPY.md](docs/REAL-FLOPPY.md)
 - **Floppy drive sounds** (v1.67): the head, the motor, a disk going in and out –
   F11 → Sound → Floppy sounds, 0 to 100 % (off by default; recorded by asie)
-- Up to 4 hard disks DH0–DH3: `.hdf` images from `amiga/hdf` (also with RDB,
+- Up to 16 hard disks DH0–DH15: `.hdf` images from `amiga/hdf` (also with RDB,
   PFS3/SFS from the image, also over 4 GB) and subfolders of `amiga/hdd`
   (read and write); DH0 boots
 - A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
@@ -263,7 +263,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | System | Kickstart, CPU (always 68040 JIT), CPU speed (full or like a real 68000 to 68060; also from the Shell with `CPUSpeed`), Chip RAM speed (real 7 MHz like an A4000, or fast like Amiberry/WinUAE), Pi clock, measured clock and temperature, chipset AGA/ECS, video standard PAL/NTSC, Quick start, Compatibility (off, or UAE for software that looks for it, such as Coffin), Amiga reset, Log (writes `amiga/sys/log.txt`, for reports), Pi4000 update |
 | Memory | Chip RAM, Fast RAM (Max, or 8 MB Zorro II for old programs with 24-bit addresses), Zorro III RAM (128 MB), Emu68 RAM (the Pi's RAM, about 880 MB) – each free / total |
 | Display | Scanlines, shape, CRT mask, look, size, scale, brightness, gamma, flicker fixer, softening (Soft H/V), HDMI output, Smooth scrolling (no picture shown twice; the Amiga follows the display, or HDMI lockstep), Monitor (the Pi's temperature and frames per second in the top right corner: green, yellow at the temperature limit, red while the Pi throttles or gets too little voltage) |
-| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, the CD drive CD0 (the disc changes at once), the USB stick (mount / eject, automatic), make a new hard disk (an .hdf or a folder) |
+| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH15, the CD drive CD0 (the disc changes at once), the USB stick (mount / eject, automatic), make a new hard disk (an .hdf or a folder) |
 | Controller | Amiga port, fire, fire 2, jump, autofire, setups under your own names, keyboard joystick, mouse speed |
 | CD32 pad | The CD32 pad on or off, which button of your controller is which, the button that opens this menu |
 | CD32 pad | CD32 pad with seven buttons on or off; off: set up your own controller (which button is L1, R1, L2 ...) |

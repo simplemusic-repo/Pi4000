@@ -432,7 +432,7 @@ static int ieq(const char *a, const char *b)
 }
 static int in_use(const char *path)
 {
-    for (int u = 0; u < 8; u++) { const char *p = bm_hd_unit_path(u); if (p && p[0] && ieq(p, path)) return 1; }
+    for (int u = 0; u < 16; u++) { const char *p = bm_hd_unit_path(u); if (p && p[0] && ieq(p, path)) return 1; }
     for (int d = 0; d < 4; d++) { const char *p = bm_flp_path(d); if (p && p[0] && ieq(p, path)) return 1; }
     { extern int bm_cd_in_use(const char *path); if (bm_cd_in_use(path)) return 1; }   /* v1.42 */
     return 0;

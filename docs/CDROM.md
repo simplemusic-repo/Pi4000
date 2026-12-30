@@ -33,7 +33,7 @@ As in a real drive there is one head: reading data ends the music.
 
 ## On the Amiga
 
-The drive is **unit 4 of `bmhd.device`** (DH0–DH3 are units 0–3). The Amiga
+The drive is **unit 4 of `bmhd.device`** (the hard disks of F11 → Drives are units 0–3 and 6–17). The Amiga
 needs a CD file system and a mount entry `CD0` for it, as for any CD drive.
 Pi4000 does not write onto your Amiga disks by itself, so this is done once
 by you – with a double-click.

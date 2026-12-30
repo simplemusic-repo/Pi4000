@@ -104,7 +104,8 @@ void        bm_flp_eject(int drive);
 const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
 void        bm_flp_root(int hdf);           /* browse amiga/adf (0) or amiga/hdf (1) */
 const char *bm_hdf_drive_name(int unit);    /* DH0/DH1 image from the .uae, "" = none */
-/* ---- F11 drives: DH0-DH3 and the number of floppy drives -------------- */
+/* ---- F11 drives: DH0-DH15 and the number of floppy drives -------------- */
+#define BM_HD_N 16                          /* as BMHD_UNITS (bm_hd.h) */
 int  bm_osd_hd_scan(void);                  /* (re)read amiga/hdf + amiga/hdd */
 int  bm_osd_hd_choices(void);               /* off + images + folders        */
 void bm_osd_hd_choice_text(int i, char *buf, int n);

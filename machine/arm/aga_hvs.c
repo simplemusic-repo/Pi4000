@@ -2238,7 +2238,8 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        /* BM-Amiga (like BMCA): system, memory, menu, actions, areas */
        OI_MODEL, OI_KICK, OI_CPU, OI_CHIPSET, OI_VIDEO, OI_CHIPRAM, OI_FASTRAM, OI_LANG, OI_PAUSE,
        OI_AUDIO_OUT, OI_KBJOY,
-       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
+       OI_NFLOPPY, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_DH4, OI_DH5, OI_DH6, OI_DH7, OI_DH8, OI_DH9,
+       OI_DH10, OI_DH11, OI_DH12, OI_DH13, OI_DH14, OI_DH15, OI_HDINFO, OI_KBINFO, OI_KBTIME, OI_PICLOCK, OI_FLTURBO, OI_HDMIMODE,
        OI_PAD_INFO, OI_PAD_PORT, OI_PAD_FIRE, OI_PAD_FIRE2, OI_PAD_UP, OI_PAD_AUTO, OI_PAD_RATE, OI_KB_AUTO, OI_PAD_HELD, OI_PI_TEMP, OI_STEREO, OI_MOUSE_SPEED, OI_AFILTER, OI_HDFNEW, OI_PI_MHZ, OI_AUDCH, OI_EMURAM, OI_CPUSPEED, OI_CD0, OI_RCTRL,
        OI_BT_ON, OI_BT_STATE, OI_BT_SCAN, OI_BT_DEV0, OI_BT_DEV1, OI_BT_DEV2, OI_BT_DEV3, OI_BT_PAIRED,
        OI_WLAN_ON, OI_WLAN_NET, OI_WLAN_STATE, OI_WLAN_ADDR, OI_WLAN_SMB, OI_WLAN_SMBPW, OI_WLAN_AMIGA, OI_CD0AUTO, OI_PAD_MENU, OI_CHIPSPEED, OI_USB, OI_USBAUTO, OI_FLSOUND, OI_CDMUSIC, OI_FOLLOW, OI_PAD_DEF, OI_PP_SET, OI_PP_SAVE, OI_PP_DEL, OI_QUICK, OI_REALFLP,
@@ -2255,7 +2256,7 @@ static const char *const osd_label[OI_N] = {
     "Amiga reset", "Soft H", "Soft V", "Close",
     "Amiga model", "Kickstart", "CPU", "Chipset", "Video standard", "Chip RAM", "Zorro III RAM", "Language", "Pause Amiga",
     "Sound output", "Keyboard joystick",
-    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
+    "Floppy drives", "DH0", "DH1", "DH2", "DH3", "DH4", "DH5", "DH6", "DH7", "DH8", "DH9", "DH10", "DH11", "DH12", "DH13", "DH14", "DH15", "Driver", "Keyboard info", "Times (ms)", "Pi clock", "Floppy turbo", "HDMI output",
     "Controller", "Amiga port", "Fire", "Fire 2", "Jump", "Autofire", "Autofire rate", "Keyboard autofire", "Buttons held", "Temperature", "Stereo", "Mouse speed", "Audio filter", "New hard disk", "Clock (measured)", "Sound channels", "Emu68 RAM", "CPU speed", "CD0", "Right Ctrl",
     "Bluetooth", "Status", "Search controllers", "Found 1", "Found 2", "Found 3", "Found 4", "Paired",
     "WLAN", "Network", "Status", "File page", "Share", "Share password", "Amiga in network", "CD0 automatic", "Menu button", "Chip RAM speed", "USB stick", "USB automatic", "Floppy sounds", "CD music", "Smooth scrolling", "Set to default", "My setup", "Save setup as", "Delete my setup", "Quick start", "Real floppy",
@@ -2273,7 +2274,7 @@ static const char *const osd_label_de[OI_N] = {
     "Amiga-Reset", "Soft H", "Soft V", "Schliessen",
     "Amiga-Modell", "Kickstart", "CPU", "Chipsatz", "Videonorm", "Chip-RAM", "Zorro-III-RAM", "Sprache", "Amiga anhalten",
     "Ton-Ausgang", "Tastatur-Joystick",
-    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
+    "Diskettenlaufwerke", "DH0", "DH1", "DH2", "DH3", "DH4", "DH5", "DH6", "DH7", "DH8", "DH9", "DH10", "DH11", "DH12", "DH13", "DH14", "DH15", "Treiber", "Tastatur-Info", "Zeiten (ms)", "Pi-Takt", "Disketten-Turbo", "HDMI-Ausgabe",
     "Controller", "Amiga-Port", "Feuer", "Feuer 2", "Springen", "Dauerfeuer", "Dauerfeuer-Rate", "Tastatur-Dauerfeuer", "Gedrueckt", "Temperatur", "Stereo", "Maus-Tempo", "Audiofilter", "Neue Festplatte", "Takt (gemessen)", "Tonkanaele", "Emu68-RAM", "CPU-Tempo", "CD0", "Rechte Strg",
     "Bluetooth", "Status", "Controller suchen", "Gefunden 1", "Gefunden 2", "Gefunden 3", "Gefunden 4", "Gekoppelt",
     "WLAN", "Netzwerk", "Status", "Dateiseite", "Freigabe", "Freigabe-Passwort", "Amiga im Netz", "CD0 automatisch", "Menue-Taste", "Chip-RAM-Tempo", "USB-Stick", "USB automatisch", "Floppy-Geraeusche", "CD-Musik", "Ruhiges Scrollen", "Standard setzen", "Mein Setup", "Setup speichern", "Mein Setup weg", "Schnellstart", "Echtes Laufwerk",
@@ -2426,17 +2427,20 @@ static const uint8_t *osd_bt_rows(int *n)
 }
 static int osd_bt_forget;           /* Gekoppelt: second Enter forgets them all */
 static int osd_hd_scanned;          /* amiga/hdf + amiga/hdd read once per menu opening */
-/* like BMCA: how many floppy drives, and DH0-DH3 (an image, a folder or off) */
-static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_REALFLP, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_CD0, OI_CD0AUTO,
+/* like BMCA: how many floppy drives, and DH0-DH15 (an image, a folder or off) */
+static const uint8_t osd_list_drives[] = { OI_NFLOPPY, OI_FLTURBO, OI_REALFLP, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_DH4, OI_DH5, OI_DH6, OI_DH7, OI_DH8, OI_DH9,
+                                           OI_DH10, OI_DH11, OI_DH12, OI_DH13, OI_DH14, OI_DH15, OI_CD0, OI_CD0AUTO,
                                            OI_USB, OI_USBAUTO, OI_HDINFO, OI_HDFNEW };   /* v1.57: the USB stick */
 /* Pi 3 and Zero 2 W: no USB0: (their USB stack has no sticks for the Amiga yet) - the two rows are left out */
-static const uint8_t osd_list_drives_nousb[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_CD0, OI_CD0AUTO,
+static const uint8_t osd_list_drives_nousb[] = { OI_NFLOPPY, OI_FLTURBO, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_DH4, OI_DH5, OI_DH6, OI_DH7, OI_DH8, OI_DH9,
+                                                 OI_DH10, OI_DH11, OI_DH12, OI_DH13, OI_DH14, OI_DH15, OI_CD0, OI_CD0AUTO,
                                                  OI_HDINFO, OI_HDFNEW };
 /* Pi 3 and Zero 2 W with TinyUSB: no USB0:, but a real floppy drive (frf_tinyusb_floppy.c) */
-static const uint8_t osd_list_drives_nousb_real[] = { OI_NFLOPPY, OI_FLTURBO, OI_REALFLP, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_CD0,
+static const uint8_t osd_list_drives_nousb_real[] = { OI_NFLOPPY, OI_FLTURBO, OI_REALFLP, OI_DH0, OI_DH1, OI_DH2, OI_DH3, OI_DH4, OI_DH5, OI_DH6, OI_DH7, OI_DH8, OI_DH9,
+                                                      OI_DH10, OI_DH11, OI_DH12, OI_DH13, OI_DH14, OI_DH15, OI_CD0,
                                                       OI_CD0AUTO, OI_HDINFO, OI_HDFNEW };
-static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row; 4 = CD0 */
-#define PICK_CD 4
+static int osd_pick = -1, osd_pick_row;   /* DHn: the choice list is open (n), its row; PICK_CD = CD0 */
+#define PICK_CD BM_HD_N
 #define OSD_LIST(a) a, (int)sizeof(a)
 static const uint8_t *osd_list = osd_list_top;
 static int osd_list_n = (int)sizeof osd_list_top;
@@ -3391,7 +3395,9 @@ static void osd_value_text(int item, char *buf)
         *p = 0;
         return;
     }
-    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3:
+    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: case OI_DH4:
+    case OI_DH5: case OI_DH6: case OI_DH7: case OI_DH8: case OI_DH9:
+    case OI_DH10: case OI_DH11: case OI_DH12: case OI_DH13: case OI_DH14: case OI_DH15:
         bm_osd_hd_text(item - OI_DH0, buf, 27);
         return;
     case OI_CD0:
@@ -3519,7 +3525,9 @@ static void osd_change(int item, int dir)
         return;
     }
     case OI_NFLOPPY:   bm_osd_nfloppy_step(dir); return;
-    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: bm_osd_hd_step(item - OI_DH0, dir); return;
+    case OI_DH0: case OI_DH1: case OI_DH2: case OI_DH3: case OI_DH4:
+    case OI_DH5: case OI_DH6: case OI_DH7: case OI_DH8: case OI_DH9:
+    case OI_DH10: case OI_DH11: case OI_DH12: case OI_DH13: case OI_DH14: case OI_DH15: bm_osd_hd_step(item - OI_DH0, dir); return;
     case OI_CD0: {                             /* left/right open the list too: discs are not stepped through */
         extern int bm_osd_cd_get(void);
         int c = bm_osd_cd_get();
@@ -4164,7 +4172,7 @@ static void osd_enter(void)
         return;
     }
     int it = osd_item();
-    if (osd_level && ((it >= OI_DH0 && it <= OI_DH3) || it == OI_CD0)) {   /* open the choice list */
+    if (osd_level && ((it >= OI_DH0 && it <= OI_DH15) || it == OI_CD0)) {   /* open the choice list */
         osd_pick = it == OI_CD0 ? PICK_CD : it - OI_DH0;
         int c = pick_get();
         osd_pick_row = c > 0 ? c : 0;
@@ -4896,10 +4904,11 @@ static void pick_draw(const struct osd_fb *f)
     osd_fill(f, x - 2, y - 2, w + 4, h + 4, white);
     osd_fill(f, x, y, w, h, back);
     char t[40] = "DH0";
-    t[2] = (char)('0' + osd_pick);
+    int k = 3;
+    if (osd_pick > 9 && osd_pick != PICK_CD) { t[2] = (char)('0' + osd_pick / 10); t[k++] = (char)('0' + osd_pick % 10); }
+    else t[2] = (char)('0' + osd_pick);
     if (osd_pick == PICK_CD) { t[0] = 'C'; t[1] = 'D'; t[2] = '0'; }
     const char *a = bm_lang_tr(en ? " - choose" : " - auswaehlen");
-    int k = 3;
     while (*a && k < 38) t[k++] = *a++;
     t[k] = 0;
     osd_text(f, x + 10, y + 4, t, white);

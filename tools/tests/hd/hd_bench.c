@@ -58,12 +58,15 @@ static uint32_t alloc(uint32_t n) { uint32_t a = heap; heap = (heap + n + 7) & ~
 /* ---- the kernel side: the disk in RAM ------------------------------------ */
 #define NBLK 20480u                             /* 10 MB */
 static uint8_t *disk;
+static uint8_t *disks[BMHD_UNIT_NOS];          /* by unit number; 0 is disk */
+static struct { char name[32]; uint32_t unit; } nodes[64]; static int n_nodes;   /* MakeDosNode */
 static void service(void)
 {
     uint32_t seq = rd(PAGE + 0x14, 4), cmd = rd(PAGE + 0x18, 4), un = rd(PAGE + 0x1c, 4);
     uint32_t lba = rd(PAGE + 0x20, 4), n = rd(PAGE + 0x24, 4);
     int32_t res = -9;
-    if (un == 0 && (cmd == BMHD_READ || cmd == BMHD_WRITE) && lba <= NBLK && n <= NBLK - lba && n * 512 <= BMHD_BUF) {
+    uint8_t *disk = un < BMHD_UNIT_NOS ? disks[un] : NULL;
+    if (disk && (cmd == BMHD_READ || cmd == BMHD_WRITE) && lba <= NBLK && n <= NBLK - lba && n * 512 <= BMHD_BUF) {
         if (cmd == BMHD_READ) memcpy(mem + PAGE + 0x200, disk + (size_t)lba * 512, (size_t)n * 512);
         else memcpy(disk + (size_t)lba * 512, mem + PAGE + 0x200, (size_t)n * 512);
         res = (int32_t)n;
@@ -168,7 +171,9 @@ static int illg(int op)
         case -30: return 1;                                             /* AddConfigDev */
         case -72: S(M68K_REG_D0, 0); return 1;                          /* FindConfigDev */
         case -144: { mk_pp = R(M68K_REG_A0); uint32_t dn = alloc(44);     /* MakeDosNode */
-            wr(dn + 40, rd(mk_pp, 4), 4); S(M68K_REG_D0, dn); return 1; }
+            wr(dn + 40, rd(mk_pp, 4), 4); S(M68K_REG_D0, dn);
+            if (n_nodes < 64) { snprintf(nodes[n_nodes].name, 32, "%s", (char *)mem + rd(mk_pp, 4)); nodes[n_nodes++].unit = rd(mk_pp + 8, 4); }
+            return 1; }
         case -36: n_boot++; boot_pri = R(M68K_REG_D0); boot_dn = R(M68K_REG_A0); boot_cd = R(M68K_REG_A1);   /* AddBootNode */
             S(M68K_REG_D0, 1); return 1;
         }
@@ -258,12 +263,79 @@ static void sense_check(struct sres s, int key, int asc, const char *what)
     check(s.err == 45 && s.status == 2 && s.key == key && s.asc == asc, what);
 }
 
+/* 16 hard disks (DH0-DH15 of F11): units 0-3 and 6-17, 4 stays the CD drive and
+   5 the USB stick. fold = the one that is a folder; the fifth has an RDB with
+   the same names as the first */
+static int node(const char *name, uint32_t unit)
+{
+    int n = 0, hit = 0;
+    for (int i = 0; i < n_nodes; i++) if (!strcmp(nodes[i].name, name)) { n++; hit = nodes[i].unit == unit; }
+    return n == 1 && hit;
+}
+static int open_unit(uint32_t unit)
+{
+    uint32_t r[16]; memcpy(r, R0, sizeof r);
+    r[9] = IO; r[0] = unit; r[1] = 0; r[14] = D;
+    call("Open", s_open, r, 0, NULL);
+    return (int8_t)rd(IO + 31, 1);
+}
+static void many(uint32_t s_init, uint32_t fold)
+{
+    static const uint32_t no[16] = { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
+    char what[96];
+    memset(mem + PAGE, 0, sizeof(struct bmhd_shared));
+    wr(PAGE + 0, BMHD_MAGIC, 4); wr(PAGE + 4, BMHD_VERSION, 4); wr(PAGE + 8, 16, 4); wr(PAGE + 12, BMHD_BUF, 4);
+    for (uint32_t i = 0; i < 16; i++) {
+        uint32_t u = PAGE + (i < 4 ? 0x40 + i * (uint32_t)sizeof(struct bmhd_unit)
+                                   : (uint32_t)offsetof(struct bmhd_shared, unit_more) + (i - 4) * (uint32_t)sizeof(struct bmhd_unit));
+        if (i) {
+            if (!disks[no[i]]) disks[no[i]] = malloc((size_t)NBLK * 512);
+            if (i == 4) memcpy(disks[no[i]], disk, (size_t)NBLK * 512);
+            else for (size_t k = 0; k < (size_t)NBLK * 512; k++) disks[no[i]][k] = (uint8_t)(k * 5 + (k >> 9) + i * 31);
+        }
+        wr(u + 0, 1, 4); wr(u + 8, i == fold ? 0 : NBLK, 4); wr(u + 12, i ? (uint32_t)-1 : 0, 4); wr(u + 16, 32, 4); wr(u + 20, 1, 4);
+        if (i == fold) wr(u + (uint32_t)offsetof(struct bmhd_unit, flags), BMHD_UF_FOLDER, 4);
+        snprintf((char *)mem + u + 32, 16, "DH%u", i);
+    }
+    n_nodes = 0;
+    D = alloc(16384);
+    { uint32_t a[2] = { D, 0 }; uint32_t r[16]; memcpy(r, R0, sizeof r); check(call("dev_init", s_init, r, 2, a) == D, "16 disks: dev_init"); }
+    check(node("DH0", 0) && node("Games", 0) && node("DH0_1", 6) && node("Games_1", 6), "two RDBs with the same names: DH0, DH0_1");
+    for (uint32_t i = 1; i < 16; i++) if (i != 4) {
+        snprintf(what, sizeof what, "DH%u%s is unit %u", i, i == fold ? " (folder)" : "", no[i]);
+        char nm[8]; snprintf(nm, sizeof nm, "DH%u", i);
+        check(node(nm, no[i]), what);
+    }
+    check((rd(PAGE + offsetof(struct bmhd_shared, reserved) + 4, 4) & 0x80ff) == (0x8000 | 18), "18 drives mounted");
+    for (uint32_t i = 0; i < 16; i++) {
+        if (i == fold) { check(open_unit(no[i]) == 0 && beginio(IO, 2, DATA, 512, 0, 0) != 0, "the folder's unit opens, but reads no blocks"); continue; }
+        int ok = open_unit(no[i]) == 0;
+        uint8_t *dk = disks[no[i]];
+        ok = ok && !beginio(IO, 2, DATA, 65536, 3000 * 512, 0) && !memcmp(mem + DATA, dk + 3000 * 512, 65536);
+        uint8_t *was[BMHD_UNIT_NOS]; memset(was, 0, sizeof was);
+        for (int k = 0; k < (int)BMHD_UNIT_NOS; k++) if (disks[k]) { was[k] = malloc((size_t)NBLK * 512); memcpy(was[k], disks[k], (size_t)NBLK * 512); }
+        for (int k = 0; k < 1024; k++) mem[DATA + k] = (uint8_t)(k * 3 + i + 1);
+        ok = ok && !beginio(IO, 3, DATA, 1024, (NBLK - 2) * 512, 0);
+        memcpy(was[no[i]] + (size_t)(NBLK - 2) * 512, mem + DATA, 1024);
+        for (int k = 0; k < (int)BMHD_UNIT_NOS; k++) if (disks[k]) { ok = ok && !memcmp(was[k], disks[k], (size_t)NBLK * 512); free(was[k]); }
+        snprintf(what, sizeof what, "unit %u: reads its own disk, writes to no other", no[i]);
+        check(ok, what);
+    }
+    check(open_unit(5) != 0 && open_unit(18) != 0 && open_unit(99) != 0, "units 5, 18 and 99 are no hard disks");
+    size_t before = nlog;
+    check(open_unit(4) == 0 && strstr(logbuf + before, "CD0: OpenDevice unit 4") != NULL, "unit 4 is still the CD drive");
+    wr(PAGE + 8, 5, 4);
+    check(open_unit(6) == 0 && open_unit(7) != 0, "five disks: unit 6 is there, 7 is not");
+    wr(PAGE + 8, 16, 4);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "hd_bench bmhd.bin bmhd.sym\n"); return 2; }
     disk = malloc((size_t)NBLK * 512);
     for (size_t i = 0; i < (size_t)NBLK * 512; i++) disk[i] = (uint8_t)(i * 7 + (i >> 9));
     make_rdb();
+    disks[0] = disk;
     uint8_t *orig = malloc((size_t)NBLK * 512); memcpy(orig, disk, (size_t)NBLK * 512);
 
     mem = calloc(1, MEMSZ);
@@ -274,6 +346,7 @@ int main(int argc, char **argv)
     uint32_t s_init = sym(argv[2], "dev_init");
     wr(4, EXEC, 4);
     for (int lvo = 6; lvo < 1024; lvo += 6) wr(EXEC - lvo, 0x4afc, 2), wr(EXEC - lvo + 2, 0x4e75, 2);
+    for (int lvo = 6; lvo < 1024; lvo += 6) wr(EXPB - lvo, 0x4afc, 2), wr(EXPB - lvo + 2, 0x4e75, 2);
     wr(STOPPC, 0x4afc, 2);
     wr(PAGE + 0, BMHD_MAGIC, 4); wr(PAGE + 4, BMHD_VERSION, 4); wr(PAGE + 8, 1, 4); wr(PAGE + 12, BMHD_BUF, 4);
     uint32_t U0 = PAGE + 0x40;
@@ -285,7 +358,7 @@ int main(int argc, char **argv)
     m68k_set_illg_instr_callback(illg);
     m68k_pulse_reset();
 
-    D = alloc(8192); IO = alloc(64); IO2 = alloc(64); SC = alloc(64); CDB = alloc(32); SENSE = alloc(64);
+    D = alloc(16384); IO = alloc(64); IO2 = alloc(64); SC = alloc(64); CDB = alloc(32); SENSE = alloc(64);
     DATA = alloc(1u << 20);
     { uint32_t a[2] = { D, 0 }; uint32_t r[16]; memcpy(r, R0, sizeof r); check(call("dev_init", s_init, r, 2, a) == D, "dev_init"); }
     check(strstr(logbuf, "partition DH0 type 50445303 sectors 00000040-0000257f") != NULL, "Log: Partition DH0 mit Typ und Sektoren");
@@ -431,6 +504,8 @@ int main(int argc, char **argv)
         check(!e && rd(io + 32, 4) == BMHD_NET_READY && rd(io + 44, 4) == 0xc0a8b25f, "WaitNet: Netz da, mit Adresse in io_Offset");
         check(rd(PAGE + offsetof(struct bmhd_shared, net_req), 4) == 0, "net_req danach leer");
     }
+    many(s_init, 9);
+    many(s_init, 15);
     printf("\n%s: %u ok, %u Fehler\n", fails ? "FAILED" : "PASS", oks, fails);
     return fails ? 1 : 0;
 }

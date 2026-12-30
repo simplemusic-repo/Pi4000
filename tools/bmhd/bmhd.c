@@ -26,9 +26,9 @@ struct BMHDDev {
     volatile struct bmhd_shared *mb;
     struct SignalSemaphore sem;
     ULONG seq;
-    struct BMUnit unit[BMHD_UNITS + 1];   /* + the CD drive (BMHD_CD_UNIT) */
+    struct BMUnit unit[BMHD_UNIT_NOS];    /* by unit number, the CD drive (BMHD_CD_UNIT) too */
     struct BMUnit ctl;               /* v1.52: BMHD_CTL_UNIT, for C:CPUSpeed */
-    char used[16][32];               /* DOS names mounted so far */
+    char used[64][32];               /* DOS names mounted so far */
     int nused;
     ULONG mounted;
     /* v1.42, the CD drive */
@@ -39,7 +39,7 @@ struct BMHDDev {
     UBYTE cd_aud[8];                 /* mode page 0E: the four outputs' channel and volume */
     UBYTE sense[18];                 /* for REQUEST SENSE */
     /* v1.51: log.txt, per hard disk unit: refused commands, SCSI commands */
-    UBYTE hd_nerr[BMHD_UNITS], hd_nscsi[BMHD_UNITS];
+    UBYTE hd_nerr[BMHD_UNIT_NOS], hd_nscsi[BMHD_UNIT_NOS];
     /* the hard disks' own task: see hd_task() */
     struct MsgPort hd_port;
     struct Task hd_tc;
@@ -133,6 +133,13 @@ static void patch_fs(struct DeviceNode *dn, ULONG dostype)
     }
 }
 
+#define UNIT_CH(u) ("0123456789abcdefgh"[(u) % BMHD_UNIT_NOS])      /* a unit number in the log */
+/* what the kernel says of a hard disk, by its unit number */
+static volatile struct bmhd_unit *unit_ui(struct BMHDDev *d, ULONG unit)
+{
+    return bmhd_unit_at(d->mb, bmhd_unit_index(unit));
+}
+
 static int name_used(char names[][32], int n, const char *s)
 {
     for (int i = 0; i < n; i++) {
@@ -151,12 +158,10 @@ static void mount(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG unit, co
     int i = 0;
     for (; name[i] && i < 26; i++) dname[i] = name[i];
     dname[i] = 0;
-    while (name_used(d->used, d->nused, dname) && i < 30) {   /* DH0 twice: DH0_1 */
-        dname[i] = '_'; dname[i + 1] = '1'; dname[i + 2] = 0;
-        if (name_used(d->used, d->nused, dname)) dname[i + 1] = '2';
-        break;
+    for (char c = '1'; c <= '9' && name_used(d->used, d->nused, dname); c++) {   /* DH0 twice: DH0_1 */
+        dname[i] = '_'; dname[i + 1] = c; dname[i + 2] = 0;
     }
-    if (d->nused < 16) { int k = 0; for (; dname[k]; k++) d->used[d->nused][k] = dname[k]; d->used[d->nused][k] = 0; d->nused++; }
+    if (d->nused < 64) { int k = 0; for (; dname[k]; k++) d->used[d->nused][k] = dname[k]; d->used[d->nused][k] = 0; d->nused++; }
     pp[0] = (ULONG)dname;
     pp[1] = (ULONG)NAME;
     pp[2] = unit;
@@ -332,7 +337,7 @@ static void part_log(const char *nm, ULONG flags, const ULONG *env, ULONG blocks
 
 static void mount_unit(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u, UBYTE *blk)
 {
-    volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
+    volatile struct bmhd_unit *ui = unit_ui(d, u);
     ULONG blocks = ui->blocks;
     /* a Rigid Disk Block in the first 16 sectors? */
     for (ULONG b = 0; b < 16 && b < blocks; b++) {
@@ -468,7 +473,7 @@ struct FS {
 #define LVO_FreeDosEntry (-702)
 static volatile struct bmhd_unit *fs_ui(struct FS *fs)
 {
-    return fs->usb ? &fs->d->mb->usb.ui : &fs->d->mb->unit_info[fs->unit];
+    return fs->usb ? &fs->d->mb->usb.ui : unit_ui(fs->d, fs->unit);
 }
 
 /* one request on the page with the fsinfo / data coming back;
@@ -480,7 +485,7 @@ static LONG fs_call_once(struct FS *fs, ULONG cmd, ULONG lba, ULONG count, ULONG
     volatile struct bmhd_shared *m = d->mb;
     LONG res;
     int tr = fs->ntrace < 12;                    /* amiga/log.txt: the first requests step by step */
-    if (tr) { fs->ntrace++; dbg("[BMHD] Ordner "); dbg_char((char)('0' + fs->unit)); dbg(" Anfrage "); dbg_hex(cmd); dbg("\n"); }
+    if (tr) { fs->ntrace++; dbg("[BMHD] Ordner "); dbg_char(UNIT_CH(fs->unit)); dbg(" Anfrage "); dbg_hex(cmd); dbg("\n"); }
     /* one request on the page at a time - see page_lock() */
     int sem = page_lock(d);
     if (name) {
@@ -677,7 +682,7 @@ static void fs_dos(struct FS *fs)
     DOS3(fs->dos, LVO_UnLockDosList, 8 | 2, 0, 0);
     fs->vol = fs->newvol;
     /* v1.33: DOS runs - the first folder drive starts the Picasso96 helper */
-    dbg("[BMHD] Ordner-Treiber "); dbg_char((char)('0' + fs->unit)); dbg(": Datentraeger angemeldet\n");
+    dbg("[BMHD] Ordner-Treiber "); dbg_char(UNIT_CH(fs->unit)); dbg(": Datentraeger angemeldet\n");
 }
 
 /* ---- v1.57: USB0:, the USB stick ------------------------------------------
@@ -811,7 +816,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     struct FS fsv, *fs = &fsv;
     memset(fs, 0, sizeof *fs);
     fs->d = d; fs->unit = unit;
-    dbg("[BMHD] Ordner-Treiber "); dbg_char((char)('0' + unit)); dbg(" startet\n");
+    dbg("[BMHD] Ordner-Treiber "); dbg_char(UNIT_CH(unit)); dbg(" startet\n");
     UBYTE *proc = FindTask(0);
     fs->port = proc + 92;                        /* pr_MsgPort */
     struct Message *msg;
@@ -842,7 +847,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
     dbg("[BMHD] folder handler up\n");
     /* v0.86: a drive that is not booted from starts once DOS runs, and may
        hear nothing until someone opens it - so it makes its volume now */
-    if (d->mb->unit_info[unit].bootpri < 0) fs_dos(fs);
+    if (unit_ui(d, unit)->bootpri < 0) fs_dos(fs);
     }
     /* the volume only once the first packet comes: while DOS is still
        starting up, MakeDosEntry/AddDosEntry from here broke the boot
@@ -868,7 +873,7 @@ void fs_main(struct BMHDDev *d, ULONG unit)
             fs_dos(fs);
             if (npk < 400) {                         /* amiga/log.txt: what DOS asked */
                 npk++;
-                dbg("[BMHD] Einheit "); dbg_char((char)('0' + unit)); dbg(" Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
+                dbg("[BMHD] Einheit "); dbg_char(UNIT_CH(unit)); dbg(" Paket "); dbg_hex((ULONG)pk->dp_Type); dbg("\n");
             }
             if (fs->usb && !fs->have && !usb_nodisk_ok(pk->dp_Type)) {   /* v1.57: no stick in USB0: */
                 reply_pkt(fs, pk, pk->dp_Type == 82 || pk->dp_Type == 87 ? -1 : 0, ERR_NO_DISK);
@@ -1094,7 +1099,7 @@ static BPTR handler_seg(struct BMHDDev *d, ULONG unit)
 
 static void mount_folder(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u)
 {
-    volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
+    volatile struct bmhd_unit *ui = unit_ui(d, u);
     ULONG env[20];
     memset(env, 0, sizeof env);
     env[0] = 19; env[1] = 128; env[3] = 1; env[4] = 1; env[5] = 1; env[10] = 1;
@@ -1108,13 +1113,13 @@ static void mount_folder(struct BMHDDev *d, struct Library *eb, APTR cd, ULONG u
        already has this name (its second partition DH1, say), the folder takes
        the next free DHn - before, both were DH1 and the partition stayed away */
     if (name_used(d->used, d->nused, dname))
-        for (int n = 0; n < 16; n++) {
+        for (int n = 0; n < 64; n++) {
             dname[0] = 'D'; dname[1] = 'H';
             if (n < 10) { dname[2] = (char)('0' + n); dname[3] = 0; }
-            else { dname[2] = '1'; dname[3] = (char)('0' + n - 10); dname[4] = 0; }
+            else { dname[2] = (char)('0' + n / 10); dname[3] = (char)('0' + n % 10); dname[4] = 0; }
             if (!name_used(d->used, d->nused, dname)) break;
         }
-    if (d->nused < 16) { int k = 0; for (; dname[k]; k++) d->used[d->nused][k] = dname[k]; d->used[d->nused][k] = 0; d->nused++; }
+    if (d->nused < 64) { int k = 0; for (; dname[k]; k++) d->used[d->nused][k] = dname[k]; d->used[d->nused][k] = 0; d->nused++; }
     pp[0] = (ULONG)dname; pp[1] = (ULONG)NAME; pp[2] = u; pp[3] = 0;
     for (int k = 0; k < 20; k++) pp[4 + k] = env[k];
     struct DeviceNode *dn = MakeDosNode(eb, pp);
@@ -1158,7 +1163,7 @@ static void mount_usb(struct BMHDDev *d, struct Library *eb)
     dn->dn_Priority = 10;
     if (!dn->dn_SegList) return;
     AddBootNode(eb, -128, ADNF_STARTPROC, dn, 0);
-    if (d->nused < 16) { d->used[d->nused][0] = 'U'; d->used[d->nused][1] = 'S'; d->used[d->nused][2] = 'B'; d->used[d->nused][3] = '0'; d->used[d->nused][4] = 0; d->nused++; }
+    if (d->nused < 64) { d->used[d->nused][0] = 'U'; d->used[d->nused][1] = 'S'; d->used[d->nused][2] = 'B'; d->used[d->nused][3] = '0'; d->used[d->nused][4] = 0; d->nused++; }
     d->mounted++;
     dbg("[BMHD] USB0 mounted (USB stick drive)\n");
 }
@@ -1193,7 +1198,7 @@ static void mount_cd(struct BMHDDev *d, struct Library *eb)
     dn->dn_StackSize = 16384;
     dn->dn_Priority = 5;
     AddBootNode(eb, -128, ADNF_STARTPROC, dn, 0);
-    if (d->nused < 16) { d->used[d->nused][0] = 'C'; d->used[d->nused][1] = 'D'; d->used[d->nused][2] = '0'; d->used[d->nused][3] = 0; d->nused++; }
+    if (d->nused < 64) { d->used[d->nused][0] = 'C'; d->used[d->nused][1] = 'D'; d->used[d->nused][2] = '0'; d->used[d->nused][3] = 0; d->nused++; }
     d->mounted++;
     dbg("[BMHD] CD0 mounted (ODFileSystem, unit 4)\n");
 }
@@ -1253,7 +1258,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     d->lib.lib_Revision = REVISION;
     d->lib.lib_IdString = IDSTR;
     InitSemaphore(&d->sem);
-    for (int i = 0; i <= (int)BMHD_UNITS; i++) { d->unit[i].dev = d; d->unit[i].num = (ULONG)i; }
+    for (int i = 0; i < (int)BMHD_UNIT_NOS; i++) { d->unit[i].dev = d; d->unit[i].num = (ULONG)i; }
     d->ctl.dev = d; d->ctl.num = BMHD_CTL_UNIT;
     d->cd_ints.lh_Head = (struct Node *)&d->cd_ints.lh_Tail;
     d->cd_ints.lh_Tail = 0;
@@ -1285,14 +1290,18 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
         if (!cd) cd = FindConfigDev(eb, 0, 0x6d73, 2); /* else the Emu68 ROM board's */
         /* v1.33: hard disks (with all their partitions) first, then the
            folders - so a folder gives way to a partition of the same name */
-        for (ULONG u = 0; u < n && u < BMHD_UNITS; u++)
-            if (d->mb->unit_info[u].present && !(d->mb->unit_info[u].flags & BMHD_UF_FOLDER)) {
+        for (ULONG u = 0; u < n && u < BMHD_UNITS; u++) {
+            volatile struct bmhd_unit *ui = bmhd_unit_at(d->mb, u);
+            if (ui->present && !(ui->flags & BMHD_UF_FOLDER)) {
                 if (!d->hd_port.mp_SigTask) hd_start(d);
-                mount_unit(d, eb, cd, u, blk);
+                mount_unit(d, eb, cd, bmhd_unit_no(u), blk);
             }
-        for (ULONG u = 0; u < n && u < BMHD_UNITS; u++)
-            if (d->mb->unit_info[u].present && (d->mb->unit_info[u].flags & BMHD_UF_FOLDER))
-                mount_folder(d, eb, cd, u);
+        }
+        for (ULONG u = 0; u < n && u < BMHD_UNITS; u++) {
+            volatile struct bmhd_unit *ui = bmhd_unit_at(d->mb, u);
+            if (ui->present && (ui->flags & BMHD_UF_FOLDER))
+                mount_folder(d, eb, cd, bmhd_unit_no(u));
+        }
         mount_cd(d, eb);                               /* v1.47: after the drives' names */
         mount_usb(d, eb);                              /* v1.57: USB0:, the USB stick */
     }
@@ -1324,7 +1333,7 @@ LONG dev_open(struct BMHDDev *d, struct IOStdReq *io, ULONG unit, ULONG flags)
         d->lib.lib_Flags &= ~LIBF_DELEXP;
         return 0;
     }
-    if (!d->mb || unit >= d->mb->units || unit >= BMHD_UNITS || !d->mb->unit_info[unit].present) {
+    if (!d->mb || bmhd_unit_index(unit) >= BMHD_UNITS || bmhd_unit_index(unit) >= d->mb->units || !unit_ui(d, unit)->present) {
         io->io_Error = IOERR_OPENFAIL;
         return IOERR_OPENFAIL;
     }
@@ -1993,7 +2002,7 @@ static const UWORD cmds[] = {
 static __attribute__((noinline)) void unit_do(struct BMHDDev *d, struct IOStdReq *io)
 {
     ULONG u = ((struct BMUnit *)io->io_Unit)->num;
-    volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
+    volatile struct bmhd_unit *ui = unit_ui(d, u);
     LONG err = 0;
     io->io_Error = 0;
     UWORD cmd = io->io_Command;
@@ -2132,7 +2141,7 @@ void dev_beginio(struct BMHDDev *d, struct IOStdReq *io)
     ULONG u = ((struct BMUnit *)io->io_Unit)->num;
     if (u == BMHD_CTL_UNIT) { ctl_beginio(d, io); return; }
     if (u == BMHD_CD_UNIT) { cd_beginio(d, io); return; }
-    if (d->hd_port.mp_SigTask && !(d->mb->unit_info[u].flags & BMHD_UF_FOLDER)) {
+    if (d->hd_port.mp_SigTask && !(unit_ui(d, u)->flags & BMHD_UF_FOLDER)) {
         io->io_Flags &= (UBYTE)~IOF_QUICK;
         PutMsg(&d->hd_port, io);
         return;

@@ -160,7 +160,7 @@ static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
 static volatile int audio_usb;  /* v1.22: sound on a USB sound device (Pi 4/400) - when one is there */
 static int audio_chosen;        /* 2W_Amiga: bm-amiga.ini names the output (else audio_default) */
 static int    nfloppy = 4, nfloppy_boot = 4;   /* nr_floppies: drives connected */
-static int    hd_changed;       /* DH0-DH3 edited: takes effect at the next start */
+static int    hd_changed;       /* DH0-DH15 edited: takes effect at the next start */
 static int kbjoy_from_text(const char *t);
 volatile int  bm_kbjoy_layout = 1;  /* keyboard joystick: 0 off, 1 arrows + left Ctrl,
                                        2 keypad + 0, 3 W A S D + left Alt, 4 (v1.79) arrows + Ctrl,
@@ -1287,9 +1287,12 @@ static int hdf_line_is(const char *q, int u, const char **path, int *pathn)
     while (*v && *v != ',' && *v != '\n') v++;
     if (*v != ',') return 0;
     v++;
-    if (!(lc(v[0]) == 'd' && lc(v[1]) == 'h' && v[2] == (char)('0' + u) && v[3] == ':')) return 0;
+    if (!(lc(v[0]) == 'd' && lc(v[1]) == 'h')) return 0;
+    v += 2;
+    if (u > 9 && *v++ != (char)('0' + u / 10)) return 0;
+    if (!(v[0] == (char)('0' + u % 10) && v[1] == ':')) return 0;
     if (path) {
-        const char *b = v + 4;
+        const char *b = v + 2;
         if (k == 12) {                           /* filesystem2: DH0:Volume:path */
             while (*b && *b != ':' && *b != ',' && *b != '\n') b++;
             if (*b == ':') b++;
@@ -1303,8 +1306,8 @@ static int hdf_line_is(const char *q, int u, const char **path, int *pathn)
 
 const char *bm_hdf_drive_name(int u)
 {
-    static char n[4][2 * NAME_N + 4];
-    if (u < 0 || u > 3 || cur_cfg < 0) return "";
+    static char n[BM_HD_N][2 * NAME_N + 4];
+    if (u < 0 || u >= BM_HD_N || cur_cfg < 0) return "";
     n[u][0] = 0;
     for (const char *p = cfgs[cur_cfg].text; p && *p; ) {
         const char *le = p;
@@ -1425,7 +1428,7 @@ void bm_osd_hd_text(int u, char *buf, int n)
 /* DHu := choice i, in the .uae text only */
 int bm_osd_hd_set(int u, int i)
 {
-    if (!sd_ok || cur_cfg < 0 || u < 0 || u > 3 || i < 0 || i > nhdc) return -1;
+    if (!sd_ok || cur_cfg < 0 || u < 0 || u >= BM_HD_N || i < 0 || i > nhdc) return -1;
     cfg_t *c = &cfgs[cur_cfg];
     char *t = bm_alloc(CFG_CAP);
     if (!t) return -2;
@@ -1444,20 +1447,23 @@ int bm_osd_hd_set(int u, int i)
     if (i > 0) {
         /* BMCA's lines: DH0 boots (priority 0), the others do not (-1) */
         const hdc_t *h = &hdc[i - 1];
-        char line[480];
+        char line[480], no[3] = { (char)('0' + u), 0, 0 };
+        if (u > 9) { no[0] = (char)('0' + u / 10); no[1] = (char)('0' + u % 10); }
         if (h->vol) {
-            scopy(line, "filesystem2=rw,DH0:", sizeof line);
-            line[17] = (char)('0' + u);
+            scopy(line, "filesystem2=rw,DH", sizeof line);
+            sappend(line, no, sizeof line);
+            sappend(line, ":", sizeof line);
             sappend(line, h->name, sizeof line);
             sappend(line, ":amiga/hdd/", sizeof line);
             sappend(line, h->name, sizeof line);
             sappend(line, u == 0 ? ",0" : ",-1", sizeof line);
         } else {
-            scopy(line, "hardfile2=rw,DH0:amiga/hdf/", sizeof line);
-            line[15] = (char)('0' + u);
+            scopy(line, "hardfile2=rw,DH", sizeof line);
+            sappend(line, no, sizeof line);
+            sappend(line, ":amiga/hdf/", sizeof line);
             sappend(line, h->name, sizeof line);
-            sappend(line, u == 0 ? ",0,0,0,512,0,,uae0" : ",0,0,0,512,-1,,uae0", sizeof line);
-            line[strlen(line) - 1] = (char)('0' + u);
+            sappend(line, u == 0 ? ",0,0,0,512,0,,uae" : ",0,0,0,512,-1,,uae", sizeof line);
+            sappend(line, no, sizeof line);
         }
         sappend(line, crlf ? "\r\n" : "\n", sizeof line);
         uint32_t l = (uint32_t)strlen(line);

@@ -17,7 +17,9 @@
 
 #define BMHD_MAGIC     0x424d4844u     /* "BMHD" */
 #define BMHD_VERSION   1u
-#define BMHD_UNITS     4u
+#define BMHD_UNITS     16u             /* hard disks: DH0-DH15 of F11 Drives */
+#define BMHD_UNITS_LOW 4u              /* of them units 0-3 of bmhd.device; the others are units 6-17, */
+#define BMHD_UNIT_NOS  18u             /* 4 is the CD drive (DOSDrivers/CD0 names it), 5 the USB stick */
 #define BMHD_BUF       (128u * 1024u)  /* data window: 256 sectors */
 /* reserved[2] (v1.31): the kernel writes BMHD_MT_OK once AmigaOS has started
    (3 s without drive requests after the boot reads); bmhd.device clears it at
@@ -109,7 +111,7 @@ struct bmhd_cursor {
     uint8_t  img[BMHD_CUR_MAX * BMHD_CUR_MAX];
 };
 
-/* v1.42: a CD-ROM drive, unit 4 of bmhd.device (DH0-DH3 are 0-3). The disc
+/* v1.42: a CD-ROM drive, unit 4 of bmhd.device (the hard disks: bmhd_unit_no). The disc
    is an image in amiga/iso (.iso, .bin, .cue), changed from the F11 menu at
    any time, as on a real drive. The Amiga talks to it with SCSI commands
    (HD_SCSICMD) or plain reads of 2048-byte sectors; a CD file system
@@ -203,7 +205,7 @@ struct bmhd_shared {
     uint32_t state, seq, cmd, unit;                  /* 0x10 */
     uint32_t lba, count, result, completed;          /* 0x20: result = sectors done or <0 */
     uint32_t arg, reserved[3];                       /* 0x30 */
-    struct bmhd_unit unit_info[BMHD_UNITS];          /* 0x40 .. 0x140 */
+    struct bmhd_unit unit_info[BMHD_UNITS_LOW];      /* 0x40 .. 0x140: the first four hard disks */
     struct bmhd_rtg rtg;                             /* 0x140 .. 0x190 */
     uint32_t cpu_req;       /* v1.52, C:CPUSpeed: 0 none, n = speed n-1, BMHD_CPU_RESTORE; the kernel sets it to 0 */
     uint32_t cpu_cur;       /* the speed in use (index of F11 System -> CPU speed), | BMHD_CPU_SAVED */
@@ -220,8 +222,22 @@ struct bmhd_shared {
     struct bmhd_cursor cursor;                       /* RTG: the hardware mouse sprite (v1.21) */
     struct bmhd_cd cd;                               /* v1.42: the CD drive */
     struct bmhd_net net;                             /* v1.43: uaenet.device */
+    struct bmhd_unit unit_more[BMHD_UNITS - BMHD_UNITS_LOW];   /* the other hard disks */
 };
 _Static_assert(__builtin_offsetof(struct bmhd_shared, card_lo) == 0x1f4 && __builtin_offsetof(struct bmhd_shared, data) == 0x200, "bmhd_shared");
+
+/* The n-th hard disk (0-15) and its unit number of bmhd.device, both ways;
+   a number that is no hard disk's gives BMHD_UNITS. */
+static inline uint32_t bmhd_unit_no(uint32_t n) { return n < BMHD_UNITS_LOW ? n : n + 2u; }
+static inline uint32_t bmhd_unit_index(uint32_t no)
+{
+    return no < BMHD_UNITS_LOW ? no : no >= 6u && no < BMHD_UNIT_NOS ? no - 2u : BMHD_UNITS;
+}
+/* its entry in the page, n < BMHD_UNITS */
+static inline volatile struct bmhd_unit *bmhd_unit_at(volatile struct bmhd_shared *s, uint32_t n)
+{
+    return n < BMHD_UNITS_LOW ? &s->unit_info[n] : &s->unit_more[n - BMHD_UNITS_LOW];
+}
 
 /* core 0, before the 68k starts: the hardfile lines of the machine's .uae
    (hardfile2= / hardfile=), each resolved to a file in amiga/hdf */

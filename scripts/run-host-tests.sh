@@ -64,6 +64,9 @@ for src in tests/*.c; do
             { sed -n '/^volatile int bm_log_want/,/^int bm_osd_log/p' machine/arm/bm_log.c
               sed -n '/^static int log_force;/,/^\/\* v1.77: how long/p' machine/arm/bm_log.c | sed '$d'; } > "$T/log_part.h"
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections" ;;
+        test_many_drives)                                                        # the real menu (bm_cfg.c) and drives (bm_hd.c)
+            for f in bm_cfg bm_hd; do sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/$f.c > "$T/${f}_host.c"; done
+            extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections $T/bm_hd_host.c" ;;
         test_v171_padrows|test_v176_padprof|test_v177_quick|test_v179_kbjoy|test_long_names|test_lang_cfg)                                                      # its bm-amiga.ini side too
             sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections -DROOT=\"$PWD\"" ;;

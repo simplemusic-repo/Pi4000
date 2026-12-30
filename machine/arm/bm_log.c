@@ -20,7 +20,7 @@
 #include "bm_fat.h"
 #include "bm_version.h"
 #include "aga_glue.h"
-#define BMHD_LOG_UNITS 5   /* bm_hd.c: BMHD_UNITS + the USB stick */
+#define BMHD_LOG_UNITS 17  /* bm_hd.c: BMHD_UNITS + the USB stick */
 
 /* 1 while WLAN is being tested (v1.28): amiga/sys/log.txt is written on
    every start without making the file first. 0 for the release. */
@@ -235,7 +235,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    static char l[3800]; char *p;
+    static char l[5000]; char *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);

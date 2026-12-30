@@ -260,8 +260,9 @@ int main(int argc, char **argv)
         printf("%s\n", bad ? "FAILED" : "PASS");
         return bad ? 1 : 0;
     }
-    for (uint32_t un = 0; un < pg->units; un++) {
-        volatile struct bmhd_unit *ui = &pg->unit_info[un];
+    for (uint32_t i = 0; i < pg->units; i++) {
+        uint32_t un = bmhd_unit_no(i);
+        volatile struct bmhd_unit *ui = bmhd_unit_at(pg, i);
         if (!(ui->flags & BMHD_UF_FOLDER)) { printf("unit %u: image %s\n", un, (const char *)ui->dosname); continue; }
         int32_t root = req(BMHD_FS_LOOKUP, un, 0, 0, 0, "");
         req(BMHD_FS_INFO, un, 0, 0, 0, NULL);

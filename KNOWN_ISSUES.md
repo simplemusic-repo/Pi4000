@@ -2,7 +2,7 @@
 
 - **Hard disks:** `.hdf` images from `amiga/hdf` and subfolders of
   `amiga/hdd` (e.g. `amiga/hdd/Workbench`, `amiga/hdd/Games`) are chosen in
-  F11 → Drives → DH0–DH3 and taken over with Save (restart; not much tested
+  F11 → Drives → DH0–DH15 and taken over with Save (restart; not much tested
   yet). The row Driver shows how many drives were mounted at the start.
   Folders can be read and written (new in v0.27, not much tested yet);
   FAT/exFAT does not store protection bits, comments and dates; the date of new
