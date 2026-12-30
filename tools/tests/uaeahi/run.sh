@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pi4000: sound of AHI's driver for UAE - uae.resource (68k, tools/bmhd/ahi.c)
 # on Musashi, with a stand-in for the kernel's HDMI feed.
-#   run.sh [uae.audio]    with the driver itself (4.4, 11.8.04) as well
+#   run.sh [uae.audio [uae-configuration]]    with the driver itself (4.4,
+#   11.8.04) and the program itself (340 bytes) as well
 # Needs gcc, m68k-linux-gnu-*, git.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

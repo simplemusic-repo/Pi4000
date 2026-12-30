@@ -236,6 +236,9 @@ The ones most people need:
   `DetectUAE` in Coffin, then takes Pi4000 for UAE. Off as shipped.
   Coffin R65 then picks the sound driver `uae.audio`. It plays on HDMI as well, in 16 bits and without
   installing anything; it cannot record. The AHI driver above has 24 bits too.
+  Game launchers made for UAE change its settings with `C:uae-configuration`. That works for the CPU's
+  speed (`cpu_speed`, `cpu_multiplier`; `cpu_speed max` goes back to the one set in F11). Other settings
+  are accepted without an effect.
 
 ### Bluetooth controllers
 

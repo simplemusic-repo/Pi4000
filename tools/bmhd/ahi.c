@@ -17,7 +17,11 @@
  * rate the screen does not take is converted. While a program plays, a timer
  * looks every 4 ms (sooner with short blocks) whether the ring has room and then raises EXTER.
  *
- * Any other name gets 0, UAE's own answer for what it does not have.
+ * "uaelib_demux" is there for C:uae-configuration (uaecfg.h). Any other name
+ * gets 0, UAE's own answer for what it does not have.
+ *
+ * Some programs, as UAE-Control, take the address of UAE's code from the resource
+ * and call it at $FF60 in there: the same as uaelib_demux, here too.
  *
  * Lives in bmhd.device's ROM module: no writable static data, everything is in
  * struct UaeAhi.
@@ -52,8 +56,11 @@ struct TimerReq { struct IORequest r; ULONG secs, micro; };
 #define TICK_MIN      700u
 #define STILL_US      200000u           /* so long without a frame read: the kernel does not play */
 
+#include "uaecfg.h"
+
 struct UaeAhi {
-    UWORD get_code[6], trap_code[6];    /* the entries in RAM */
+    UWORD get_code[6], trap_code[6], cfg_code[6];   /* the entries in RAM */
+    struct UaeCfg cfg;
     struct Ring *ring;
     ULONG frames;                       /* the ring's size */
     ULONG in_rate, out_rate, blk, blk_out, want;
@@ -73,7 +80,7 @@ struct UaeRes {                         /* as WinUAE's */
     ULONG rombase;
 };
 
-extern void uahi_get(void), uahi_trap(void), uahi_soft(void);     /* ahi_stubs.S */
+extern void uahi_get(void), uahi_trap(void), uahi_soft(void), uahi_cfg(void);     /* ahi_stubs.S */
 
 /* ---- the kernel ------------------------------------------------------------ */
 #define AGA_CTRL (*(volatile UWORD *)0xDFF1F2)
@@ -283,15 +290,14 @@ LONG uahi_call(struct UaeAhi *s, ULONG fn, const ULONG *a0, ULONG d2, ULONG d3)
     return 0;
 }
 
+static int same(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 /* uae.resource's function: the address behind a name */
 APTR uahi_getfunc(struct UaeAhi *s, const char *name)
 {
-    static const char t[] = "ahi_winuae";
     if (!name) return 0;
-    for (int i = 0; ; i++) {
-        if (name[i] != t[i]) return 0;
-        if (!t[i]) return s->trap_code;
-    }
+    if (same(name, "ahi_winuae")) return s->trap_code;
+    if (same(name, "uaelib_demux")) return s->cfg_code;
+    return 0;
 }
 
 /* ---- install ------------------------------------------------------------------ */
@@ -310,6 +316,8 @@ void uahi_install(volatile struct bmhd_shared *m)
     if (!s) return;
     entry(s->get_code, s, uahi_get);
     entry(s->trap_code, s, uahi_trap);
+    s->cfg.m = m;
+    entry(s->cfg_code, &s->cfg, uahi_cfg);
     CacheClearU();
     s->soft.is_Node.ln_Type = NT_INTERRUPT; s->soft.is_Node.ln_Name = "uae.resource";
     s->soft.is_Data = s; s->soft.is_Code = uahi_soft;
@@ -330,7 +338,7 @@ void uahi_install(volatile struct bmhd_shared *m)
     u->lib.lib_Version = 1;
     u->lib.lib_IdString = "uae.resource 1.0 (30.12.2026) Pi4000\r\n";
     u->version = 1;
-    u->rombase = 0xF00000;                              /* where UAE has it; nothing is there */
+    u->rombase = (ULONG)s->cfg_code - 0xFF60;           /* what is called at $FF60 is uaelib_demux */
     AddResource(u);
     adbg("[UAEAHI] uae.resource: uae.audio plays on HDMI\n");
 }

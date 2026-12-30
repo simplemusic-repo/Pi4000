@@ -4,7 +4,9 @@
  * driven as ahi.device does it: AllocAudio, Start, Update, Stop. This file
  * plays exec, timer.device and the kernel's HDMI feed (aga_hdmi.c: starts
  * 40 ms ahead, reads one frame for every one the screen gets).
- * Run: ./run.sh [uae.audio]
+ * "uaelib_demux" (uaecfg.h) is called with what launchers' scripts set, and by
+ * C:uae-configuration itself with its file as fourth argument.
+ * Run: ./run.sh [uae.audio [uae-configuration]]
  * SPDX-License-Identifier: MIT */
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +46,22 @@ static uint64_t under;
 static uint32_t diag; static int diag_n;
 static int32_t *out; static uint32_t nout; static double credit;
 
+static void wr(uint32_t a, uint32_t v, int n);
+/* the CPU's speed, as cpu_service() in bm_hd.c: index of F11's list */
+static int k_speed, k_saved = -1, cpu_reqs, cpu_deaf;
+static void cpu_show(void) { wr(PAGE + offsetof(struct bmhd_shared, cpu_cur), BMHD_HAS_CHIP | (uint32_t)k_speed | (k_saved >= 0 ? BMHD_CPU_SAVED : 0), 4); }
+static void cpu_kernel(uint32_t r)
+{
+    cpu_reqs++;
+    if (cpu_deaf) { for (int i = 0; i < 4; i++) mem[PAGE + offsetof(struct bmhd_shared, cpu_req) + i] = (uint8_t)(r >> (24 - 8 * i)); return; }
+    if (r == BMHD_CPU_RESTORE) { if (k_saved >= 0) k_speed = k_saved; k_saved = -1; }
+    else if (r <= 10) { if (k_saved < 0) k_saved = k_speed; k_speed = (int)r - 1; }
+    else { printf("!! cpu_req %x\n", r); fails++; }
+    cpu_show();
+}
+static void cpu_f11(int i) { k_speed = i; k_saved = -1; cpu_show(); }
+
+static char con[4096]; static int ncon;          /* what the program wrote */
 static uint32_t rd(uint32_t a, int n)
 {
     if (a == 0xDFF1EA) {
@@ -71,6 +89,7 @@ static void wr(uint32_t a, uint32_t v, int n)
         }
         return;
     }
+    if (a == PAGE + offsetof(struct bmhd_shared, cpu_req) && n == 4 && v) { cpu_kernel(v); return; }
     for (int i = n - 1; i >= 0; i--, v >>= 8) if (a + i < MEMSZ) mem[a + i] = (uint8_t)v;
 }
 unsigned int m68k_read_memory_8(unsigned int a) { return rd(a, 1); }
@@ -129,6 +148,12 @@ static int illg(int op)
         if (rd(tmr + 28, 2) != 9 || rd(tmr + 32, 4) || rd(tmr + 36, 4) < 700 || rd(tmr + 36, 4) > 4000) { printf("!! timer request wrong\n"); fails++; }
         return 1;
     }
+    if (pc == DOS - 60) { S(M68K_REG_D0, 0x1234); return 1; }          /* Output */
+    if (pc == DOS - 48) {                                              /* Write */
+        uint32_t a = R(M68K_REG_D2), n = R(M68K_REG_D3);
+        for (uint32_t i = 0; i < n && ncon < (int)sizeof con - 1; i++) con[ncon++] = (char)rd(a + i, 1);
+        con[ncon] = 0; S(M68K_REG_D0, n); return 1;
+    }
     if (pc == DOS - 906) { S(M68K_REG_D0, 0xffffffff); return 1; }     /* GetVar: not set */
     if (pc > EXEC - 1024 && pc < EXEC) {
         int lvo = (int)pc - (int)EXEC;
@@ -152,6 +177,7 @@ static int illg(int op)
         case -444: str(R(M68K_REG_A0), nm); timers_open++;                  /* OpenDevice */
             if (inter) { printf("!! OpenDevice in an interrupt\n"); fails++; }
             wr(R(M68K_REG_A1) + 20, TIMER, 4); S(M68K_REG_D0, strcmp(nm, "timer.device") ? 1 : 0); return 1;
+        case -306: S(M68K_REG_D0, 0); return 1;                             /* SetSignal: no Ctrl-C */
         case -120: disabled++; return 1;
         case -126: disabled--; return 1;
         case -636: return 1;
@@ -319,6 +345,75 @@ static void driver(const char *file)
     offer = 3;
 }
 
+/* ---- uaelib_demux ---- */
+static uint32_t demux, cfg_out, cfg_txt;
+static int32_t cfg(uint32_t index, const char *text, uint32_t len, uint32_t size)
+{
+    strcpy((char *)mem + cfg_txt, text); memset(mem + cfg_out, 0x55, 256);
+    uint32_t a[6] = { 82, index, cfg_txt, len, cfg_out, size };
+    for (int i = 0; i < 6; i++) wr(0x6f00 + 4 * i, a[i], 4);
+    return (int32_t)call("uaelib_demux", demux, R0, 1);
+}
+#define OUT ((char *)mem + cfg_out)
+static const struct { int from; const char *text; int to, back; } sets[] = {    /* F11's speed, a script's line, speed after it, and after "max" */
+    { 0, "cachesize 0 cpu_speed real cpu_multiplier 2\n", 9, 0 }, { 0, "cpu_speed real cpu_multiplier 4\n", 7, 0 },
+    { 0, "cpu_speed real cpu_multiplier 8 cycle_exact false\n", 4, 0 }, { 1, "CPU_SPEED \"Real\"  cpu_multiplier 4", 7, 1 },
+    { 0, "finegrain_cpu_speed 1024\n", 7, 0 }, { 5, "cpu_speed max cpu_multiplier 16 cycle_exact false\n", 5, 5 },
+    { 0, "ntsc false immediate_blits false\n", 0, 0 }, { 0, "cycle_exact true cpu_memory_exact true blitter_cycle_exact true\n", 0, 0 },
+    { 0, "cpu_multiplier 4\n", 0, 0 }, { 0, "cpu_speed\tnonsense", 0, 0 }, { 0, "x cpu_speed real", 0, 0 } };
+
+static void config(const char *file)
+{
+    cfg_out = alloc(256); cfg_txt = alloc(16384); demux = lookup("uaelib_demux");
+    if (!check(demux && rd(demux, 4), "uaelib_demux: an address with code")) return;
+    cpu_f11(0);
+    check(cfg(0, "", 0, 100) == 20, "a value before anything was asked: 20");
+    check(cfg(-1, "cpu_speed real\n", 15, 100) == 0 && k_speed == 9, "cpu_speed real, no multiplier yet: A500");
+    cpu_f11(5); cpu_reqs = 0;
+    check(cfg(-1, "cpu_speed real\n", 15, 100) == 0 && k_speed == 5 && !cpu_reqs, "... but a slower speed from F11 stays");
+    for (unsigned i = 0; i < sizeof sets / sizeof *sets; i++) {
+        char t[160]; cpu_f11(sets[i].from);
+        int32_t e = cfg(-1, sets[i].text, strlen(sets[i].text), 1000); int to = k_speed;
+        cfg(-1, "cachesize 16384 cpu_speed max\n", 30, 1000);
+        snprintf(t, sizeof t, "%.*s: speed %d, max: %d", (int)strcspn(sets[i].text, "\n"), sets[i].text, to, k_speed);
+        check(!e && to == sets[i].to && k_speed == sets[i].back && OUT[0] == 0, t);
+    }
+    cpu_f11(7);
+    check(cfg(-1, "cpu_speed\n", 10, 100) == -1 && !OUT[0] && cfg(0, "", 0, 100) == -1 && !strcmp(OUT, "real") && cfg(1, "", 0, 100) == 0 && !OUT[0], "cpu_speed asked: real, once");
+    check(cfg(-1, "cachesize", 0, 100) == -1 && cfg(0, "", 0, 4) == -1 && !strcmp(OUT, "163") && OUT[4] == 0x55, "cachesize: 16384, no longer than the buffer");
+    check(cfg(-1, "cpu_spee", 8, 100) == -1 && cfg(0, "", 0, 100) == 10 && !OUT[0], "an unknown option: 10");
+    check(cfg(-1, "cpu*", 4, 100) == -1 && cfg(0, "", 0, 100) == -1 && !strcmp(OUT, "cpu_speed=real") && cfg(1, "", 0, 100) == -1 && !strcmp(OUT, "cpu_multiplier=4") && cfg(2, "", 0, 100) == 0, "cpu*: a list");
+    check(cfg(-1, "\n", 1, 100) == -1 && cfg(2, "", 0, 100) == -1 && !strcmp(OUT, "cachesize=16384") && cfg(3, "", 0, 100) == 0, "no option: all of them");
+    char lng[12000]; memset(lng, 'a', sizeof lng); lng[11999] = 0;
+    check(cfg(-1, lng, 11999, 100) == 10 && cfg(-1, lng, 9000, 100) == -1 && cfg(0, "", 0, 100) == 10 && cfg(-1, "cpu_speed", 9, 40000) == 0, "too long: refused, nothing overwritten");
+    cfg(-1, "cpu_speed", 9, 100); wr(0x6f00 + 4, 0, 4); wr(0x6f00 + 16, 0, 4); check(call("no buffer", demux, R0, 1) == 0, "no buffer: 0");
+    wr(0x6f00, 3, 4); check(call("another function", demux, R0, 1) == 0, "another function's number: 0");
+    cpu_f11(0); cpu_deaf = 1; check(cfg(-1, "cpu_speed real cpu_multiplier 4", 31, 100) == 0 && !rd(PAGE + offsetof(struct bmhd_shared, cpu_req), 4), "the kernel does not answer: goes on, no request left"); cpu_deaf = 0;
+    if (!file) { printf("--  uae-configuration itself: not run (give its file)\n"); return; }
+    static uint8_t f[4096]; FILE *h = fopen(file, "rb");
+    if (!h) { check(0, "uae-configuration opened"); return; }
+    fread(f, 1, sizeof f, h); fclose(h);
+    /* two hunks: code, and memory without contents; one relocation, to the second */
+    uint32_t len = G(0x20) * 4, o = 0x24 + len + 4, bss = alloc(G(0x18) * 4 + 8), code = alloc(len);
+    if (G(0) != 0x3f3 || G(0x1c) != 0x3e9 || G(o - 4) != 0x3ec || G(o) != 1 || G(o + 4) != 1) { check(0, "uae-configuration: not the program this bench knows"); return; }
+    memcpy(mem + code, f + 0x24, len); wr(code + G(o + 8), rd(code + G(o + 8), 4) + bss, 4);
+    static const struct { int from; const char *arg; int to, rc; const char *says; } run[] = {
+        { 0, "cachesize 0 cpu_speed real cpu_multiplier 2\n", 9, 0, "" }, { 0, "cpu_speed real cpu_multiplier 4\n", 7, 0, "" }, { 3, "cpu_speed max\n", 3, 0, "" },
+        { 0, "ntsc true\n", 0, 0, "" }, { 0, "cachesize\n", 0, 0, "16384\n" }, { 7, "cpu_speed\n", 7, 0, "real\n" }, { 0, "gfx_width\n", 0, 10, "" },
+        { 0, "\n", 0, 0, "cpu_speed=max\ncpu_multiplier=0\ncachesize=16384\n" } };
+    for (unsigned i = 0; i < sizeof run / sizeof *run; i++) {
+        char t[160]; uint32_t r[16]; memcpy(r, R0, sizeof r);
+        strcpy((char *)mem + cfg_txt, run[i].arg); r[0] = strlen(run[i].arg); r[8] = cfg_txt;
+        cpu_f11(run[i].from); ncon = 0; con[0] = 0;
+        uint32_t sp = 0x7000 - 0x100; for (int k = 0; k < 15; k++) S(ids[k], r[k]);
+        sp -= 4; wr(sp, STOPPC, 4); S(M68K_REG_A7, sp); S(M68K_REG_PC, code); done = 0;
+        for (int k = 0; k < 2000 && !done; k++) m68k_execute(100000);
+        int rc = (int)R(M68K_REG_D0);
+        snprintf(t, sizeof t, "uae-configuration %.*s: %d, speed %d", (int)strlen(run[i].arg) - 1, run[i].arg, rc, k_speed);
+        if (!check(done && rc == run[i].rc && k_speed == run[i].to && !strcmp(con, run[i].says) && R(M68K_REG_A7) == 0x7000 - 0x100, t)) printf("    wrote: \"%s\"\n", con);
+    }
+}
+
 int main(int argc, char **argv)
 {
     mem = calloc(1, MEMSZ); out = malloc(4000000 * 4);
@@ -335,7 +430,11 @@ int main(int argc, char **argv)
     install(ins);
     if (!check(resource != 0, "Compatibility UAE: uae.resource is there")) return 1;
     char nm[40]; str(rd(resource + 10, 4), nm); check(!strcmp(nm, "uae.resource") && rd(resource + 8, 1) == 8, "its name and type");
-    check(!lookup("uaelib_demux") && !lookup("ahi_v2") && !lookup("ahi_winua") && !lookup("ahi_winuae2") && !lookup(""), "other names: 0, not there");
+    check(!lookup("ahi_v2") && !lookup("ahi_winua") && !lookup("ahi_winuae2") && !lookup(""), "other names: 0, not there");
+    uint32_t rom = rd(resource + 42, 4) + 0xFF60;   /* UAE-Control: uae_rombase + $FF60, 0 = version, 1 = configuration */
+    wr(0x6f00, 1, 4); wr(0x6f04, HEAP + 0x100000, 4);
+    check(rom >= HEAP && rom < MEMSZ && rd(rom, 4) && call("rombase + $FF60", rom, R0, 1) == 0 && rom == lookup("uaelib_demux"), "rombase + $FF60: uaelib_demux, 0 for what it does not know");
+    config(argc > 4 ? argv[4] : NULL);
     trap = lookup("ahi_winuae");
     check(trap && rd(trap, 4) != 0, "ahi_winuae: an address with code (the driver looks at its first long)");
 
