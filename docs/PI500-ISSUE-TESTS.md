@@ -246,7 +246,7 @@ overwrites the log, so **copy it after every test**. Use copies of hard disk fil
 | **T3** Use an HDF | base for the others | Workbench 3.1 | Choose it as DH0, Save. Partition, format, install, restart from it. Copy a large file and compare it |
 | **T4** Folder drive | 4 | T3's system as files | Copy it to `amiga/hdd/Workbench`, choose as DH0, start. Create, rename and delete a file |
 | **T5** CD | 11, 12 (last comments) | An `.iso` and a `.cue`/`.bin` | Choose the folder `cd-rom` as a drive, run CD-ROM-Install. Insert a disc in F11, Drives, CD0; read files; change it |
-| **T6** RTG | 1, 16 | T3 with Picasso96, card `uaegfx` | 16 bit, then 32 bit, then 16 again; look at the colours and the pointer. Press Print at 1920x1080 in 32 bit. 8 bit is known to be missing |
+| **T6** RTG | 1, 16 | T3 with Picasso96, card `uaegfx` | 16 bit, then 32 bit, then 16 again; look at the colours and the pointer. Press Print at 1920x1080 in 32 bit. 8 bit works since 2026-12-30 |
 | **T7** State of the Art | 6 | Demo as ADF, or WHDLoad | CPU speed "full". Watch it all, screenshots of any fault |
 | **T8** CPU speed | 7 | Jim Power, or SysInfo | F11, System, CPU speed: full, 68020 14 MHz, 68000 7 MHz while running. Save, restart |
 | **T9** Volume | 8 | Anything with music | F11, Sound: 100, 50, 10 %, mute, 100. Set 50 % (100 % is the default and proves nothing), Save, switch off and on |

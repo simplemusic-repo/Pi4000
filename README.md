@@ -361,7 +361,7 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 | HDMI sound | Works (48 kHz stereo); longest logged run so far: 32 minutes |
 | Hard disks (`.hdf`), folder drives | Work: new disks made in the menu, Workbench 3.1 starts from a disk and from a folder |
 | CD drive (`.iso`, `.cue`/`.bin`) | Works, also changing the disc while running; audio tracks are played since v1.68 (not tested on real hardware yet) |
-| RTG (Picasso96) | Works in 16 and 32 bit, up to 1920x1080; 8-bit modes are still missing |
+| RTG (Picasso96) | Works in 8, 16 and 32 bit, up to 1920x1080 |
 | Built-in keyboard, USB mouse, menus | Works |
 | USB hubs, plugging in later, USB sound cards | Not tested yet |
 | HDMI output (720p, 1080p …) in the menu | No effect: the Pi 500's firmware chooses the resolution |

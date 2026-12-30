@@ -18,7 +18,11 @@ extern int aga_loop_stop;    /* bring-up: limit what the chipset loop does */   
 #define AGA_WATCHDOG_SEC 5
 
 #define BM_XHCI_DMA_SIZE (2u << 20)  /* Pi 4 USB (bm_xhci.c): rings and contexts, right after AGA_FB_RESERVE */
+#ifdef AGA_PI5
+#define AGA_FB_RESERVE  (30u << 20)  /* as below, and two 9 MB buffers for 8-bit RTG (pi500_rtg8.h) */
+#else
 #define AGA_FB_RESERVE  (12u << 20)  /* three output frames + scan/crop scratch + two menu buffers (4 MB on) + HDMI audio */
+#endif
 /* its last 256 KB: the HDMI audio ring and its DMA control block (aga_hdmi.c;
    184 KB at 192 kHz on a Pi 3, 1.114 - 64 KB before); uncached and
    identity-mapped like the rest, so the DMA sees what core 3 writes */

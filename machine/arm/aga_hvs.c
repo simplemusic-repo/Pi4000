@@ -6095,6 +6095,12 @@ void aga_video_request_rtg_return(void)
 #define FMT_RGB565   4
 #define FMT_RGB555   2
 #define ORDER_XRGB   2
+#ifdef AGA_PI5
+#define P5_RTG8_FRESH(a, n) arm_dcache_invalidate((uintptr_t)(a), (n))
+#include "pi500_rtg8.h"
+#define RTG8_BUF_OFF   0xB00000u
+#define RTG8_BUF_BYTES 0x900000u                    /* 1920 x 1200 in 32 bit */
+#endif
 static int rtg_shown;                /* the last list built was the RTG screen */
 static uint32_t rtg_said;            /* what the log last heard, to say it once */
 
@@ -6113,7 +6119,9 @@ static int rtg_format(uint32_t f, uint32_t *ctl, uint32_t *bpp)
     case 9:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(hvs_gen == 4 ? 3 : ORDER_ARGB); *bpp = 4; return 1;  /* B8G8R8A8 */
     case 4:  *ctl = CTL_FORMAT(FMT_RGB565) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G6B5PC */
     case 5:  *ctl = CTL_FORMAT(FMT_RGB555) | CTL_PIXEL_ORDER(ORDER_XRGB); *bpp = 2; return 1;            /* R5G5B5PC */
-#ifndef AGA_PI5     /* this HVS' palette words: open, docs/PI500.md */
+#ifdef AGA_PI5     /* this HVS' palette words: open, docs/PI500.md - shown as format 6, made by rtg_present */
+    case 1:  *ctl = CTL_FORMAT(FMT_RGBA8888) | CTL_PIXEL_ORDER(ORDER_BGRA); *bpp = 1; return 1;
+#else
     case 1:  *ctl = CTL_FORMAT(13) | CTL_PIXEL_ORDER(3); *bpp = 1; return 1;     /* CLUT: palette, order 3 = 8 bpp */
 #endif
     default: return 0;
@@ -6148,6 +6156,10 @@ static void rtg_log(const char *what, uint32_t a, uint32_t b, uint32_t c)
 #define CUR_BUF_BYTES  0x40000u                     /* 256 x 256 ARGB */
 _Static_assert(OSD_BUF_OFF + 2u * OSD_BUF_BYTES <= CUR_BUF_OFF, "the pointer buffers would overlap the menu's");
 _Static_assert(CUR_BUF_OFF + 2u * CUR_BUF_BYTES <= AGA_HDMI_AUDIO_OFF, "the pointer buffers would reach the HDMI sound ring");
+#ifdef AGA_PI5
+_Static_assert(CUR_BUF_OFF + 2u * CUR_BUF_BYTES <= RTG8_BUF_OFF, "the 8-bit RTG buffers would overlap the pointer's");
+_Static_assert(RTG8_BUF_OFF + 2u * RTG8_BUF_BYTES <= AGA_HDMI_AUDIO_OFF, "the 8-bit RTG buffers would reach the HDMI sound ring");
+#endif
 static int cur_pl_on, cur_pl_buf;
 static uint32_t cur_pl_x, cur_pl_y, cur_pl_w, cur_pl_h, cur_pl_pitch, cur_key;
 
@@ -6392,6 +6404,13 @@ static int rtg_present(void)
     int fmt_ok = rtg_format(fmt, &ctlf, &bpp);
     int ok = on && fmt_ok && w >= 16 && h >= 16 && w <= 4095 && h <= 4095 && bpr >= w * bpp &&
              addr >= r->vram && (uint64_t)addr + (uint64_t)(h - 1) * bpr + (uint64_t)w * bpp <= (uint64_t)r->vram + r->vram_size;
+#ifdef AGA_PI5
+    if (fmt == 1) {
+        extern uintptr_t vid_base;
+        extern uint32_t vid_memory;
+        if (!p5_rtg8_fits(w, h, RTG8_BUF_BYTES) || !p5_rtg8_inside(w, h, bpr, addr, vid_base, (uint64_t)vid_memory << 20)) ok = 0;
+    }
+#endif
     uint32_t say = ok ? (w << 16) ^ (h << 4) ^ fmt ^ 0x80000000u : (on ? 2u + (fmt_ok ? 0u : 4u) : 1u);
     if (say != rtg_said) {
         rtg_said = say;
@@ -6412,6 +6431,7 @@ static int rtg_present(void)
         frf_boot_splash_done();
     }
     if (!dl_borrowed) dl_borrow();
+#ifndef AGA_PI5
     if (fmt == 1) {   /* 8 bit: the 256 colours into the dlist RAM when they changed */
         static uint32_t pal_seq = ~0u, pal_at;
         volatile struct bmhd_shared *pg = (volatile struct bmhd_shared *)((uintptr_t)r - __builtin_offsetof(struct bmhd_shared, rtg));
@@ -6421,12 +6441,40 @@ static int rtg_present(void)
             pal_seq = sq; pal_at = RTG_PAL_WORD;
         }
     }
+#endif
     uint32_t live = reg_rd(REG_DISPLIST1);
     if (live != LIST_A && live != LIST_B) saved_list = live;
     /* the last list asked for not latched yet: keep it a frame longer */
     if (!(cur_list && live == cur_list && reg_rd(REG_DISPLACT1) != cur_list)) {
         osd_plane_update();
         uint32_t block = (cur_list == LIST_A) ? LIST_B : LIST_A;
+#ifdef AGA_PI5
+        if (fmt == 1) {   /* into the buffer the last list does not show; its list is latched by now */
+            static uint32_t buf;
+            volatile struct bmhd_shared *pg = (volatile struct bmhd_shared *)((uintptr_t)r - __builtin_offsetof(struct bmhd_shared, rtg));
+            buf ^= 1u;
+            uint32_t off = RTG8_BUF_OFF + buf * RTG8_BUF_BYTES;
+            static struct p5_rtg8_buf done[2];
+            static uint32_t frames, lines, us, worst, told;
+            uint32_t pal[256];
+            uint64_t t0, t1, hz;
+            __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t0));
+            p5_rtg8_palette(pal, pg->clut, &r->clut_seq);
+            /* read through the kernel's cached 1:1 map (start.c): see pi500_rtg8.h */
+            lines += p5_rtg8_convert(&done[buf], fb_va + off, (const uint8_t *)(0xffffff9000000000ull + addr), w, h, bpr, pal);
+            __asm__ volatile("dsb sy; isb; mrs %0, cntvct_el0" : "=r"(t1) :: "memory");
+            __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+            uint32_t took = (uint32_t)((t1 - t0) * 1000000u / hz);
+            us += took;
+            if (took > worst) worst = took;
+            if (++frames == 500u) {
+                if (told < 5u) { told++; rtg_log("[RTG] 8 bit, 500 frames: us a frame, worst, lines a frame", us / frames, worst, lines / frames); }
+                frames = lines = us = worst = 0;
+            }
+            addr = (uint32_t)(fb_phys + off);
+            bpr = p5_rtg8_pitch(w);
+        }
+#endif
         rtg_build(block, addr, w, h, bpr, ctlf);
         reg_wr(REG_DISPLIST1, block);
         cur_list = block;
