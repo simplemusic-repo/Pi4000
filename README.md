@@ -184,6 +184,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   the Amiga from (Beta, v2.05)
   ([docs/USB-STICK.md](docs/USB-STICK.md)). Memory lost at Amiga resets on the
   Pi 3 mended by gheydon (v2.05)
+- **USB ports for the Amiga** (Beta, Pi 3B): chosen ports, and the Pi 3B's network
+  socket, belong to a USB stack on the Amiga ([docs/USB-AMIGA.md](docs/USB-AMIGA.md))
 - **Atari joysticks on the GPIO pins** (v1.57, Pi 4/400, by
   mcgurk): one or two Commodore/Atari joysticks through a BMC64-style adapter,
   switched on with `gpiojoy=1` or `gpiojoy=2` in `bm-amiga.ini`; the second
