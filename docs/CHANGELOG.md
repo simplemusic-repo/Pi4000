@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Next version
+
+- **Pi 3 USB: cancelled and long transfers.** A cancelled transfer now gives its channel and its buffer back at once; before, the channel could stay taken, and there are eight. Writes of more than one packet to a slow device behind a hub send every packet; before, only the first went out and the rest was reported as sent. Test: `tests/test_pi3_cancel.c`.
+
 ## v2.06
 
 - **The Amiga's sound on a Bluetooth speaker (Beta)** (Pi 3, Zero 2 W, 4 and 400; by galp49893-dot, [#100](https://github.com/simplemusic-repo/Pi4000/pull/100)). **F11 → Bluetooth → Search speakers** finds and pairs one, **Speaker** connects and disconnects it; it is kept next to the controllers, and may come back by itself after a restart. Paula only for now: no AHI, CD music or floppy sounds. Tried on a Pi 4 and a Pi 400 with one speaker (EDIFIER R1700BT); controllers at the same time and the Pi 3 are not tried yet. To make it possible, everything for the radio now leaves through a buffer, so nobody waits for it. [How to](https://github.com/simplemusic-repo/Pi4000/blob/main/docs/SETUP.md#a-bluetooth-speaker-beta-v206).

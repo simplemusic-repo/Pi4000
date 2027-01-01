@@ -78,6 +78,10 @@ for src in tests/*.c; do
         test_v171_padrows|test_v176_padprof|test_v177_quick|test_v179_kbjoy|test_long_names|test_lang_cfg|test_configs)                                                      # its bm-amiga.ini side too
             sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections -DROOT=\"$PWD\"" ;;
+        test_pi3_cancel)                                                        # the Pi 3's real controller driver, its registers a piece of memory
+            U=machine/Emu68/third_party/tinyusb/src
+            sed 's/\([a-z0-9]*->[^ ]*hcint\)  *= \(.*\);/w1c(\&\1, \2);/' $U/portable/synopsys/dwc2/hcd_dwc2.c > "$T/hcd_dwc2_host.c"
+            extra="-DFRF_USB_TINYUSB=1 -I$T -Imachine/Emu68/src/frf_usb/tinyusb -I$U -I$U/portable/synopsys/dwc2" ;;
         test_v181_copskip|test_v181_copblit|test_v182_blitbeam|test_v186_planes) extra="-DFRF_VIRTUAL_AGA=1 $CORE" ;;
         test_bt_pi500)                                                          # the same as the Pi 500 kernel has it, its UART a piece of memory
             sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/pi500_btuart.h > "$T/pi500_btuart.h"

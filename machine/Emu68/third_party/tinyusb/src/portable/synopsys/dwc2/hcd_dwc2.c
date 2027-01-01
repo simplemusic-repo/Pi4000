@@ -76,7 +76,8 @@ typedef struct {
     uint32_t aborting        : 1; // periodic DMA channel is waiting for its automatic halt
     uint32_t periodic_phase  : 1; // periodic transfer phase is established
     uint32_t xfer_pending    : 1; // periodic transfer waiting for its service interval
-    // uint32_t : 4;
+    uint32_t paused          : 1; // Pi4000: a bulk transfer without a channel, see frf_hcd_pause()
+    // uint32_t : 3;
   };
 
   uint32_t uframe_countdown; // micro-frame count down to transfer for periodic, only need 19-bit
@@ -84,6 +85,7 @@ typedef struct {
   uint8_t* buffer;
   uint16_t buflen;
   uint16_t periodic_frame; // frame/microframe number of the last scheduled periodic transaction
+  uint16_t paused_bytes;   // Pi4000: what the paused transfer had moved
 } hcd_endpoint_t;
 
 // Additional info for each channel when it is active
@@ -103,6 +105,7 @@ typedef struct {
   uint16_t fifo_bytes;     // bytes written/read from/to FIFO (may not be transferred on USB bus).
   uint8_t  retry_disabled; // 1: channel was disabled to throttle a split retry (NAK in / XactErr out); re-arm on its halt
   volatile bool aborting;  // periodic DMA abort waiting for the channel's automatic halt
+  volatile bool frf_pause;   // Pi4000: to give the channel back at the next safe moment, see frf_hcd_pause()
   volatile bool frf_restart; // Pi4000: aborted by the keyboard watchdog - report FAILED once it halts
 } hcd_xfer_t;
 
@@ -778,6 +781,22 @@ bool hcd_edpt_close(uint8_t rhport, uint8_t daddr, uint8_t ep_addr) {
   return true;
 }
 
+// Pi4000: packets a channel is programmed with. A split transaction carries one, and its end is reported as the end of
+// the transfer: an OUT transfer goes out packet by packet, see channel_split_out_more(). Programmed for all of them,
+// only the first one was sent, and the rest was reported as sent too. (As in later versions of TinyUSB.)
+static bool edpt_split_out(const hcd_endpoint_t* edpt) {
+#ifdef FRF_USB_TINYUSB
+  return edpt->hcsplt_bm.split_en && edpt->hcchar_bm.ep_dir == TUSB_DIR_OUT &&
+         edpt->hcchar_bm.ep_type != HCCHAR_EPTYPE_ISOCHRONOUS;
+#else
+  (void) edpt;
+  return false;
+#endif
+}
+static uint16_t channel_packet_count(const hcd_endpoint_t* edpt, uint16_t ep_size) {
+  return edpt_split_out(edpt) ? 1 : cal_packet_count(edpt->buflen, ep_size);
+}
+
 // clean up channel after part of transfer is done but the whole urb is not complete
 static void channel_xfer_out_wrapup(dwc2_regs_t* dwc2, uint8_t ch_id) {
   hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
@@ -797,7 +816,7 @@ static void channel_xfer_out_wrapup(dwc2_regs_t* dwc2, uint8_t ch_id) {
    * transfer was halted before its normal completion.
    */
   const uint16_t remain_packets = hctsiz.packet_count;
-  const uint16_t total_packets = cal_packet_count(edpt->buflen, hcchar.ep_size);
+  const uint16_t total_packets = channel_packet_count(edpt, hcchar.ep_size);
   const uint16_t actual_bytes = (total_packets - remain_packets) * hcchar.ep_size;
 
   xfer->fifo_bytes = 0;
@@ -829,11 +848,11 @@ static bool channel_xfer_start(dwc2_regs_t* dwc2, uint8_t ch_id, bool defer_peri
   channel->hcchar = (edpt->hcchar & ~HCCHAR_CHENA);
 
   // hctsiz: zero length packet still count as 1
-  const uint16_t packet_count = cal_packet_count(edpt->buflen, hcchar_bm->ep_size);
+  const uint16_t packet_count = channel_packet_count(edpt, hcchar_bm->ep_size);
   dwc2_channel_tsize_t hctsiz = {.value = 0};
   hctsiz.pid = edpt->next_pid; // next PID is set in transfer complete interrupt
   hctsiz.packet_count = packet_count;
-  hctsiz.xfer_size = edpt->buflen;
+  hctsiz.xfer_size = edpt_split_out(edpt) ? tu_min16(edpt->buflen, hcchar_bm->ep_size) : edpt->buflen;
   if (edpt->next_do_ping && edpt->speed == TUSB_SPEED_HIGH &&
      edpt->next_pid != HCTSIZ_PID_SETUP && hcchar_bm->ep_dir == TUSB_DIR_OUT) {
     hctsiz.do_ping = 1;
@@ -1001,6 +1020,7 @@ bool hcd_edpt_xfer(uint8_t rhport, uint8_t dev_addr, uint8_t ep_addr, uint8_t * 
   TU_VERIFY(ep_id < CFG_TUH_DWC2_ENDPOINT_MAX);
   hcd_endpoint_t *edpt = &_hcd_data.edpt[ep_id];
   TU_VERIFY(edpt->closing == 0 && edpt->aborting == 0); // skip if endpoint is closing or aborting
+  TU_VERIFY(edpt->paused == 0);
 
   edpt->buffer = buffer;
   edpt->buflen = buflen;
@@ -1033,6 +1053,151 @@ bool hcd_edpt_xfer(uint8_t rhport, uint8_t dev_addr, uint8_t ep_addr, uint8_t * 
   return edpt_xfer_kickoff(dwc2, ep_id);
 }
 
+#ifdef FRF_USB_TINYUSB
+// Pi4000: stop the channel of a cancelled bulk or control transfer (DMA) and take it back before the caller gets its
+// buffer back. Only asking for the halt was not enough: the halt was then taken for one without a cause, an IN
+// transfer was started again into a buffer that was no longer ours, and an OUT transfer kept its channel for good
+// (there are eight). A halt takes microseconds. Should one not come, the transfer stays marked: the interrupt
+// handler takes the channel back later, and until then hcd_edpt_xfer() refuses the endpoint.
+// frf_hcd_cancelled: how many bytes had been moved.
+uint32_t frf_hcd_cancelled;
+static uint8_t channel_of(uint8_t ep_id) {
+  uint8_t ch_id = 0;
+  while (ch_id < DWC2_CHANNEL_COUNT_MAX && !(_hcd_data.xfer[ch_id].allocated && _hcd_data.xfer[ch_id].ep_id == ep_id)) ch_id++;
+  return ch_id;
+}
+static uint32_t channel_moved(dwc2_regs_t* dwc2, uint8_t ep_id, uint8_t ch_id) {
+  const hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  const dwc2_channel_tsize_t hctsiz = {.value = dwc2->channel[ch_id].hctsiz};
+  const uint16_t size = edpt->hcchar_bm.ep_size;
+  const uint16_t packets = channel_packet_count(edpt, size);
+  uint32_t moved; // since the channel was started
+  if (edpt->hcchar_bm.ep_dir == TUSB_DIR_IN) {
+    moved = edpt->buflen > hctsiz.xfer_size ? (uint32_t) (edpt->buflen - hctsiz.xfer_size) : 0u;
+  } else { // OUT: only packets count
+    moved = packets > hctsiz.packet_count ? (uint32_t) (packets - hctsiz.packet_count) * size : 0u;
+    if (moved > edpt->buflen) moved = edpt->buflen;
+  }
+  return (uint32_t) _hcd_data.xfer[ch_id].xferred_bytes + moved;
+}
+// Pi4000: how many bytes a transfer under way has moved so far, 0: there is none (DMA)
+uint32_t frf_hcd_moved(uint8_t daddr, uint8_t ep_addr) {
+  uint32_t moved = 0;
+  const uint8_t ep_id = edpt_find_opened(daddr, tu_edpt_number(ep_addr), tu_edpt_dir(ep_addr), false);
+  if (ep_id >= CFG_TUH_DWC2_ENDPOINT_MAX) return 0;
+  hcd_int_disable(0); // the interrupt handler changes several of these together
+  const uint8_t ch_id = channel_of(ep_id);
+  if (_hcd_data.edpt[ep_id].paused) moved = _hcd_data.edpt[ep_id].paused_bytes;
+  else if (ch_id < DWC2_CHANNEL_COUNT_MAX) moved = channel_moved(DWC2_REG(0), ep_id, ch_id);
+  hcd_int_enable(0);
+  return moved;
+}
+
+// Pi4000: a bulk transfer that waits for its device keeps a channel, and there are eight. It can give the channel back
+// and go on later where it was; for the USB stack it runs all the time. Unlike a cancelled one it loses nothing: behind
+// a hub it stops only after a NAK, when the hub has no packet of it. One that ends meanwhile is reported as ever.
+// frf_hcd_pause, to be called again and again: 1 it is paused, 0 not yet, or it has ended.
+// frf_hcd_resume: 1 it runs, 0 no channel is free, -1 there is nothing paused. (DMA only)
+int frf_hcd_pause(uint8_t daddr, uint8_t ep_addr) {
+  dwc2_regs_t* dwc2 = DWC2_REG(0);
+  const uint8_t ep_id = edpt_find_opened(daddr, tu_edpt_number(ep_addr), tu_edpt_dir(ep_addr), false);
+  if (ep_id >= CFG_TUH_DWC2_ENDPOINT_MAX) return 0;
+  const hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  hcd_int_disable(0);
+  const uint8_t ch_id = channel_of(ep_id);
+  if (!edpt->paused && ch_id < DWC2_CHANNEL_COUNT_MAX && edpt->hcchar_bm.ep_type == HCCHAR_EPTYPE_BULK) {
+    hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+    dwc2_channel_t* channel = &dwc2->channel[ch_id];
+    if (!xfer->frf_pause && !xfer->aborting && !xfer->closing) {
+      if (edpt->hcsplt_bm.split_en) {
+        xfer->frf_pause = true; // the interrupt handler waits for the NAK
+      } else if (channel->hcchar & HCCHAR_CHENA) { // else its interrupt is still to be handled
+        xfer->frf_pause = true;
+        channel_disable(dwc2, channel);
+      }
+    }
+  }
+  const int paused = edpt->paused;
+  hcd_int_enable(0);
+  return paused;
+}
+int frf_hcd_resume(uint8_t daddr, uint8_t ep_addr) {
+  dwc2_regs_t* dwc2 = DWC2_REG(0);
+  const uint8_t ep_id = edpt_find_opened(daddr, tu_edpt_number(ep_addr), tu_edpt_dir(ep_addr), false);
+  if (ep_id >= CFG_TUH_DWC2_ENDPOINT_MAX) return -1;
+  hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  if (!edpt->paused || edpt->closing) return -1;
+  hcd_int_disable(0);
+  const uint8_t ch_id = channel_alloc(dwc2);
+  if (ch_id < DWC2_CHANNEL_COUNT_MAX) {
+    hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+    xfer->ep_id = ep_id;
+    xfer->result = XFER_RESULT_INVALID;
+    xfer->xferred_bytes = edpt->paused_bytes;
+    edpt->paused = 0;
+    channel_xfer_start(dwc2, ch_id, true);
+  }
+  hcd_int_enable(0);
+  return ch_id < DWC2_CHANNEL_COUNT_MAX;
+}
+// The channel has halted and is to be given back. False: not now, the halt has another cause to be handled
+static bool channel_pause(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hcint) {
+  hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+  hcd_endpoint_t* edpt = &_hcd_data.edpt[xfer->ep_id];
+  dwc2_channel_t* channel = &dwc2->channel[ch_id];
+  const bool in = edpt->hcchar_bm.ep_dir == TUSB_DIR_IN;
+  const bool split = edpt->hcsplt_bm.split_en;
+  if (!split) xfer->frf_pause = false; // the halt that was asked for: used up, should it not do
+  if (hcint & (HCINT_XFER_COMPLETE | HCINT_STALL | HCINT_BABBLE_ERR | HCINT_XACT_ERR | HCINT_DATATOGGLE_ERR)) return false;
+  if (split && !(in ? xfer->retry_disabled : !!(hcint & HCINT_NAK))) return false; // IN: the halt after a NAK
+
+  const dwc2_channel_tsize_t hctsiz = {.value = channel->hctsiz};
+  const uint32_t moved = channel_moved(dwc2, xfer->ep_id, ch_id);
+  const uint16_t now = (uint16_t) (moved - xfer->xferred_bytes); // since the buffer was last moved on
+  edpt->next_pid = hctsiz.pid;
+  if (in && now) hcd_dcache_invalidate(edpt->buffer, now);
+  edpt->buffer += now;
+  edpt->buflen -= now;
+  edpt->paused_bytes = (uint16_t) moved;
+  edpt->paused = 1;
+  channel->hcintmsk = 0;
+  channel_dealloc(dwc2, ch_id);
+  return true;
+}
+
+static void channel_cancel(dwc2_regs_t* dwc2, uint8_t ep_id) {
+  hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
+  if (edpt->paused) { // has no channel
+    edpt->paused = 0;
+    frf_hcd_cancelled = edpt->paused_bytes;
+    return;
+  }
+  const uint8_t ch_id = channel_of(ep_id);
+  if (ch_id == DWC2_CHANNEL_COUNT_MAX) return; // nothing under way
+  hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+  dwc2_channel_t* channel = &dwc2->channel[ch_id];
+
+  if (channel->hcchar & HCCHAR_CHENA) {
+    const bool asked = xfer->retry_disabled || (xfer->frf_pause && !edpt->hcsplt_bm.split_en);
+    if (!asked) channel_disable(dwc2, channel); // else its halt is already asked for
+    const uint32_t start = tusb_time_millis_api();
+    while (channel->hcchar & HCCHAR_CHENA) {
+      if ((uint32_t)(tusb_time_millis_api() - start) >= 2u) {
+        edpt->aborting = 1;
+        xfer->aborting = true;
+        return;
+      }
+    }
+  }
+  const dwc2_channel_tsize_t hctsiz = {.value = channel->hctsiz};
+  edpt->next_pid = hctsiz.pid; // fewer packets may have gone through than asked for
+  frf_hcd_cancelled = channel_moved(dwc2, ep_id, ch_id);
+  channel->hcintmsk = 0;
+  channel->hcint = 0xFFFFFFFFU;
+  channel_dealloc(dwc2, ch_id);
+}
+#endif
+
 // Abort a queued transfer. Note: it can only abort transfer that has not been started
 // Return true if a queued transfer is aborted, false if there is no transfer to abort
 bool hcd_edpt_abort_xfer(uint8_t rhport, uint8_t dev_addr, uint8_t ep_addr) {
@@ -1044,6 +1209,9 @@ bool hcd_edpt_abort_xfer(uint8_t rhport, uint8_t dev_addr, uint8_t ep_addr) {
   hcd_endpoint_t* edpt = &_hcd_data.edpt[ep_id];
 
   hcd_int_disable(rhport);
+#ifdef FRF_USB_TINYUSB
+  frf_hcd_cancelled = 0;
+#endif
 
   const bool xfer_pending = edpt->xfer_pending;
   if (xfer_pending) {
@@ -1068,6 +1236,14 @@ bool hcd_edpt_abort_xfer(uint8_t rhport, uint8_t dev_addr, uint8_t ep_addr) {
       return true;
     }
   }
+
+#ifdef FRF_USB_TINYUSB
+  if (dma_host_enabled(dwc2)) {
+    channel_cancel(dwc2, ep_id);
+    hcd_int_enable(rhport);
+    return true;
+  }
+#endif
 
   hcd_int_enable(rhport);
 
@@ -1481,6 +1657,7 @@ static bool handle_channel_out_slave(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t 
 #if CFG_TUH_DWC2_DMA_ENABLE
 #ifdef FRF_USB_TINYUSB
 void frf_hcd_unhandled_halt(uint32_t hcint);
+uint16_t frf_hcd_babble;
 #endif
 static bool handle_channel_in_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hcint) {
   hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
@@ -1516,6 +1693,9 @@ static bool handle_channel_in_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hci
         xfer->result = XFER_RESULT_STALLED;
       } else if (hcint & HCINT_BABBLE_ERR) {
         xfer->result = XFER_RESULT_FAILED;
+#ifdef FRF_USB_TINYUSB
+        frf_hcd_babble = (uint16_t) (hcchar.dev_addr << 8 | hcchar.ep_num | TUSB_DIR_IN_MASK); // Pi4000: too much data, not a bad line
+#endif
       } else if (hcsplt.split_en && remain_packets && actual_len == hcchar.ep_size) {
         // Split can only complete 1 transaction (up to 1 packet) at a time, schedule more
         is_done = false;
@@ -1686,6 +1866,24 @@ int frf_hcd_ep_kick(uint8_t daddr, uint8_t ep_addr) {
 }
 #endif
 
+#ifdef FRF_USB_TINYUSB
+// Pi4000: a packet of a split OUT transfer has arrived. True: there is more, the next one is on its way
+static bool channel_split_out_more(dwc2_regs_t* dwc2, uint8_t ch_id) {
+  hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
+  hcd_endpoint_t* edpt = &_hcd_data.edpt[xfer->ep_id];
+  const uint16_t size = edpt->hcchar_bm.ep_size;
+  if (!edpt_split_out(edpt) || edpt->buflen <= size) return false;
+  const dwc2_channel_tsize_t hctsiz = {.value = dwc2->channel[ch_id].hctsiz};
+  edpt->next_pid = hctsiz.pid; // toggled by the core; a control request's data does not start with DATA1 again
+  xfer->xferred_bytes += size;
+  xfer->err_count = 0;
+  edpt->buffer += size;
+  edpt->buflen -= size;
+  channel_xfer_start(dwc2, ch_id, false);
+  return true;
+}
+#endif
+
 static bool handle_channel_out_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hcint) {
   hcd_xfer_t* xfer = &_hcd_data.xfer[ch_id];
   dwc2_channel_t* channel = &dwc2->channel[ch_id];
@@ -1703,6 +1901,9 @@ static bool handle_channel_out_dma(dwc2_regs_t* dwc2, uint8_t ch_id, uint32_t hc
       xfer->retry_disabled = 0;
       channel_xfer_start(dwc2, ch_id, false);
     } else if (hcint & (HCINT_XFER_COMPLETE | HCINT_STALL)) {
+#ifdef FRF_USB_TINYUSB
+      if ((hcint & HCINT_XFER_COMPLETE) && channel_split_out_more(dwc2, ch_id)) return false;
+#endif
       is_done = true;
       xfer->err_count = 0;
       if (hcint & HCINT_XFER_COMPLETE) {
@@ -1833,6 +2034,10 @@ static void handle_channel_irq(uint8_t rhport, bool in_isr) {
         continue;
       }
 
+#ifdef FRF_USB_TINYUSB
+      if (is_dma && xfer->frf_pause && (hcint & HCINT_HALTED) && channel_pause(dwc2, ch_id, hcint)) continue;
+#endif
+
       bool is_done = false;
       if (is_dma) {
         #if CFG_TUH_DWC2_DMA_ENABLE
@@ -1843,9 +2048,10 @@ static void handle_channel_irq(uint8_t rhport, bool in_isr) {
            * Invalidate the actual CPU buffer, never dereference HCDMA as a
            * virtual pointer (previous DMA upstream code assumes identity). */
           uint8_t *cpu_buffer=_hcd_data.edpt[xfer->ep_id].buffer;
+          const uint16_t before = xfer->xferred_bytes; // these lie before cpu_buffer
           is_done = handle_channel_in_dma(dwc2, ch_id, hcint);
-          if (is_done && cpu_buffer && xfer->xferred_bytes)
-            hcd_dcache_invalidate(cpu_buffer,xfer->xferred_bytes);
+          if (cpu_buffer && xfer->xferred_bytes > before)
+            hcd_dcache_invalidate(cpu_buffer, (uint32_t) (xfer->xferred_bytes - before));
         }
         #endif
       } else {
