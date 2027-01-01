@@ -106,6 +106,9 @@ for src in tests/*.c; do
         test_fakeid)                                                            # the real frf_fakeid.c
             sed '/^#include </d' machine/Emu68/src/boards/frf_fakeid.c > "$T/frf_fakeid_host.c"
             extra="-I$T" ;;
+        test_um_board)                                                          # the real frf_usb_mass_board.c, as in the Pi 3 kernel
+            sed '/^#include <\(boards\|tlsf\|mmu\|A64\|support\).h>/d; s/__asm__ volatile(/ASMSTUB(/' machine/Emu68/src/frf_usb/frf_usb_mass_board.c > "$T/frf_usb_mass_board_host.c"
+            extra="-DFRF_USB_TINYUSB=1 -DASMSTUB(...)=((void)0) -I$T" ;;
         test_v185_lecrypt) extra="-Imachine/arm machine/arm/bm_crypto.c" ;;
         test_p256sig) extra="-Imachine/arm machine/arm/bm_crypto.c" ;;
         test_v184_waitnet)                                                      # the real bm_anet.c

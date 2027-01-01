@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Dedicated Zorro-II 64 KiB I/O board, product 0x69. Not Fast RAM.
- * Board mapping deliberately allocates a single uncached page that CPU1
- * and the emulated 68k can both access. Do not share USPi pointers.
+ * Board mapping deliberately allocates uncached memory that CPU1 and the
+ * emulated 68k can both access. Do not share USPi pointers.
  */
 #include <stdint.h>
 #include <string.h>
@@ -31,7 +31,24 @@ static const uint16_t um_rom[32] = {
 
 static void frf_um_board_map(struct ExpansionBoard *board)
 {
-    void *mem=tlsf_malloc_aligned(tlsf,FRF_UM_BOARD_BYTES,FRF_UM_BOARD_BYTES);
+    /* Pi4000: at every Amiga reset. Two blocks in turn, not a new one each time
+       (64 KB a reset that never came back) and not the same one: CPU1 may be in
+       the middle of writing to the block from before the reset. It takes
+       frf_um_host anew for each piece of work and never waits for USB with it,
+       so after a whole further start nobody uses the older block any more. */
+    static void *mine[2];
+    static int turn;
+    const int next=turn^1;
+#ifndef FRF_USB_TINYUSB
+    /* USPi reads straight into the block and waits for the stick: one still
+       busy after a whole further start is given up. (TinyUSB has a buffer of
+       its own, and a block left BUSY by the reset is just old.) */
+    if (mine[next] && ((struct frf_um_shared *)mine[next])->state==FRF_UM_BUSY)
+        mine[next]=0;
+#endif
+    const int fresh=!mine[next];
+    void *mem=fresh ? tlsf_malloc_aligned(tlsf,FRF_UM_BOARD_BYTES,FRF_UM_BOARD_BYTES)
+                    : mine[next];
     if (!mem) {
         kprintf("[USBMASS] No memory for virtual board\n");
         return;
@@ -39,13 +56,18 @@ static void frf_um_board_map(struct ExpansionBoard *board)
     uintptr_t phys=mmu_virt2phys((uintptr_t)mem);
     if (phys==(uintptr_t)-1) {
         kprintf("[USBMASS] No physical translation\n");
+        if (fresh) tlsf_free(tlsf,mem);
         return;
     }
     /* The two aliases must be uncached; do not leave one cacheable.
      * Entire board is a single shared cache-coherent I/O mailbox. */
-    arm_flush_cache((uintptr_t)mem,FRF_UM_BOARD_BYTES);
-    mmu_map(phys,(uintptr_t)mem,FRF_UM_BOARD_BYTES,
-            MMU_ACCESS|MMU_ISHARE|MMU_ATTR_UNCACHED,0);
+    if (fresh) {
+        arm_flush_cache((uintptr_t)mem,FRF_UM_BOARD_BYTES);
+        mmu_map(phys,(uintptr_t)mem,FRF_UM_BOARD_BYTES,
+                MMU_ACCESS|MMU_ISHARE|MMU_ATTR_UNCACHED,0);
+        mine[next]=mem;
+    }
+    turn=next;  /* only now: after an error the block in use must not be next */
     mmu_map(phys,board->map_base,FRF_UM_BOARD_BYTES,
             MMU_ACCESS|MMU_ISHARE|MMU_ALLOW_EL0|MMU_ATTR_UNCACHED,0);
     __asm__ volatile("dsb ish; isb" ::: "memory");
