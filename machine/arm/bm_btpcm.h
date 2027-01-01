@@ -3,7 +3,7 @@
  * Both sides run on the Pi's own clock, but the Amiga's may follow the display:
  * the ring's level trims the step by at most 0.5 %, so it never runs over or dry.
  * SPDX-License-Identifier: GPL-2.0-only */
-enum { PCM_RING = 4096, PCM_TARGET = 640,     /* 23 ms at 27.9 kHz; core 3 brings 64 at a time */
+enum { PCM_RING = 4096, PCM_TARGET = 448,     /* 16 ms at 27.9 kHz; core 3 brings 64 at a time */
        PCM_MOST = 2560 };
 static int16_t pcm_ring[PCM_RING][2];
 static volatile uint32_t pcm_w, pcm_r, pcm_rate, pcm_lost;
@@ -12,7 +12,7 @@ static volatile int pcm_on;
 static struct {
     int primed; uint32_t ph; int32_t h[4][2];
     int32_t level;                    /* smoothed, .6 */
-    uint32_t dry, over;
+    uint32_t dry, over, least;        /* least: what was left at worst */
 } pcm;
 
 /* core 3, with every block of the mix (aga_audio.c) */
@@ -31,7 +31,7 @@ void bm_bt_audio_feed(const int16_t *lr, int frames, uint32_t rate, int32_t gain
 static void pcm_start(void)
 {
     __atomic_store_n(&pcm_r, __atomic_load_n(&pcm_w, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
-    memset(&pcm, 0, sizeof pcm); pcm_lost = 0;
+    memset(&pcm, 0, sizeof pcm); pcm_lost = 0; pcm.least = PCM_RING;
     __atomic_store_n(&pcm_on, 1, __ATOMIC_RELEASE);
 }
 static void pcm_stop(void) { __atomic_store_n(&pcm_on, 0, __ATOMIC_RELEASE); }
@@ -52,6 +52,7 @@ static void pcm_take(int16_t *o, int n)
     if (!pcm.primed && w - r >= PCM_TARGET) { pcm.primed = 1; pcm.level = (int32_t)(w - r) << 6; }
     uint32_t step = 0;
     if (pcm.primed) {
+        if (w - r < pcm.least) pcm.least = w - r;
         pcm.level += (((int32_t)(w - r) << 6) - pcm.level) / 64;
         int32_t ppm = ((pcm.level >> 6) - PCM_TARGET) * 20;
         if (ppm > 5000) ppm = 5000;

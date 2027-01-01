@@ -2,6 +2,7 @@
  * Real bm_bt.c with a made-up radio, as in test_v183_btpair.c.
  * SPDX-License-Identifier: GPL-2.0-only */
 #define ABM_BT_TONE 0        /* signaling only; the stream has test_bt_audio_stream.c */
+#define ABM_BT_TAKE_CALLS 0  /* calls it was not armed for have test_bt_audio_call.c */
 #include <stdint.h>
 static uint64_t now_ms(void);
 static int tx(const uint8_t *b, int n);

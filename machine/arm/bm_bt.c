@@ -158,6 +158,14 @@ static lkey_t audio_key;
 static int audio_key_valid, audio_key_saved;
 enum { AP_NONE, AP_CONNECT, AP_AUTH, AP_ENCRYPT, AP_CLOSE, AP_PROBE, AP_LISTEN };
 enum { AUDIO_ACL_LISTEN_MS = 3000 };
+/* ABM-BT 0.1.0: the saved speaker calls by itself after the Pi was restarted
+   under it. Take that call, never place one unasked: who plays on a speaker
+   that several devices share is up to the speaker and its owner. */
+#ifndef ABM_BT_TAKE_CALLS
+#define ABM_BT_TAKE_CALLS 1
+#endif
+static int audio_off;                 /* switched off in the menu: no calls either, until on again */
+static int audio_calls;               /* calls taken that led to nothing yet: three at most */
 
 #include "bm_btpad.h"
 /* The Pi 500 takes one controller at a time. Two of them, each with its own
@@ -179,6 +187,8 @@ typedef struct {
     uint8_t  audio, audio_phase, audio_have_key;
     uint64_t audio_t;
     uint8_t  audio_pending_key[16], audio_key_type;
+    struct { uint8_t id; uint16_t psm, scid; } early[2];   /* channels it asked for before the link was encrypted */
+    uint8_t  early_n;
     uint8_t  audio_crossed;           /* it called while we were paging it: one failure is expected */
     int      acl_out;                 /* ACL packets in the radio, not reported as sent yet */
     uint16_t ctl_l, ctl_r, int_l, int_r;   /* local / remote CIDs */
@@ -1198,6 +1208,7 @@ static void next_name_request(void);
 #include "bm_btle.h"
 
 static void audio_probe_rx(conn_t *c, uint16_t cid, const uint8_t *p, int n);
+static int audio_early(conn_t *c, const uint8_t *p, int n);
 
 /* one whole L2CAP packet: length, channel, data */
 static void on_l2cap(conn_t *c, const uint8_t *q)
@@ -1225,7 +1236,7 @@ static void on_l2cap(conn_t *c, const uint8_t *q)
     }
     if (c->audio) {
         if (c->audio_phase == AP_PROBE) audio_probe_rx(c, cid, p, len);
-        else if (cid == 1 && c->audio_phase != AP_CLOSE) on_signal(c, p, len);
+        else if (cid == 1 && c->audio_phase != AP_CLOSE && !audio_early(c, p, len)) on_signal(c, p, len);
         return;
     }
     if (cid && cid == c->sdp_l) sdp_data(c, p, len);
@@ -1438,6 +1449,21 @@ static void audio_finish(conn_t *c)
         audio_close(c, 1);                               /* pairing-only action (0.0.3) */
     }
 }
+/* A speaker that called us may open SDP or AVDTP before we are through with
+   authentication: ask it to wait, av_start answers. */
+static int audio_early(conn_t *c, const uint8_t *p, int n)
+{
+    if (av.owner != c || (c->audio_phase != AP_AUTH && c->audio_phase != AP_ENCRYPT)) return 0;
+    if (n != 8 || p[0] != 2 || p[2] != 4 || p[3] || c->early_n >= 2) return 0;
+    unsigned psm = p[4] | p[5] << 8;
+    if (psm != 1 && psm != 0x19) return 0;
+    unsigned i = c->early_n++;
+    c->early[i].id = p[1]; c->early[i].psm = (uint16_t)psm; c->early[i].scid = (uint16_t)(p[6] | p[7] << 8);
+    uint8_t r[8] = { 0, 0, p[6], p[7], 1, 0, 1, 0 };          /* pending: authentication */
+    sig_send(c, 0x03, p[1], r, 8);
+    kprintf("[BT] audio L2CAP: PSM %04x before encryption, asked to wait\n", psm);
+    return 1;
+}
 static void audio_page_saved(conn_t *c)
 {
     /* No incoming ACL arrived during the explicit menu-armed window.
@@ -1600,6 +1626,17 @@ static void on_event(const uint8_t *e, int n)
            attempts fail (0b, 0f). Our page then ends with 0b, which is
            ignored once. Never accept unpaired audio, or route it to HID. */
         if (key_find(a) == &audio_key || (existing && existing->audio) || (p[7] & 0x1f) == 0x04) {
+            if (ABM_BT_TAKE_CALLS && bm_bt_enable && p[9] == 1 && key_find(a) == &audio_key &&
+                !existing && !av.owner && !audio_off && audio_calls < 3 && !scanning &&
+                (existing = conn_new(a)) != NULL) {
+                audio_calls++;
+                memset(&av, 0, sizeof av); av.owner = existing;
+                existing->audio = 1; existing->audio_phase = AP_LISTEN;
+                audio_link_state = BT_LINK_CONNECTING;
+                audio_result_set(a, BT_AUDIO_BUSY);
+                kprintf("[BT] audio: the saved speaker calls by itself\n");
+                say("Audio verbindet", "audio connecting", -1);
+            }
             if (bm_bt_enable && p[9] == 1 && key_find(a) == &audio_key &&
                 existing && existing == av.owner && existing->audio &&
                 (existing->audio_phase == AP_LISTEN ||
@@ -1770,6 +1807,9 @@ static void on_event(const uint8_t *e, int n)
                     audio_key_valid = audio_key_saved = 0; keys_dirty = 1;
                     memset(&audio_key, 0, sizeof audio_key);
                     c->auth_retried = 1; c->audio_have_key = 0; c->audio_t = now_ms();
+                    auth_start(c);
+                } else if ((p[0] == 0x23 || p[0] == 0x2a) && !c->auth_retried) {
+                    c->auth_retried = 1;                     /* both asked at once: again, after it */
                     auth_start(c);
                 } else audio_close(c, 0);
             } else {
@@ -2215,9 +2255,11 @@ static void audio_pair_request(int i)
 static void audio_link_request(void)
 {
     if (av.owner && av.owner->used && av.owner->audio) {
+        audio_off = 1;
         if (av.owner->audio_phase != AP_CLOSE) audio_close(av.owner, 1);
         return;
     }
+    audio_off = 0; audio_calls = 0;
     if (!audio_key_valid || scanning || name_busy) return;
     /* Do not race an earlier pairing/page or evict a live controller. */
     for (int i = 0; i < MAXCONN; i++) if (conns[i].used &&

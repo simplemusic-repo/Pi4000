@@ -12,7 +12,7 @@
 #include "bm_btpcm.h"
 static struct sbc_enc av_enc;
 enum { AV_START_DELAY_MS = 300, AV_START_WAIT_MS = 5000,
-       AV_LEAD_MS = 60,               /* the speaker is kept this far ahead */
+       AV_LEAD_MS = 40,               /* the speaker is kept this far ahead */
        AV_LATE_SAMPLES = 8820,        /* 200 ms behind: skip instead of a burst */
        AV_CREDITS_KEPT = 2,           /* for signaling and controllers */
        AV_RTP_LEN = 13 };             /* RTP 12 + SBC payload header 1 */
@@ -47,7 +47,7 @@ static void av_stream_begin(conn_t *c)
     av.media.state=AVM_STREAMING; av.media.hold=0;
     av.media.t0=av.media.said=now_ms(); av.media.sent=0; av.media.pos=0;
     av.media.packets=av.media.skipped=0; av.media.low=acl_credits;
-    av.media.enc_us=0;
+    av.media.enc_us=0; av.media.last=now_ms(); av.media.gap=0;
     memset(&av_enc,0,sizeof av_enc);
     if (!ABM_BT_TEST_TONE) pcm_start();
     kprintf("[BT] AVDTP media: STREAMING, %s to %s, bitpool %d\n",
@@ -78,6 +78,8 @@ static void av_media_pump(conn_t *c)
     if (nf<1) { av_fail(c,"media MTU too small"); return; }
     unsigned step=(unsigned)nf*TONE_FRAME_SAMPLES;
     if (acl_credits<av.media.low) av.media.low=acl_credits;
+    if (t-av.media.last>av.media.gap) av.media.gap=(uint32_t)(t-av.media.last);
+    av.media.last=t;
     if (due>av.media.sent+AV_LATE_SAMPLES) {
         uint64_t k=(due-av.media.sent)/step;
         av.media.sent+=k*step; av.media.skipped+=(uint32_t)k;
@@ -104,13 +106,14 @@ static void av_media_pump(conn_t *c)
         av.media.seq++; av.media.packets++;
         av.media.sent+=step; av.media.pos=(av.media.pos+(unsigned)nf)%TONE_FRAMES;
     }
-    if (t-av.media.said>=5000) {
+    if (t-av.media.said>=(t-av.media.t0<30000?5000u:30000u)) {       /* the log keeps 16 KB of Bluetooth */
         av.media.said=t;
         kprintf("[BT] media: %u packets, %u skipped, credits low=%d now=%d, tx blocked %u\n",
                 av.media.packets,av.media.skipped,av.media.low,acl_credits,tx_fail);
         if (!ABM_BT_TEST_TONE) {
-            kprintf("[BT] media: Paula %u Hz, ring %d of %d, dry %u, over %u, lost %u, packet made in %u us at most\n",
-                    pcm_rate,(int)(pcm.level>>6),PCM_TARGET,pcm.dry,pcm.over,pcm_lost,av.media.enc_us);
+            kprintf("[BT] media: Paula %u Hz, ring %d of %d (least %u), dry %u, over %u, lost %u, packet %u us, longest wait %u ms\n",
+                    pcm_rate,(int)(pcm.level>>6),PCM_TARGET,pcm.least,pcm.dry,pcm.over,pcm_lost,av.media.enc_us,av.media.gap);
+            pcm.least=PCM_RING; av.media.gap=0;
             av.media.enc_us=0;
         }
         av.media.low=acl_credits;

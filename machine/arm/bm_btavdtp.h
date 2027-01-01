@@ -22,6 +22,8 @@ static struct {
         uint32_t pos, packets, skipped;
         uint64_t t0, sent, said;     /* start, samples sent since, last note in the log */
         int low;                     /* fewest credits seen */
+        uint64_t last;               /* when the stream was served last, and the longest wait */
+        uint32_t gap;
         uint32_t enc_us;             /* the longest a packet took to make */
     } media;
     /* The peer's SDP server channel is independent of our AVDTP channel
@@ -119,12 +121,19 @@ static void av_open(conn_t *c, uint16_t psm)
     if (av_sig(c, 2, av.conn_id, d, 4))
         kprintf("[BT] audio L2CAP: opening PSM %04x\n", psm);
 }
+static void av_incoming(conn_t *c, uint8_t id, uint16_t psm, uint16_t rc);
 static void av_start(conn_t *c)
 {
     c->audio_phase = AP_PROBE;
     kprintf("[BT] AVDTP: local diagnostic SBC Source SEID %u, %s\n",
             AV_LOCAL_SEID, ABM_BT_DIRECT_AVDTP ? "direct active connection" : "SDP first");
-    av_open(c, ABM_BT_DIRECT_AVDTP ? 0x19 : 1);
+    int asked = 0;
+    for (int i = 0; i < c->early_n; i++) asked |= c->early[i].psm == 0x19;
+    if (asked) { av_phase(c, AV_SIG_WAIT); audio_link_state = BT_LINK_AVDTP; }   /* it opens the channel: one is enough */
+    else av_open(c, ABM_BT_DIRECT_AVDTP ? 0x19 : 1);
+    for (int i = 0; i < c->early_n && c->audio_phase == AP_PROBE; i++)
+        av_incoming(c, c->early[i].id, c->early[i].psm, c->early[i].scid);
+    c->early_n = 0;
 }
 static void av_config(conn_t *c)
 {
@@ -284,6 +293,7 @@ static void av_caps(conn_t *c, const uint8_t *p, int n)
     memcpy(av.sbc, sbc, 4);
     av_phase(c, AV_READY);
     audio_link_state = BT_LINK_READY;
+    audio_calls = 0;
     kprintf("[BT] AVDTP: SBC sink SEID %u caps %02x %02x bitpool %u..%u\n",
             av.seid, sbc[0], sbc[1], sbc[2], sbc[3]);
     say("SBC bereit (kein Stream)", "SBC ready (no stream)", -1);
