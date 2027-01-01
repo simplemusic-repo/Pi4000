@@ -19,6 +19,8 @@
 #define CFG_TUH_MIDI 4
 #define CFG_TUH_MIDI_STREAM_API 0
 #define CFG_TUH_MSC_MAXLUN 1
+/* Pi4000: transfers with a callback, for the Amiga's devices (frf_usb_relay.c) */
+#define CFG_TUH_API_EDPT_XFER 1
 /* 2W_Amiga: a USB sound card (frf_tinyusb_audio.c). One device, UAC 1 and 2.
  * The stream FIFO holds ~11 ms at 44.1 kHz 16-bit stereo. */
 #define CFG_TUH_AUDIO 1

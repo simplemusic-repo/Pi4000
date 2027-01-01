@@ -36,6 +36,7 @@ typedef struct {
 
   uint8_t poll_failed_count; // consecutive failed status-change interrupt polls
   uint8_t recover_port;      // last status read by the recovery: 0 = hub, 1..bNbrPorts = port
+  bool held;                 // Pi4000: a port is being reset, see frf_hub_hold()
 } hub_interface_t;
 
 typedef struct {
@@ -246,6 +247,7 @@ bool hub_edpt_status_xfer(uint8_t daddr) {
   hub_epbuf_t* p_epbuf = get_hub_epbuf(daddr);
 
   TU_VERIFY(p_hub->ep_in != 0); // closed
+  p_hub->held = false;
   TU_VERIFY(usbh_edpt_claim(daddr, p_hub->ep_in));
   if (!usbh_edpt_xfer(daddr, p_hub->ep_in, p_epbuf->status_change, 1)) {
     usbh_edpt_release(daddr, p_hub->ep_in);
@@ -344,6 +346,16 @@ enum {
 
 static void process_new_status(tuh_xfer_t* xfer);
 
+// Pi4000: usbh.c is about to reset a port with a device in it. The hub reports that as a change, and the enumeration
+// wants to read and clear it itself, so until the next hub_edpt_status_xfer() what the hub reports is left alone: it
+// reports it again. False: a report is being dealt with right now.
+bool frf_hub_hold(uint8_t daddr) {
+  hub_interface_t* p_hub = get_hub_itf(daddr);
+  TU_VERIFY(p_hub->ep_in != 0 && usbh_edpt_busy(daddr, p_hub->ep_in));
+  p_hub->held = true;
+  return true;
+}
+
 // callback as response of interrupt endpoint polling
 bool hub_xfer_cb(uint8_t daddr, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes) {
   (void) xferred_bytes;
@@ -351,6 +363,9 @@ bool hub_xfer_cb(uint8_t daddr, uint8_t ep_addr, xfer_result_t result, uint32_t 
 
   bool processed = false; // true if new status is processed
   hub_interface_t* p_hub = get_hub_itf(daddr);
+  if (p_hub->held) {
+    return true;
+  }
 
   if (result == XFER_RESULT_SUCCESS) {
     p_hub->poll_failed_count = 0;

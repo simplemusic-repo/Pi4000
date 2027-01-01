@@ -4,6 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## Next version
 
+- **USB ports and the Pi 3's network chip for the Amiga (Beta): the kernel's part** (Pi 3 Model B). `usbamiga=` in `amiga/dat/bm-amiga.ini` names USB sockets that Pi4000 leaves alone, for example `usbamiga=eth,1,2,3`; `eth` is the Pi 3B's own Ethernet chip, which hangs on USB. Off unless it is set, and then nothing changes. One socket always stays with Pi4000, for a keyboard. What is plugged into the others is for a USB stack on the Amiga, by way of memory it shares with the kernel; that needs the Amiga driver `pi4000usb.device`. After an Amiga reset the ports of the devices that were in use are reset, as on a real controller. No sound cards or webcams (isochronous transfers). Not on other models: there the setting does nothing. Tests: `tests/test_usbown.c`, `tests/test_usbrelay.c`, `tests/test_pi3_usbown.c`.
 - **Pi 3 USB: cancelled and long transfers.** A cancelled transfer now gives its channel and its buffer back at once; before, the channel could stay taken, and there are eight. Writes of more than one packet to a slow device behind a hub send every packet; before, only the first went out and the rest was reported as sent. Test: `tests/test_pi3_cancel.c`.
 
 ## v2.06

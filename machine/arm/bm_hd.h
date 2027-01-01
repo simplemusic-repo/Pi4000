@@ -218,7 +218,7 @@ struct bmhd_shared {
     uint32_t native;        /* BM_NAT_ABI (bm_native.h) */
     uint32_t card_lo;       /* v1.99: the 68k code of uaegfx.card (rtg.c), start and end: the CPU */
     uint32_t card_hi;       /* speed brake leaves it out, a graphics card draws at its own speed  */
-    uint8_t  pad[0x200 - 0x1fc];
+    uint32_t usbpass;       /* where the Amiga finds struct usbp_shared (bm_usbpass.h), 0: no USB sockets for it */
     uint8_t  data[BMHD_BUF];                         /* 0x200 */
     uint32_t clut[256];                              /* RTG 8 bit: 0x00RRGGBB (68k SetColorArray) */
     struct bmhd_cursor cursor;                       /* RTG: the hardware mouse sprite (v1.21) */

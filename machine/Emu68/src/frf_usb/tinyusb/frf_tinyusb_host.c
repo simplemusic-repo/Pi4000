@@ -15,6 +15,8 @@
 #include "bm_kbd.h"
 #include "../frf_r22_input_diag.h"
 #include "frf_r23_keyboard_guard.h"
+#include "frf_usb_own.h"
+#include "frf_usb_relay.h"
 
 #include "host/hcd.h"
 #include "class/hid/hid_host.h"
@@ -432,6 +434,7 @@ void tuh_mount_cb(uint8_t daddr)
 }
 void tuh_umount_cb(uint8_t daddr)
 {
+    frf_usb_own_gone(daddr);   /* Pi4000: one held for the Amiga */
     frf_post_native_usb_device_event(daddr,0u,0u,0u);
     kprintf("[FRF-TINYUSB] device removed address=%u\\n",daddr);
 }
@@ -827,6 +830,10 @@ void frf_tinyusb_host_main(void)
     /* Dump actual Synopsys ID and GHWCFG2 before changing the core. */
     frf_post_native_usb_stage(2,0,pi3_dwc2_read(0x040u),
                                pi3_dwc2_read(0x048u));
+    {   /* Pi4000: the Amiga's sockets, before the first device is found */
+        extern uint32_t frf_get_board_revision(void);
+        frf_usb_own_start(frf_get_board_revision());
+    }
     /* Core selection and VBUS request were already done on CPU1 above. */
     const tusb_rhport_init_t pi3_host={.role=TUSB_ROLE_HOST,.speed=TUSB_SPEED_HIGH};
     int ok=tuh_rhport_init(0,&pi3_host);
@@ -917,6 +924,7 @@ void frf_tinyusb_host_main(void)
         }
         hcd_int_handler(0,false);
         tuh_task_ext(0,false);
+        frf_usb_relay_service();   /* Pi4000: the Amiga's devices; its queue has to be empty */
         frf_tinyusb_xpad_task(); /* vendor class Xbox controllers, CPU1 only */
         frf_tinyusb_pad_retry_task(); /* RC9-style initial HID pad retry */
         {   /* 2W_Amiga: a USB sound card (frf_tinyusb_audio.c) */
@@ -1104,7 +1112,7 @@ void frf_tinyusb_host_main(void)
                 frf_post_native_usb_stage(5,-1,0u,root_attach_attempts);
             }
         }
-        if(connected && frf_usb_enumerations==0 &&
+        if(connected && frf_usb_enumerations==0 && !frf_usb_own_found() &&
            (uint32_t)(now-last_rescan)>=6000u &&
            root_attach_attempts<4u) {
             last_rescan=now;

@@ -11,6 +11,7 @@
 #include "bm_chip_speed.h"
 #include "bm_hd.h"
 #include "bm_native.h"
+extern uint32_t bm_usb_pass_map(uint32_t map_base, uint32_t off) __attribute__((weak));     /* Pi 3, usbamiga= */
 extern void bm_native_reset(void) __attribute__((weak));    /* the tests on the PC have none */
 #include "bm_fat.h"
 #include "bm_sd.h"
@@ -375,6 +376,7 @@ uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
         s->reserved[0] = (bm_cd_auto ? BMHD_OPT_CD0 : 0u) | (bm_boot_fakeid == 1 ? BMHD_OPT_UAE : 0u); }
     bm_anet_attach(&s->net);             /* v1.43 */
     if (bm_native_reset) { bm_native_reset(); s->native = BM_NAT_ABI; }
+    if (bm_usb_pass_map) s->usbpass = bm_usb_pass_map(map_base, 0x500000u);
     {   /* RTG: the card memory Emu68 set aside (vc4-mem), for uaegfx.card */
         extern uintptr_t vid_base;
         extern uint32_t vid_memory;

@@ -58,6 +58,12 @@ TU_ATTR_WEAK bool tuh_enum_descriptor_configuration_cb(uint8_t daddr, uint8_t cf
   return true;
 }
 
+// Pi4000: is a new device kept for the Amiga? 0: no, 1: yes, 2: drop it (frf_usb_own.h)
+TU_ATTR_WEAK int frf_usb_hold(uint8_t daddr, uint8_t device_class) {
+  (void) daddr; (void) device_class;
+  return 0;
+}
+
 TU_ATTR_WEAK void tuh_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr) {
   (void) rhport; (void) eventid; (void) in_isr;
 }
@@ -928,6 +934,41 @@ static void control_xfer_sync_complete(tuh_xfer_t* xfer) {
 }
 
 // TODO timeout_ms is not supported yet
+#ifdef FRF_USB_TINYUSB
+// Pi4000: does a control transfer started now run at once? One in the queue cannot be cancelled (frf_usb_relay.c)
+bool frf_usbh_control_idle(void) {
+  return _usbh_data.ctrl_xfer_info.stage == CONTROL_STAGE_IDLE;
+}
+
+// Pi4000: is a device being reset and asked who it is, or waiting for that?
+bool frf_usbh_enumerating(void) {
+  return _usbh_data.enumerating_daddr != TUSB_INDEX_INVALID_8 || !osal_queue_empty(_usbh_daq);
+}
+
+// Pi4000: resets the port a device is in. To TinyUSB it is unplugged and plugged in again, its address may change.
+// 1: started, over when frf_usbh_enumerating() says no after the next tuh_task_ext(). 0: not now. -1: not possible
+int frf_usbh_port_reset(uint8_t daddr) {
+  extern bool frf_hub_hold(uint8_t hub_addr); // hub.c
+  const usbh_device_t* dev = get_device(daddr);
+  if (dev == NULL || !dev->connected || !is_hub_addr(dev->bus_info.hub_addr)) {
+    return -1;
+  }
+  if (frf_usbh_enumerating() || !osal_queue_empty(_usbh_q) || !frf_hub_hold(dev->bus_info.hub_addr)) {
+    return 0;
+  }
+  const hcd_event_t event = {
+    .rhport     = dev->bus_info.rhport,
+    .event_id   = HCD_EVENT_DEVICE_ATTACH,
+    .connection = { .hub_addr = dev->bus_info.hub_addr, .hub_port = dev->bus_info.hub_port }
+  };
+  if (!queue_event(&event, false)) {
+    (void) hub_edpt_status_xfer(event.connection.hub_addr); // it is still waiting: only ends the hold
+    return 0;
+  }
+  return 1;
+}
+#endif
+
 bool tuh_control_xfer (tuh_xfer_t* xfer) {
   const uint8_t daddr = xfer->daddr;
   TU_VERIFY(daddr <= TOTAL_DEVICES && xfer->ep_addr == 0 && xfer->setup); // EP0 with setup packet
@@ -2053,6 +2094,21 @@ static void process_enumeration(tuh_xfer_t *xfer) {
       memcpy(&dev->desc_device, (const uint8_t*) desc_device + offsetof(tusb_desc_device_t, bcdUSB), sizeof(desc_device_noheader_t));
 
       tuh_enum_descriptor_device_cb(daddr, desc_device); // callback
+
+      // Pi4000: a device for the Amiga stays as it is now - addressed, not configured, without a class driver
+      const int hold = frf_usb_hold(daddr, dev->desc_device.bDeviceClass);
+      if (hold != 0) {
+        const bool keep = hold == 1;
+        enum_full_complete(keep);
+  #if CFG_TUH_HUB
+        // enum_full_complete() asks the hub for its next status only after a failure
+        if (keep && dev0_bus->hub_addr != 0) {
+          hub_edpt_status_xfer(dev0_bus->hub_addr);
+        }
+  #endif
+        break;
+      }
+
       is_enum_failed = !tuh_descriptor_get_string_langid(daddr, _usbh_epbuf.ctrl, 2,
                                                          process_enumeration, ENUM_GET_STRING_LANGUAGE_ID);
       break;

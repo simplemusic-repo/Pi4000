@@ -75,9 +75,14 @@ for src in tests/*.c; do
         test_many_drives)                                                        # the real menu (bm_cfg.c) and drives (bm_hd.c)
             for f in bm_cfg bm_hd; do sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/$f.c > "$T/${f}_host.c"; done
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections $T/bm_hd_host.c" ;;
-        test_v171_padrows|test_v176_padprof|test_v177_quick|test_v179_kbjoy|test_long_names|test_lang_cfg|test_configs)                                                      # its bm-amiga.ini side too
+        test_v171_padrows|test_v176_padprof|test_v177_quick|test_v179_kbjoy|test_long_names|test_usbown|test_lang_cfg|test_configs)                                                      # its bm-amiga.ini side too
             sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -Imachine/arm -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections -DROOT=\"$PWD\"" ;;
+        test_pi3_usbown)                                                        # the Pi 3's real USB stack, its controller, hubs and devices made up
+            U=machine/Emu68/third_party/tinyusb/src; F=machine/Emu68/src/frf_usb/tinyusb
+            echo "_Bool frf_tusb_cdc_wanted(unsigned short vid, unsigned short pid) { return 1; }" > "$T/stub.c"   # takes every serial device it is shown
+            extra="$T/stub.c -DFRF_USB_TINYUSB=1 -I$F -I$U $F/frf_usb_own.c $F/frf_usb_relay.c $U/tusb.c $U/common/tusb_fifo.c $U/host/usbh.c $U/host/hub.c
+                   $U/class/hid/hid_host.c $U/class/msc/msc_host.c $U/class/midi/midi_host.c $U/class/audio/audio_host.c $U/class/cdc/cdc_host.c" ;;
         test_pi3_cancel)                                                        # the Pi 3's real controller driver, its registers a piece of memory
             U=machine/Emu68/third_party/tinyusb/src
             sed 's/\([a-z0-9]*->[^ ]*hcint\)  *= \(.*\);/w1c(\&\1, \2);/' $U/portable/synopsys/dwc2/hcd_dwc2.c > "$T/hcd_dwc2_host.c"
