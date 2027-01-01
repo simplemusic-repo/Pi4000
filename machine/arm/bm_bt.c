@@ -27,6 +27,7 @@
 #include <string.h>
 #include <support.h>
 #include "bm_fat.h"
+#include "bm_btaudio.h"
 extern int bm_sys_dir(void), bm_dat_dir(void);
 
 #define PERI        0xf2000000ul            /* Emu68 mapping of the peripherals */
@@ -46,6 +47,7 @@ extern int bm_sys_dir(void), bm_dat_dir(void);
 #define FR_BUSY 0x08u
 #define FR_RXFE 0x10u
 #define FR_TXFF 0x20u
+#define FR_TXFE 0x80u
 
 #define BT_ON_GPIO 128u                     /* firmware expander line 0 */
 #ifdef AGA_PI5
@@ -88,6 +90,13 @@ static uint64_t now_ms(void)
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
     return f ? c * 1000ull / f : c;
 }
+static uint64_t now_us(void)
+{
+    uint64_t c = 0, f = 1000000;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(c));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    return c * 1000ull / (f / 1000u);
+}
 static void spin_us(uint32_t us)
 {
     uint64_t c0, c, f;
@@ -123,10 +132,14 @@ typedef struct {
     char     name[32];
     int8_t   rssi;
     uint8_t  le, atype;               /* v1.85: found over Bluetooth LE; the kind of its address */
+    uint8_t  audio_result;            /* BT_AUDIO_* (only for Audio/Video candidates) */
 } found_t;
 static found_t found[MAXDEV];
 static int nfound;
 static int scanning;                  /* inquiry running */
+/* Audio discovery uses Classic inquiry, not LE/HID discovery.
+   Only core 2 changes this mode; the menu requests it through req_scan. */
+static int scan_audio;
 static uint64_t scan_end;
 static int name_busy;                 /* v1.83: a name is being asked for: whose, since when */
 static uint8_t name_addr[6];
@@ -139,6 +152,12 @@ typedef struct { uint8_t addr[6]; uint8_t key[16]; uint8_t type; char name[32];
                  uint8_t le, atype, ediv[2], rnd[8], irk[16], hung; } lkey_t;      /* v1.85: for Bluetooth LE */
 static lkey_t keys[MAXKEY];
 static int nkeys, keys_loaded, keys_dirty;
+/* One audio bond, separate from the eight controller slots. Old Pi4000
+   versions ignore the AUDIO-prefixed line; the controller format is unchanged. */
+static lkey_t audio_key;
+static int audio_key_valid, audio_key_saved;
+enum { AP_NONE, AP_CONNECT, AP_AUTH, AP_ENCRYPT, AP_CLOSE, AP_PROBE, AP_LISTEN };
+enum { AUDIO_ACL_LISTEN_MS = 3000 };
 
 #include "bm_btpad.h"
 /* The Pi 500 takes one controller at a time. Two of them, each with its own
@@ -157,6 +176,11 @@ typedef struct {
     int      outgoing;                /* we paged it (pairing from the menu) */
     int      encrypted;
     int      auth_retried;            /* v1.12: an old link key was refused, paired anew once */
+    uint8_t  audio, audio_phase, audio_have_key;
+    uint64_t audio_t;
+    uint8_t  audio_pending_key[16], audio_key_type;
+    uint8_t  audio_crossed;           /* it called while we were paging it: one failure is expected */
+    int      acl_out;                 /* ACL packets in the radio, not reported as sent yet */
     uint16_t ctl_l, ctl_r, int_l, int_r;   /* local / remote CIDs */
     uint8_t  ctl_cfg, int_cfg;        /* bit 0: our config answered, bit 1: theirs answered */
     int      pad;
@@ -191,7 +215,7 @@ static struct { uint8_t addr[6]; struct btpad bp; } known[MAXCONN];
 static unsigned known_n;
 static conn_t conns[MAXCONN];
 
-static int acl_mtu = 300, acl_credits = 4;
+static int acl_mtu = 300, acl_credits = 4, acl_credits_max;   /* max 0: not known yet */
 
 /* the last thing that happened, for the menu (German / English) */
 static char msg_de[40], msg_en[40];
@@ -261,8 +285,47 @@ static void pins_to_bt(void)
 }
 #endif  /* AGA_PI5 */
 
+#ifndef AGA_PI5
+/* ABM-BT 0.0.8: once the radio runs, packets go into this ring and the FIFO is
+   filled from it by whoever comes by (core 3 every ~20 us, core 2). A media
+   packet takes 2.8 ms on the wire, 172 times a second: waiting for that would
+   take half of core 2, which also feeds HDMI. Whole packets only, so the
+   H4 framing never breaks. */
+#define TXRING 4096u
+static uint8_t txr[TXRING];
+static volatile uint32_t txr_w, txr_r;
+static volatile char tx_lock;
+static void tx_drain(void)
+{
+    if (txr_r == __atomic_load_n(&txr_w, __ATOMIC_ACQUIRE)) return;
+    if (__atomic_test_and_set(&tx_lock, __ATOMIC_ACQUIRE)) return;
+    uint32_t r = txr_r, w = __atomic_load_n(&txr_w, __ATOMIC_ACQUIRE), fr = ur(U_FR);
+    int k = (fr & FR_TXFE) ? 16 : (fr & FR_TXFF) ? 0 : 1;      /* empty: 16 bytes fit on every Pi */
+    for (; k && r != w; k--) *(volatile uint32_t *)(UART0 + U_DR) = sw32(txr[r++ & (TXRING - 1)]);
+    __asm__ volatile("dsb sy" ::: "memory");                  /* there before the next one reads the flags */
+    __atomic_store_n(&txr_r, r, __ATOMIC_RELEASE);
+    __atomic_clear(&tx_lock, __ATOMIC_RELEASE);
+}
+static int tx_queue(const uint8_t *b, int n)
+{
+    uint64_t end = now_ms() + 20;
+    while (TXRING - (txr_w - txr_r) < (uint32_t)n) {
+        tx_drain();
+        if (now_ms() > end) { tx_fail++; return -1; }
+    }
+    uint32_t w = txr_w;
+    for (int i = 0; i < n; i++) txr[w++ & (TXRING - 1)] = b[i];
+    __atomic_store_n(&txr_w, w, __ATOMIC_RELEASE);
+    tx_drain();
+    return 0;
+}
+#endif
+
 static int tx(const uint8_t *b, int n)
 {
+#ifndef AGA_PI5
+    if (st == ST_READY) return tx_queue(b, n);
+#endif
     for (int i = 0; i < n; i++) {
         uint64_t end = now_ms() + 20;               /* per byte: a 255-byte record takes 22 ms at 115200 */
         while (ur(U_FR) & FR_TXFF) if (now_ms() > end) { tx_fail++; return -1; }
@@ -345,6 +408,9 @@ static volatile uint32_t rx_overrun, rx_ringfull;
 void bm_bt_rx_drain(void)
 {
     if (!drain_on) return;
+#ifndef AGA_PI5
+    tx_drain();
+#endif
     if (__atomic_test_and_set(&drain_lock, __ATOMIC_ACQUIRE)) return;
     uint32_t w = ring_w;
     for (int k = 0; k < 64 && !(ur(U_FR) & FR_RXFE); k++) {
@@ -430,6 +496,8 @@ static void addr_text(char *o, const uint8_t *a)       /* a[] is little-endian, 
 static void keys_load(void)
 {
     keys_loaded = 1;
+    audio_key_valid = audio_key_saved = 0;
+    memset(&audio_key, 0, sizeof audio_key);
     bm_file_t f;
     static char t[2048];
     if (bm_fat_find("amiga/dat/bluetooth.txt", &f) || f.is_dir || f.size >= sizeof t) return;
@@ -437,13 +505,16 @@ static void keys_load(void)
     if (n <= 0) return;
     t[n] = 0;
     char *p = t;
-    while (*p && nkeys < MAXKEY) {
+    while (*p) {
         char *l = p;
         while (*p && *p != '\n') p++;
         if (*p) *p++ = 0;
-        /* AA:BB:CC:DD:EE:FF <32 hex key> <type> <name> */
-        if (strlen(l) < 52) continue;
-        lkey_t *k = &keys[nkeys];
+        /* AA:BB:CC:DD:EE:FF <32 hex key> <type> <name>
+           Audio bonds use the same Classic fields with a distinct prefix. */
+        int audio = !strncmp(l, "AUDIO ", 6);
+        if (audio) l += 6;
+        if (strlen(l) < 52 || (!audio && nkeys >= MAXKEY)) continue;
+        lkey_t tmp = { 0 }, *k = &tmp;
         int ok = 1;
         for (int i = 0; i < 6 && ok; i++) {
             int h = hexv(l[i * 3]), g = hexv(l[i * 3 + 1]);
@@ -456,7 +527,9 @@ static void keys_load(void)
             if (h < 0 || g < 0) ok = 0; else k->key[i] = (uint8_t)(h << 4 | g);
         }
         if (!ok || s[32] != ' ') continue;
-        k->type = (uint8_t)hexv(s[33]);
+        int type = hexv(s[33]);
+        if (audio && (type < 0 || type > 8 || s[34] != ' ')) continue;
+        k->type = (uint8_t)type;
         char *nm = s + 34;
         while (*nm == ' ') nm++;
         if (k->type == 14 || k->type == 15) {          /* v1.85, LE: E or F, then <4 hex> <16 hex> <32 hex> <name> */
@@ -474,9 +547,11 @@ static void keys_load(void)
         int j = 0;
         while (nm[j] && nm[j] != '\r' && j < 31) { k->name[j] = nm[j]; j++; }
         k->name[j] = 0;
-        nkeys++;
+        if (audio) {
+            audio_key = tmp; audio_key_valid = audio_key_saved = 1;
+        } else keys[nkeys++] = tmp;
     }
-    kprintf("[BT] %d paired device(s) in amiga/bluetooth.txt\n", nkeys);
+    kprintf("[BT] %d paired controller(s), %d audio bond(s) in amiga/bluetooth.txt\n", nkeys, audio_key_valid);
 }
 
 static void keys_save(void)
@@ -485,8 +560,9 @@ static void keys_save(void)
     int n = 0;
     const char *hd = "# Pi4000 Bluetooth: paired devices (address key type name)\r\n";
     while (*hd) t[n++] = *hd++;
-    for (int i = 0; i < nkeys; i++) {
-        lkey_t *k = &keys[i];
+    for (int i = audio_key_valid ? -1 : 0; i < nkeys; i++) {
+        lkey_t *k = i < 0 ? &audio_key : &keys[i];
+        if (i < 0) { memcpy(t + n, "AUDIO ", 6); n += 6; }
         addr_text(t + n, k->addr); n += 17;
         t[n++] = ' ';
         for (int j = 0; j < 16; j++) { t[n++] = hexd[k->key[j] >> 4]; t[n++] = hexd[k->key[j] & 15]; }
@@ -502,14 +578,19 @@ static void keys_save(void)
     }
     bm_file_t f;
     if (bm_fat_find("amiga/dat/bluetooth.txt", &f) && (bm_dat_dir(), bm_fat_create("amiga/dat", "bluetooth.txt", 0, &f))) {
+        audio_key_saved = 0;
         kprintf("[BT] amiga/bluetooth.txt: cannot create\n");
         return;
     }
-    if (bm_fat_rewrite(&f, t, (uint32_t)n)) kprintf("[BT] amiga/bluetooth.txt: cannot write\n");
+    if (bm_fat_rewrite(&f, t, (uint32_t)n)) {
+        audio_key_saved = 0;
+        kprintf("[BT] amiga/bluetooth.txt: cannot write\n");
+    } else audio_key_saved = audio_key_valid;
 }
 
 static lkey_t *key_find(const uint8_t *a)
 {
+    if (audio_key_valid && !memcmp(audio_key.addr, a, 6)) return &audio_key;
     for (int i = 0; i < nkeys; i++) if (!keys[i].le && !memcmp(keys[i].addr, a, 6)) return &keys[i];
     return NULL;
 }
@@ -558,10 +639,10 @@ static void say_full(const char *who)
 }
 #endif
 
-static void acl_send(conn_t *c, uint16_t cid, const uint8_t *p, int n)
+static int acl_send(conn_t *c, uint16_t cid, const uint8_t *p, int n)
 {
-    if (!c || c->handle == 0xffff || n + 4 > acl_mtu) return;
-    if (acl_credits <= 0) { kprintf("[BT] no ACL credits, packet dropped\n"); return; }
+    if (!c || c->handle == 0xffff || n + 4 > acl_mtu) return -1;
+    if (acl_credits <= 0) { kprintf("[BT] no ACL credits, packet dropped\n"); return -1; }
     uint8_t b[5 + 4 + 300];
     int len = n + 4;
     b[0] = 0x02;
@@ -570,7 +651,10 @@ static void acl_send(conn_t *c, uint16_t cid, const uint8_t *p, int n)
     b[5] = (uint8_t)n; b[6] = (uint8_t)(n >> 8);
     b[7] = (uint8_t)cid; b[8] = (uint8_t)(cid >> 8);
     memcpy(b + 9, p, (size_t)n);
-    if (tx(b, 9 + n) == 0) acl_credits--;
+    if (tx(b, 9 + n) != 0) return -1;
+    acl_credits--;
+    c->acl_out++;
+    return 0;
 }
 
 static void sig_send(conn_t *c, uint8_t code, uint8_t id, const uint8_t *d, int n)
@@ -670,6 +754,7 @@ static void sdp_service(void)
 
 static void chan_ready(conn_t *c)
 {
+    if (c->audio) return;
     if (c->sdp_l && c->sdp_cfg == 3 && c->ask == 2 && !sdp.tid) sdp_send(c);
     if (c->outgoing && c->ctl_cfg == 3 && !c->int_l) l2_connect(c, 0x13);
     if (c->ctl_cfg == 3 && c->int_cfg == 3 && !c->hello) {
@@ -692,11 +777,12 @@ static void on_signal(conn_t *c, const uint8_t *s, int n)
         if (len + 4 > n) return;
         switch (code) {
         case 0x02: {                                 /* connection request */
+            if (len != 4) break;
             uint16_t psm = (uint16_t)(d[0] | d[1] << 8), scid = (uint16_t)(d[2] | d[3] << 8);
             uint16_t lc = next_cid++;
             uint16_t res = 0;
-            if (psm == 0x11) { c->ctl_l = lc; c->ctl_r = scid; c->ctl_cfg = 0; }
-            else if (psm == 0x13) { c->int_l = lc; c->int_r = scid; c->int_cfg = 0; }
+            if (!c->audio && psm == 0x11) { c->ctl_l = lc; c->ctl_r = scid; c->ctl_cfg = 0; }
+            else if (!c->audio && psm == 0x13) { c->int_l = lc; c->int_r = scid; c->int_cfg = 0; }
             else res = 2;                            /* PSM not supported */
             uint8_t r[8] = { (uint8_t)lc, (uint8_t)(lc >> 8), (uint8_t)scid, (uint8_t)(scid >> 8),
                              (uint8_t)res, 0, 0, 0 };
@@ -1047,7 +1133,7 @@ static void sw_watch(uint64_t t)
 
 static void on_hid(conn_t *c, const uint8_t *p, int n)
 {
-    if (n < 2 || p[0] != 0xa1) return;           /* DATA | INPUT */
+    if (c->audio || n < 2 || p[0] != 0xa1) return;           /* DATA | INPUT */
     uint8_t id = p[1];
     const uint8_t *r = p + 2;
     int m = n - 2;
@@ -1111,12 +1197,37 @@ static void on_hid(conn_t *c, const uint8_t *p, int n)
 static void next_name_request(void);
 #include "bm_btle.h"
 
+static void audio_probe_rx(conn_t *c, uint16_t cid, const uint8_t *p, int n);
+
 /* one whole L2CAP packet: length, channel, data */
 static void on_l2cap(conn_t *c, const uint8_t *q)
 {
     int len = q[0] | q[1] << 8;
     uint16_t cid = (uint16_t)(q[2] | q[3] << 8);
     const uint8_t *p = q + 4;
+    /* Log before the phase-specific dispatcher, even during auth/close.
+       Walk a compound signaling packet with checked lengths. */
+    if (cid == 1) {
+        const uint8_t *s = p;
+        int n = len;
+        while (n >= 4) {
+            unsigned k = s[2] | s[3] << 8;
+            if (k > (unsigned)(n - 4)) break;
+            if (s[0] == 2 && k == 4)
+                kprintf("[BT] L2CAP RX code=02 id=%u PSM=%04x SCID=%04x handle=%03x audio=%u phase=%u %s\n",
+                        s[1], s[4] | s[5] << 8, s[6] | s[7] << 8,
+                        c->handle, c->audio, c->audio_phase, c->name);
+            else if (c->audio)
+                kprintf("[BT] L2CAP RX code=%02x id=%u len=%u handle=%03x audio_phase=%u\n",
+                        s[0], s[1], k, c->handle, c->audio_phase);
+            s += 4 + k; n -= (int)(4 + k);
+        }
+    }
+    if (c->audio) {
+        if (c->audio_phase == AP_PROBE) audio_probe_rx(c, cid, p, len);
+        else if (cid == 1 && c->audio_phase != AP_CLOSE) on_signal(c, p, len);
+        return;
+    }
     if (cid && cid == c->sdp_l) sdp_data(c, p, len);
     else if (cid == 0x0001) on_signal(c, p, len);
     else if (cid == c->int_l) on_hid(c, p, len);
@@ -1157,7 +1268,10 @@ static void on_acl(const uint8_t *a, int n)
 static void found_add(const uint8_t *a, uint8_t psrm, uint32_t cod, uint16_t clk, int8_t rssi, const uint8_t *eir, int eirn)
 {
     if (!scanning) return;                          /* old news, or bytes out of step */
-    if (((cod >> 8) & 0x1f) != 0x05) {             /* not a peripheral (TVs, phones ...): not shown */
+    unsigned major = (cod >> 8) & 0x1f;
+    /* Audio/Video is a candidate, not proof of A2DP Sink support. Keep the
+       controller scan unchanged and give audio candidates their own scan. */
+    if (major != (scan_audio ? 0x04u : 0x05u)) {
         char t[20]; addr_text(t, a);
         kprintf("[BT] skipped %s class %06x\n", t, cod);
         return;
@@ -1254,8 +1368,109 @@ static void auth_start(conn_t *c)
     cmd(0x0411, p, 2);                            /* authentication requested */
 }
 
+/* Read-only A2DP probe, separate from the pairing and HID paths. */
+#include "bm_btavdtp.h"
+
+/* A new key is kept in the
+   connection until authentication AND encryption succeeded. */
+static void audio_result_set(const uint8_t *a, int result)
+{
+    for (int i = 0; i < nfound; i++)
+        if (!found[i].le && !memcmp(found[i].addr, a, 6)) found[i].audio_result = (uint8_t)result;
+}
+static void audio_close(conn_t *c, int success)
+{
+    if (c->audio_phase == AP_CLOSE) return;
+    audio_result_set(c->addr, success ? BT_AUDIO_IDLE : BT_AUDIO_FAILED);
+    if (c->audio_phase == AP_LISTEN) {
+        /* No HCI command or ACL handle yet: cancel the listening window. */
+        audio_link_state = success ? BT_LINK_CLOSING : BT_LINK_FAILED;
+        av_gone(c);
+        memset(c, 0, sizeof *c);
+        kprintf("[BT] audio ACL: listen cancelled\n");
+        return;
+    }
+    c->audio_phase = AP_CLOSE;
+    c->audio_t = now_ms();
+    c->audio_have_key = 0;
+    memset(c->audio_pending_key, 0, sizeof c->audio_pending_key);
+    if (c->handle == 0xffff) {
+        if (c->outgoing) cmd(0x0408, c->addr, 6);  /* cancel outgoing page only */
+    } else {
+        uint8_t d[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 0x13 };
+        cmd(0x0406, d, 3);
+    }
+    if (av.owner == c) {
+        av.qr = av.qw = 0;
+        audio_link_state = success ? BT_LINK_CLOSING : BT_LINK_FAILED;
+        kprintf("[BT] audio link closing: %s\n", c->name);
+        say("Audio: trennen", "audio link closing", -1);
+    } else if (success) {
+        kprintf("[BT] audio paired and encrypted: %s (no stream yet)\n", c->name);
+        say("Audio gekoppelt", "audio paired", -1);
+    } else {
+        kprintf("[BT] audio pairing failed: %s\n", c->name);
+        say("Audio: Koppeln fehlgeschlagen", "audio pairing failed", -1);
+    }
+}
+static void audio_finish(conn_t *c)
+{
+    if (c->audio_phase != AP_ENCRYPT || !c->encrypted) return;
+    if (c->audio_have_key) {
+        memset(&audio_key, 0, sizeof audio_key);
+        memcpy(audio_key.addr, c->addr, 6);
+        memcpy(audio_key.key, c->audio_pending_key, 16);
+        if (name_ok(c->name)) {
+            for (int i = 0; i < 31 && c->name[i]; i++)
+                audio_key.name[i] = (uint8_t)c->name[i] < 32 ? ' ' : c->name[i];
+        } else audio_key.name[0] = '?';
+        audio_key.type = c->audio_key_type;
+        audio_key_valid = 1;
+    } else if (key_find(c->addr) != &audio_key) return;     /* wait for new key notification */
+    if (av.owner == c) {
+        if (c->audio_have_key || !audio_key_saved) { audio_key_saved = 0; keys_dirty = 1; }
+        c->audio_have_key = 0; memset(c->audio_pending_key, 0, sizeof c->audio_pending_key);
+        kprintf("[BT] audio link authenticated and encrypted: %s\n", c->name);
+        audio_result_set(c->addr, BT_AUDIO_IDLE);
+        av_start(c);
+    } else {
+        audio_key_saved = 0; keys_dirty = 1;
+        audio_close(c, 1);                               /* pairing-only action (0.0.3) */
+    }
+}
+static void audio_page_saved(conn_t *c)
+{
+    /* No incoming ACL arrived during the explicit menu-armed window.
+       Initiate an ACL by saved address, but remain passive for AVDTP. */
+    uint8_t p[13] = { 0 };
+    memcpy(p, c->addr, 6); p[6] = 0x18; p[7] = 0xcc; p[8] = 2; p[12] = 1;
+    c->outgoing = 1; c->audio_phase = AP_CONNECT; c->audio_t = now_ms();
+    cmd(0x0405, p, 13);
+    kprintf("[BT] audio reconnect: %s (outgoing ACL after listen)\n", c->name);
+}
+static void audio_watch(uint64_t t)
+{
+    for (int i = 0; i < MAXCONN; i++) {
+        conn_t *c = &conns[i];
+        if (!c->used || !c->audio) continue;
+        if (c->audio_phase != AP_CLOSE) {
+            if (c->audio_phase == AP_LISTEN) {
+                if (t - c->audio_t >= AUDIO_ACL_LISTEN_MS) audio_page_saved(c);
+            } else if (c->audio_phase == AP_PROBE) {
+                if (av.phase != AV_READY && t - c->audio_t >= 10000) av_fail(c, "timeout");
+            } else if (t - c->audio_t >= 20000) audio_close(c, 0);
+        } else if (t - c->audio_t >= 5000) {
+            if (c->handle == 0xffff) { av_gone(c); c->used = 0; } /* cancel timed out */
+            else {
+                uint8_t d[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 0x13 };
+                cmd(0x0406, d, 3); c->audio_t = t;       /* never free a live handle */
+            }
+        }
+    }
+}
 static void on_event(const uint8_t *e, int n)
 {
+    if (n < 2) return;
     uint8_t code = e[0];
     const uint8_t *p = e + 2;
     int len = e[1];
@@ -1270,10 +1485,14 @@ static void on_event(const uint8_t *e, int n)
                 if (cmd_retn) memcpy(cmd_ret, p + 4, (size_t)cmd_retn);
                 cmd_wait = 0; cmd_done = 1;
                 if (op == 0x1009 && cmd_retn >= 6) memcpy(bdaddr, cmd_ret, 6);
-                if (op == 0x1005 && cmd_retn >= 7) {
-                    acl_mtu = cmd_ret[0] | cmd_ret[1] << 8;
+                if (op == 0x1005 && !cmd_status && cmd_retn >= 7) {
+                    unsigned raw_mtu = cmd_ret[0] | cmd_ret[1] << 8;
+                    acl_mtu = (int)raw_mtu;
                     acl_credits = cmd_ret[3] | cmd_ret[4] << 8;
+                    acl_credits_max = acl_credits;
                     if (acl_mtu > 300) acl_mtu = 300;
+                    kprintf("[BT] ACL buffer controller=%u usable=%d credits=%d\n",
+                            raw_mtu, acl_mtu, acl_credits);
                 }
                 if (op == 0x2002 && !cmd_status && cmd_retn >= 3) {      /* v1.85: LE */
                     le_ok = 1;
@@ -1295,24 +1514,43 @@ static void on_event(const uint8_t *e, int n)
             if (op == 0x200d && p[0]) { conn_t *c = le_pending(); if (c) { if (c->outgoing) say("Verbinden abgelehnt", "connect refused", p[0]); c->used = 0; } }
             if (op == 0x0409 && p[0]) {           /* it called and was gone before we said yes: free its place */
                 conn_t *c = conn_by_addr(q[(qh + 23) % 24].p);        /* the command just sent */
-                if (c && !c->le && !c->outgoing && c->handle == 0xffff) c->used = 0;
+                if (c && c->audio && c->audio_crossed && c->handle == 0xffff) {
+                    c->audio_crossed = 0; c->outgoing = 1;        /* our own page goes on */
+                    kprintf("[BT] audio: accept refused (%02x), our page goes on\n", p[0]);
+                } else if (c && !c->le && !c->outgoing && c->handle == 0xffff) {
+                    if (c->audio) {
+                        audio_result_set(c->addr, BT_AUDIO_FAILED);
+                        av_gone(c);
+                    }
+                    c->used = 0;
+                }
             }
             if (op == 0x0405 && p[0]) {
                 say("Verbinden abgelehnt", "connect refused", p[0]);
-                for (int i = 0; i < MAXCONN; i++) if (conns[i].used && !conns[i].le && conns[i].outgoing && conns[i].handle == 0xffff) conns[i].used = 0;
+                for (int i = 0; i < MAXCONN; i++) if (conns[i].used && !conns[i].le && conns[i].outgoing && conns[i].handle == 0xffff) {
+                    if (conns[i].audio) { audio_result_set(conns[i].addr, BT_AUDIO_FAILED); av_gone(&conns[i]); }
+                    conns[i].used = 0;
+                }
             }
         }
         break;
     case 0x13: {                                  /* number of completed packets */
+        if (len < 1 || p[0] > (len-1)/4) {
+            kprintf("[BT] malformed completed-packets event\n");
+            break;
+        }
         int k = p[0];
         for (int i = 0; i < k; i++) {
             conn_t *c = conn_by_handle((uint16_t)((p[1 + 4 * i] | p[1 + 4 * i + 1] << 8) & 0x0fff));
-            *(c && c->le && le_mtu ? &le_credits : &acl_credits) += p[1 + 4 * i + 2] | p[1 + 4 * i + 3] << 8;
+            int done = p[1 + 4 * i + 2] | p[1 + 4 * i + 3] << 8;
+            *(c && c->le && le_mtu ? &le_credits : &acl_credits) += done;
+            if (c) c->acl_out = c->acl_out > done ? c->acl_out - done : 0;
         }
+        if (acl_credits_max && acl_credits > acl_credits_max) acl_credits = acl_credits_max;
         break;
     }
     case 0x01:                                    /* inquiry complete */
-        if (le_ok && scanning && !le_phase) { le_search(); break; }     /* v1.85: now those with Bluetooth LE */
+        if (le_ok && scanning && !le_phase && !scan_audio) { le_search(); break; }     /* v1.85: now those with Bluetooth LE */
         scanning = 0;
         kprintf("[BT] search done: %d device(s)\n", nfound);
         say(nfound ? "Suche fertig" : "nichts gefunden", nfound ? "search done" : "nothing found", -1);
@@ -1345,6 +1583,7 @@ static void on_event(const uint8_t *e, int n)
         name_done(p + 1, p[0] ? NULL : (const char *)p + 7);
         break;
     case 0x04: {                                  /* connection request: a pad coming back */
+        if (len < 10) break;
         const uint8_t *a = p;
         uint8_t r[7];
         memcpy(r, a, 6); r[6] = 0x00;            /* we become master */
@@ -1352,7 +1591,32 @@ static void on_event(const uint8_t *e, int n)
         /* v1.83 (issue #56): only one we know - paired, or picked in the menu
            just now. Any other was let in too and paired itself anew, so a
            removed controller was back at the press of a button. */
-        int known_one = key_find(a) || conn_by_addr(a) || (pick_t && now_ms() - pick_t < 60000u && !memcmp(pick_addr, a, 6));
+        conn_t *existing = conn_by_addr(a);
+        kprintf("[BT] HCI RX Connection Request %s CoD=%02x%02x%02x link=%02x audio_phase=%u\n",
+                t, p[8], p[7], p[6], p[9], existing && existing->audio ? existing->audio_phase : 0);
+        /* Only the saved audio peer, explicitly armed via Audio link: while
+           we listen, or while our own page is still out. The speaker calls
+           back at the very moment we page it; refusing it then made both
+           attempts fail (0b, 0f). Our page then ends with 0b, which is
+           ignored once. Never accept unpaired audio, or route it to HID. */
+        if (key_find(a) == &audio_key || (existing && existing->audio) || (p[7] & 0x1f) == 0x04) {
+            if (bm_bt_enable && p[9] == 1 && key_find(a) == &audio_key &&
+                existing && existing == av.owner && existing->audio &&
+                (existing->audio_phase == AP_LISTEN ||
+                 (existing->audio_phase == AP_CONNECT && existing->outgoing)) && existing->handle == 0xffff) {
+                existing->audio_crossed = existing->audio_phase == AP_CONNECT;
+                existing->outgoing = 0;
+                existing->audio_phase = AP_CONNECT; existing->audio_t = now_ms();
+                r[6] = 1;  /* remain peripheral on a peer-initiated ACL */
+                cmd(0x0409, r, 7);
+                kprintf("[BT] audio incoming ACL accepted: %s%s\n", existing->name, existing->audio_crossed ? " (crossed with our page)" : "");
+            } else {
+                uint8_t rj[7]; memcpy(rj, a, 6); rj[6] = 0x0f; cmd(0x040a, rj, 7);
+                kprintf("[BT] audio incoming ACL refused: %s (not armed or page/link busy)\n", t);
+            }
+            break;
+        }
+        int known_one = key_find(a) || existing || (pick_t && now_ms() - pick_t < 60000u && !memcmp(pick_addr, a, 6));
         if (!known_one) {
             uint8_t rj[7]; memcpy(rj, a, 6); rj[6] = 0x0f; cmd(0x040a, rj, 7);
             kprintf("[BT] %s wants to connect: not paired - refused\n", t);
@@ -1369,14 +1633,44 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x03: {                                  /* connection complete */
+        if (len < 11) break;
         conn_t *c = conn_by_addr(p + 3);
         char t[20]; addr_text(t, p + 3);
+        kprintf("[BT] HCI RX Connection Complete %s status=%02x handle=%03x link=%02x tracked=%u\n",
+                t, p[0], (p[1] | p[2] << 8) & 0x0fff, p[9], c != NULL);
+        /* Ignore an unexpected completion during the listen window; there
+           is no approved connection procedure yet. */
+        if (c && c->audio && c->audio_phase == AP_LISTEN) {
+            if (!p[0]) { uint8_t d[3] = { p[1], (uint8_t)(p[2] & 0x0f), 0x13 }; cmd(0x0406, d, 3); }
+            break;
+        }
         if (!c) {                                 /* nobody we know of (it called twice, and one call was refused): not left hanging */
             if (!p[0]) { uint8_t d[3] = { p[1], (uint8_t)(p[2] & 0x0f), 0x13 }; cmd(0x0406, d, 3); }
             break;
         }
-        if (p[0]) { kprintf("[BT] %s: connection failed (%02x)\n", t, p[0]); say("Verbindung fehlgeschlagen", "connection failed", p[0]); c->used = 0; break; }
+        if (p[0] && c->audio && (c->audio_crossed || c->handle != 0xffff)) {
+            c->audio_crossed = 0;                 /* one of the two calls; the other one counts */
+            kprintf("[BT] audio: crossed call ended (%02x), the other one goes on\n", p[0]);
+            break;
+        }
+        if (p[0]) {
+            if (c->audio) { audio_result_set(c->addr, BT_AUDIO_FAILED); av_gone(c); }
+            kprintf("[BT] %s: connection failed (%02x)\n", t, p[0]);
+            say("Verbindung fehlgeschlagen", "connection failed", p[0]); c->used = 0; break;
+        }
         c->handle = (uint16_t)((p[1] | p[2] << 8) & 0x0fff);
+        if (c->audio) {
+            c->encrypted = p[10] != 0;       /* radio may already have enabled encryption */
+            if (c->audio_phase == AP_CLOSE) {
+                uint8_t d[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 0x13 };
+                cmd(0x0406, d, 3);
+            } else {
+                c->audio_phase = AP_AUTH; c->audio_t = now_ms();
+                auth_start(c);
+                kprintf("[BT] audio ACL connected, authenticating: %s\n", c->name);
+            }
+            break;
+        }
         kprintf("[BT] %s connected\n", t);
         say(c->outgoing ? "verbunden, koppelt..." : "verbunden", c->outgoing ? "connected, pairing..." : "connected", -1);
         if (c->outgoing) auth_start(c);
@@ -1386,11 +1680,25 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x05: {                                  /* disconnection complete */
-        conn_t *c = conn_by_handle((uint16_t)((p[1] | p[2] << 8) & 0x0fff));
+        if (len < 4) break;
+        uint16_t handle = (uint16_t)((p[1] | p[2] << 8) & 0x0fff);
+        conn_t *c = conn_by_handle(handle);
+        kprintf("[BT] HCI RX Disconnect Complete handle=%03x status=%02x reason=%02x audio_phase=%u tracked=%u\n",
+                handle, p[0], p[3], c && c->audio ? c->audio_phase : 0, c != NULL);
         if (c) {
+            if (c->audio && p[0]) break;
+            if (!p[0] && c->acl_out) {            /* what it still held is gone, and never reported */
+                acl_credits += c->acl_out; c->acl_out = 0;
+                if (acl_credits_max && acl_credits > acl_credits_max) acl_credits = acl_credits_max;
+            }
             kprintf("[BT] %s: disconnected (%02x)\n", c->name[0] ? c->name : "controller", p[3]);
             if (c->le && le_gone(c, p[3])) break;
+            if (c->audio && c->audio_phase != AP_CLOSE) {
+                audio_result_set(c->addr, BT_AUDIO_FAILED);
+                say("Audio: getrennt", "audio disconnected", -1);
+            }
             c->used = 0;
+            if (c->audio) { av_gone(c); memset(c, 0, sizeof *c); break; }
             c->want = 0;
             if (pad_cur == c) pad_cur = 0;
             pad_out();
@@ -1398,12 +1706,14 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x17: {                                  /* link key request */
+        if (len < 6) break;
         lkey_t *k = key_find(p);
         if (k) { uint8_t r[22]; memcpy(r, p, 6); memcpy(r + 6, k->key, 16); cmd(0x040b, r, 22); }
         else cmd(0x040c, p, 6);
         break;
     }
     case 0x16: {                                  /* PIN code request (old pads): 0000 */
+        if (len < 6) break;
         uint8_t r[23];
         memset(r, 0, sizeof r);
         memcpy(r, p, 6); r[6] = 4; r[7] = r[8] = r[9] = r[10] = '0';
@@ -1411,14 +1721,26 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x31: {                                  /* IO capability request */
+        if (len < 6) break;
         uint8_t r[9];
         memcpy(r, p, 6); r[6] = 0x03; r[7] = 0x00; r[8] = 0x04;   /* no input/output, no OOB, general bonding */
         cmd(0x042b, r, 9);
         break;
     }
-    case 0x33: cmd(0x042c, p, 6); break;         /* user confirmation: just works */
+    case 0x33: if (len >= 10) cmd(0x042c, p, 6); break;         /* user confirmation: just works */
     case 0x18: {                                  /* link key notification: keep it */
+        if (len < 23) break;
+        conn_t *ac = conn_by_addr(p);
+        if (ac && ac->audio) {
+            if ((ac->audio_phase == AP_AUTH || ac->audio_phase == AP_ENCRYPT) && p[22] <= 8) {
+                memcpy(ac->audio_pending_key, p + 6, 16);
+                ac->audio_key_type = p[22]; ac->audio_have_key = 1;
+                audio_finish(ac);
+            }
+            break;
+        }
         lkey_t *k = key_find(p);
+        if (k == &audio_key || (!ac && !k)) break; /* ignore late/unsolicited new keys */
         if (!k) {
             if (nkeys >= MAXKEY) { memmove(&keys[0], &keys[1], sizeof keys[0] * (MAXKEY - 1)); nkeys--; }
             k = &keys[nkeys++];
@@ -1438,8 +1760,28 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x06: {                                  /* authentication complete */
+        if (len < 3) break;
         conn_t *c = conn_by_handle((uint16_t)((p[1] | p[2] << 8) & 0x0fff));
         if (!c) break;
+        if (c->audio) {
+            if (c->audio_phase != AP_AUTH) break;
+            if (p[0]) {
+                if (av.owner != c && (p[0] == 0x05 || p[0] == 0x06) && key_find(c->addr) == &audio_key && !c->auth_retried) {
+                    audio_key_valid = audio_key_saved = 0; keys_dirty = 1;
+                    memset(&audio_key, 0, sizeof audio_key);
+                    c->auth_retried = 1; c->audio_have_key = 0; c->audio_t = now_ms();
+                    auth_start(c);
+                } else audio_close(c, 0);
+            } else {
+                c->audio_phase = AP_ENCRYPT; c->audio_t = now_ms();
+                if (c->encrypted) audio_finish(c);
+                else {
+                    uint8_t r[3] = { (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 1 };
+                    cmd(0x0413, r, 3);
+                }
+            }
+            break;
+        }
         if (p[0]) {
             /* v1.12: 05 authentication failure / 06 key missing - the pad
                forgot us (paired elsewhere, reset): our stored key is stale.
@@ -1447,7 +1789,7 @@ static void on_event(const uint8_t *e, int n)
                new pad. Else hang up, so the pad does not stay half-connected
                (blinking) while the menu says "connected". */
             lkey_t *k = key_find(c->addr);
-            if ((p[0] == 0x05 || p[0] == 0x06) && k && !c->auth_retried) {
+            if ((p[0] == 0x05 || p[0] == 0x06) && k && k != &audio_key && !c->auth_retried) {
                 int i = (int)(k - keys);
                 memmove(&keys[i], &keys[i + 1], sizeof keys[0] * (size_t)(nkeys - i - 1));
                 nkeys--; keys_dirty = 1;
@@ -1469,8 +1811,23 @@ static void on_event(const uint8_t *e, int n)
         break;
     }
     case 0x08: {                                  /* encryption change */
+        if (len < 4) break;
         conn_t *c = conn_by_handle((uint16_t)((p[1] | p[2] << 8) & 0x0fff));
         if (c && c->le) { le_encrypted(c, p[0], p[3]); break; }
+        if (c && c->audio) {
+            if (c->audio_phase == AP_AUTH) {
+                if (!p[0]) c->encrypted = p[3];
+                break;                       /* wait for Authentication Complete */
+            }
+            if (c->audio_phase == AP_PROBE) {
+                if (p[0] || !p[3]) av_fail(c, "encryption lost");
+                break;
+            }
+            if (c->audio_phase != AP_ENCRYPT) break;
+            if (p[0] || !p[3]) audio_close(c, 0);
+            else { c->encrypted = p[3]; audio_finish(c); }
+            break;
+        }
         if (!c || p[0]) break;
         c->encrypted = p[3];
         c->enc_t = now_ms();
@@ -1520,7 +1877,7 @@ static void back_watch(uint64_t t)
 {
     for (int i = 0; i < MAXCONN; i++) {
         conn_t *c = &conns[i];
-        if (!c->used || !c->in_t || c->handle == 0xffff) continue;
+        if (!c->used || c->audio || !c->in_t || c->handle == 0xffff) continue;
         if (c->hello || c->reports) { c->in_t = 0; continue; }
         int waits = !c->ctl_l && t - c->in_t > 700 && key_find(c->addr);            /* no key yet: it is just pairing */
         if (waits && c->encrypted && c->took < 2) {
@@ -1720,6 +2077,11 @@ static void bt_step(void)
         go(ST_CONFIG);
         break;
     case ST_CONFIG: {
+#if !defined(AGA_PI5) && !defined(BM_FAT_HOST_TEST)
+        uint32_t cr = ur(U_CR);
+        kprintf("[BT] UART hardware flow control RTS=%u CTS=%u CR=%04x\n",
+                (cr >> 14) & 1u, (cr >> 15) & 1u, cr);
+#endif
 #ifdef AGA_PI5
         {   /* the patch brings an address that every Pi 500 would share */
             const uint8_t *own = pi500_bt_addr();
@@ -1749,9 +2111,11 @@ static void bt_step(void)
             char a[20]; addr_text(a, bdaddr);
             kprintf("[BT] ready: %s, address %s\n", chip, a);
         }
-        if (bt_quiet(t)) break;
+        if (bt_quiet(t)) { audio_watch(t); break; }
         le_service();
         back_watch(t);
+        audio_watch(t);
+        av_service();
         sw_watch(t);
 #ifdef AGA_PI5
         rx_watch(t);
@@ -1771,7 +2135,7 @@ static void bt_step(void)
 
 /* ---- the menu (core 3 reads, core 2 acts on flags) ------------------------------ */
 
-static volatile int req_scan, req_pair = -1, req_forget;
+static volatile int req_scan, req_pair = -1, req_forget, req_audio_link;
 
 /* v1.98: Bluetooth switched off in the menu while the radio runs: the search
    stops, everyone is hung up, and it listens for nobody. The radio itself keeps
@@ -1791,7 +2155,7 @@ static int bt_quiet(uint64_t t)
     }
     if (!quiet) {
         quiet = 1; last = 0;
-        req_scan = 0; req_pair = -1; nfound = 0; pick_t = 0;
+        req_scan = 0; req_pair = -1; req_audio_link = 0; nfound = 0; pick_t = 0; scan_audio = 0;
         if (scanning && !le_phase) cmd0(0x0402);         /* inquiry cancel */
         le_search_end(); scanning = 0;
         le_scan_set(0);
@@ -1803,6 +2167,10 @@ static int bt_quiet(uint64_t t)
     for (int i = 0; i < MAXCONN; i++) {
         conn_t *c = &conns[i];
         if (!c->used) continue;
+        if (c->audio) {
+            if (c->audio_phase != AP_CLOSE) audio_close(c, 0);
+            continue;  /* audio_watch handles the close timeout */
+        }
         if (c->handle == 0xffff) {
             if (c->le) cmd0(0x200e);
             else if (c->outgoing) cmd(0x0408, c->addr, 6);
@@ -1815,21 +2183,87 @@ static int bt_quiet(uint64_t t)
     return 1;
 }
 
+static int found_is_audio(int i)
+{
+    return i >= 0 && i < nfound && !found[i].le && ((found[i].cod >> 8) & 0x1f) == 0x04;
+}
+static void audio_pair_request(int i)
+{
+    if (!scan_audio || scanning || !found_is_audio(i)) return;
+    if (name_busy) { say("Audio: bitte warten", "audio: wait for names", -1); return; }
+    for (int j = 0; j < MAXCONN; j++) if (conns[j].used && (conns[j].audio || conns[j].handle == 0xffff)) {
+        say("Audio: bitte warten", "audio: connection busy", -1); return;
+    }
+    lkey_t *k = key_find(found[i].addr);
+    if ((k && k != &audio_key) || conn_by_addr(found[i].addr)) {
+        say("Audio: Controller-Adresse", "audio: controller address", -1); return;
+    }
+    conn_t *c = conn_new(found[i].addr);
+    if (!c) { say("Audio: keine freien Plaetze", "audio: no free slot", -1); return; }
+    c->audio = c->outgoing = 1;
+    c->audio_phase = AP_CONNECT; c->audio_t = now_ms();
+    found[i].audio_result = BT_AUDIO_BUSY;
+    uint8_t p[13];
+    memcpy(p, c->addr, 6);
+    p[6] = 0x18; p[7] = 0xcc; p[8] = found[i].psrm; p[9] = 0;
+    p[10] = (uint8_t)found[i].clkoff; p[11] = (uint8_t)((found[i].clkoff >> 8) | 0x80);
+    p[12] = 1;
+    cmd(0x0405, p, 13);
+    kprintf("[BT] audio pairing with %s\n", c->name);
+    say("Audio koppelt...", "audio pairing...", -1);
+}
+static void audio_link_request(void)
+{
+    if (av.owner && av.owner->used && av.owner->audio) {
+        if (av.owner->audio_phase != AP_CLOSE) audio_close(av.owner, 1);
+        return;
+    }
+    if (!audio_key_valid || scanning || name_busy) return;
+    /* Do not race an earlier pairing/page or evict a live controller. */
+    for (int i = 0; i < MAXCONN; i++) if (conns[i].used &&
+        (conns[i].audio || conns[i].handle == 0xffff || !memcmp(conns[i].addr, audio_key.addr, 6))) {
+        say("Audio: bitte warten", "audio: connection busy", -1); return;
+    }
+    conn_t *c = conn_new(audio_key.addr);
+    if (!c) { say("Audio: keine freien Plaetze", "audio: no free slot", -1); return; }
+    memset(&av, 0, sizeof av); av.owner = c;
+    audio_link_state = BT_LINK_CONNECTING;
+    c->audio = 1; c->outgoing = 0; c->audio_phase = AP_LISTEN; c->audio_t = now_ms();
+    audio_result_set(c->addr, BT_AUDIO_BUSY);
+    kprintf("[BT] audio ACL: listening for %s for %u ms (menu armed)\n", c->name, AUDIO_ACL_LISTEN_MS);
+    say("Audio verbindet", "audio connecting", -1);
+}
 static void bm_bt_menu_service(void)
 {
     if (st != ST_READY) return;
+    if (req_audio_link) { req_audio_link = 0; audio_link_request(); }
     if (req_scan) {
+        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].audio &&
+            !(av.owner == &conns[i] && av.phase == AV_READY)) {
+            req_scan = 0; scanning = 0; say("Audio: bitte warten", "audio: connection busy", -1); break;
+        }
+    }
+    if (req_scan) {
+        scan_audio = req_scan == 2;
         req_scan = 0;
         nfound = 0;
         le_search_end(); le_scan_set(0);
         uint8_t p[5] = { 0x33, 0x8b, 0x9e, 8, 0 };   /* GIAC, 8 x 1.28 s */
         cmd(0x0401, p, 5);
         scanning = 1; scan_end = now_ms() + 10240;
-        kprintf("[BT] searching\n");
+        kprintf("[BT] searching%s\n", scan_audio ? " for audio devices" : "");
         say("sucht", "searching", -1);
     }
     if (req_pair >= 0) {
         int i = req_pair; req_pair = -1;
+        /* The two requests are deliberately distinct even if a menu row
+           changed while the selection travelled to core 2. */
+        if (i >= MAXDEV) { audio_pair_request(i - MAXDEV); return; }
+        if (scan_audio || found_is_audio(i)) return;
+        for (int j = 0; j < MAXCONN; j++) if (conns[j].used && conns[j].audio && conns[j].handle == 0xffff) {
+            say("Audio: bitte warten", "audio: connection busy", -1); return;
+        }
+        if (i < nfound && key_find(found[i].addr) == &audio_key) return;
         static uint64_t pair_t;
         int busy = 0;
         for (int k = 0; k < MAXCONN; k++) if (conns[k].used && conns[k].outgoing && conns[k].handle == 0xffff) busy = 1;
@@ -1878,12 +2312,16 @@ static void bm_bt_menu_service(void)
     if (req_forget) {
         req_forget = 0;
         nkeys = 0; keys_dirty = 1;
+        audio_key_valid = audio_key_saved = 0;
+        memset(&audio_key, 0, sizeof audio_key);
+        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].audio) audio_close(&conns[i], 0);
+        for (int i = 0; i < nfound; i++) found[i].audio_result = BT_AUDIO_IDLE;
         uint8_t p[7] = { 0, 0, 0, 0, 0, 0, 1 };      /* delete every stored key in the radio too */
         cmd(0x0c12, p, 7);
         /* v1.83 (issue #56): and those connected are let go */
         known_n = 0; pick_t = 0;
         if (le_pending()) cmd0(0x200e);
-        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].handle != 0xffff) {
+        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && !conns[i].audio && conns[i].handle != 0xffff) {
             uint8_t d[3] = { (uint8_t)conns[i].handle, (uint8_t)(conns[i].handle >> 8), 0x13 };
             cmd(0x0406, d, 3);
         }
@@ -1904,9 +2342,9 @@ void bm_bt_status(char *o, int en)
         if (full_t > now_ms()) { s = en ? "only one controller" : "nur ein Controller"; break; }
 #endif
         int nc = 0;
-        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN)) nc++;   /* v1.86: LE only when it is ready */
+        for (int i = 0; i < MAXCONN; i++) if (conns[i].used && !conns[i].audio && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN)) nc++;   /* v1.86: LE only when it is ready */
         if (nc) {
-            for (int i = 0; i < MAXCONN; i++) if (conns[i].used && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN)) {
+            for (int i = 0; i < MAXCONN; i++) if (conns[i].used && !conns[i].audio && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN)) {
                 const char *n = conns[i].name[0] ? conns[i].name : "?";
                 const char *p = en ? "connected: " : "verbunden: ";
                 while (*p) *o++ = *p++;
@@ -1924,11 +2362,21 @@ void bm_bt_status(char *o, int en)
     *o = 0;
 }
 /* v1.72: how many controllers are connected, for F11 -> Controller */
-int  bm_bt_pads(void) { int n = 0; for (int i = 0; st == ST_READY && i < MAXCONN; i++) n += conns[i].used && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN); return n; }
+int  bm_bt_pads(void) { int n = 0; for (int i = 0; st == ST_READY && i < MAXCONN; i++) n += conns[i].used && !conns[i].audio && conns[i].handle != 0xffff && !(conns[i].le && les[i].g != G_RUN); return n; }
 int  bm_bt_ready(void) { return st == ST_READY && bm_bt_enable; }
 int  bm_bt_scanning(void) { return scanning; }
 int  bm_bt_scan_left(void) { uint64_t t = now_ms(); return scanning && scan_end > t ? (int)((scan_end - t + 999) / 1000) : 0; }
 int  bm_bt_found(void) { return nfound; }
+int  bm_bt_found_audio(int i) { return found_is_audio(i); }
+int  bm_bt_found_audio_state(int i)
+{
+    if (!found_is_audio(i)) return BT_AUDIO_IDLE;
+    int r = found[i].audio_result;
+    if (r != BT_AUDIO_IDLE) return r;
+    if (audio_key_valid && !memcmp(audio_key.addr, found[i].addr, 6))
+        return audio_key_saved ? BT_AUDIO_SAVED : BT_AUDIO_UNSAVED;
+    return BT_AUDIO_IDLE;
+}
 const char *bm_bt_found_name(int i)
 {
     static char a[4][20];
@@ -1938,7 +2386,23 @@ const char *bm_bt_found_name(int i)
     if (i < 4) { addr_text(a[i], found[i].addr); return a[i]; }   /* the name is still being asked */
     return "?";
 }
-int  bm_bt_paired(void) { return nkeys; }
-void bm_bt_scan(void) { if (!bm_bt_ready()) return; req_scan = 1; scanning = 1; scan_end = now_ms() + 10240; }
-void bm_bt_pair(int i) { req_pair = i; }
+int  bm_bt_paired(void) { return nkeys + audio_key_valid; }
+static void bt_scan_request(int mode)
+{
+    if (!bm_bt_ready()) return;
+    req_scan = mode; scanning = 1; scan_end = now_ms() + 10240;
+}
+void bm_bt_scan(void) { bt_scan_request(1); }
+void bm_bt_scan_audio(void) { bt_scan_request(2); }
+void bm_bt_pair(int i) { if (i >= 0 && i < MAXDEV) req_pair = i; }
+void bm_bt_pair_audio(int i) { if (i >= 0 && i < MAXDEV) req_pair = MAXDEV + i; }
+int bm_bt_audio_link_state(void)
+{
+    if (!bm_bt_ready()) return BT_LINK_OFF;
+    int r = audio_link_state;
+    if (r != BT_LINK_IDLE && r != BT_LINK_FAILED) return r;
+    if (!audio_key_valid) return BT_LINK_NO_BOND;
+    return r;
+}
+void bm_bt_audio_toggle(void) { if (bm_bt_ready()) req_audio_link = 1; }
 void bm_bt_forget(void) { req_forget = 1; }

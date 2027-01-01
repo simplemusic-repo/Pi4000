@@ -1,4 +1,5 @@
 #include "bm_chip_speed.h"
+#include "bm_btaudio.h"
 #include "bm_follow.h"
 #include "bm_osd_fit.h"
 #include "frf_osd_steps.h"
@@ -2247,7 +2248,7 @@ enum { OI_SCAN, OI_SHAPE, OI_MASK, OI_LOOK, OI_SIZE, OI_SCALE, OI_BRIGHT, OI_GAM
        OI_PS_DEV, OI_PS_ALL, OI_PS_UP, OI_PS_DOWN, OI_PS_LEFT, OI_PS_RIGHT, OI_PS_S, OI_PS_E, OI_PS_W, OI_PS_N,
        OI_PS_L1, OI_PS_R1, OI_PS_L2, OI_PS_R2, OI_PS_L3, OI_PS_R3, OI_PS_SELECT, OI_PS_START, OI_PS_HOME, OI_PS_RESET,
        OI_ACT_SAVE, OI_ACT_DEFAULT, OI_ACT_RESTART, OI_ACT_OFF, OI_HELP,
-       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_CAT_PADSET, OI_N };
+       OI_CAT_SYSTEM, OI_CAT_MEM, OI_CAT_DISPLAY, OI_CAT_FLOPPY, OI_CAT_MENU, OI_CAT_DRIVES, OI_CAT_PAD, OI_CAT_SOUND, OI_CAT_BT, OI_CAT_WLAN, OI_CAT_PADSET, OI_BT_AUDIO_SCAN, OI_BT_AUDIO_LINK, OI_N };
 static const char *const osd_label[OI_N] = {
     "Scanlines", "Shape", "CRT mask", "Look", "Size", "Scale", "Brightness", "Gamma",
     "Flicker fixer", "Monitor", "Save for this game", "State slot", "Save state",
@@ -2265,6 +2266,7 @@ static const char *const osd_label[OI_N] = {
     "L1", "R1", "L2", "R2", "L3 (stick)", "R3 (stick)", "Select", "Start", "Home / PS", "Remove setup",
     "Save", "Defaults", "Restart", "Power off", "Help",
     "System", "Memory", "Display", "Floppy drives", "Menu", "Drives", "Controller", "Sound", "Bluetooth", "WLAN", "CD32 pad",
+    "Search audio devices", "Audio link",
 };
 static const char *const osd_label_de[OI_N] = {
     "Scanlines", "Form", "CRT-Maske", "Look", "Groesse", "Skalierung", "Helligkeit", "Gamma",
@@ -2283,6 +2285,7 @@ static const char *const osd_label_de[OI_N] = {
     "L1", "R1", "L2", "R2", "L3 (Stick)", "R3 (Stick)", "Select", "Start", "Home / PS", "Setup loeschen",
     "Speichern", "Standard", "Neustart", "Ausschalten", "Hilfe",
     "System", "Speicher", "Bild", "Diskettenlaufwerke", "Menue", "Laufwerke", "Controller", "Ton", "Bluetooth", "WLAN", "CD32-Pad",
+    "Audiogeraete suchen", "Audio-Verbindung",
 };
 /* Areas on the left, values on the right - BMCA's F11 layout, as one list
    per level: the area list (with the actions below it) and one per area. */
@@ -2409,7 +2412,7 @@ static const uint8_t osd_list_menu[] = { OI_LANG };
 /* Pi4000: Bluetooth controllers (bm_bt.c) */
 /* the controllers found appear only once the search is over, as rows named
    after them (bm_bt.c) - the list changes with that */
-static uint8_t osd_list_bt[8];
+static uint8_t osd_list_bt[10];
 static const uint8_t *osd_bt_rows(int *n)
 {
     extern int bm_bt_found(void), bm_bt_scanning(void);
@@ -2417,6 +2420,8 @@ static const uint8_t *osd_bt_rows(int *n)
     osd_list_bt[k++] = OI_BT_ON;                   /* v1.98 */
     osd_list_bt[k++] = OI_BT_STATE;
     osd_list_bt[k++] = OI_BT_SCAN;
+    osd_list_bt[k++] = OI_BT_AUDIO_SCAN;
+    osd_list_bt[k++] = OI_BT_AUDIO_LINK;
     if (!bm_bt_scanning()) {
         int f = bm_bt_found();
         for (int i = 0; i < f && i < 4; i++) osd_list_bt[k++] = (uint8_t)(OI_BT_DEV0 + i);
@@ -3196,7 +3201,7 @@ static void osd_value_text(int item, char *buf)
     }
     case OI_BT_ON: { extern volatile int bm_bt_enable; s = bm_bt_enable ? (osd_en() ? "On" : "An") : (osd_en() ? "Off" : "Aus"); break; }
     case OI_BT_STATE: { extern void bm_bt_status(char *o, int en); bm_bt_status(buf, osd_en()); return; }
-    case OI_BT_SCAN: {
+    case OI_BT_SCAN: case OI_BT_AUDIO_SCAN: {
         extern int bm_bt_ready(void), bm_bt_scanning(void), bm_bt_scan_left(void);
         if (!bm_bt_ready()) { s = "-"; break; }
         if (bm_bt_scanning()) {                        /* sucht, sucht., sucht.., sucht... */
@@ -3216,11 +3221,33 @@ static void osd_value_text(int item, char *buf)
     }
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
-        extern const char *bm_bt_found_name(int i);
-        (void)bm_bt_found_name;
-        s = item - OI_BT_DEV0 < bm_bt_found() ? (osd_en() ? "Enter = pair" : "Enter = koppeln") : "";
+        int i = item - OI_BT_DEV0;
+        if (i >= bm_bt_found()) s = "";
+        else if (bm_bt_found_audio(i)) {
+            switch (bm_bt_found_audio_state(i)) {
+            case BT_AUDIO_BUSY: s = osd_en() ? "Pairing..." : "Koppelt..."; break;
+            case BT_AUDIO_SAVED: s = osd_en() ? "Paired (saved)" : "Gekoppelt"; break;
+            case BT_AUDIO_FAILED: s = osd_en() ? "Failed - retry" : "Erneut versuchen"; break;
+            case BT_AUDIO_UNSAVED: s = osd_en() ? "Not saved - retry" : "Nicht gespeichert"; break;
+            default: s = osd_en() ? "Enter = pair audio" : "Enter = koppeln"; break;
+            }
+        }
+        else s = osd_en() ? "Enter = pair" : "Enter = koppeln";
         break;
     }
+    case OI_BT_AUDIO_LINK:
+        switch (bm_bt_audio_link_state()) {
+        case BT_LINK_OFF: s = osd_en() ? "Off" : "Aus"; break;
+        case BT_LINK_NO_BOND: s = osd_en() ? "Pair first" : "Erst koppeln"; break;
+        case BT_LINK_CONNECTING: s = osd_en() ? "Connecting..." : "Verbindet..."; break;
+        case BT_LINK_SDP: s = "SDP..."; break;
+        case BT_LINK_AVDTP: s = "AVDTP..."; break;
+        case BT_LINK_READY: s = osd_en() ? "SBC ready" : "SBC bereit"; break;
+        case BT_LINK_FAILED: s = osd_en() ? "Failed - retry" : "Erneut versuchen"; break;
+        case BT_LINK_CLOSING: s = osd_en() ? "Disconnecting" : "Trennt..."; break;
+        default: s = osd_en() ? "Enter = connect" : "Enter = verbinden"; break;
+        }
+        break;
     case OI_BT_PAIRED: {
         extern int bm_bt_paired(void);
         if (osd_bt_forget) { s = osd_en() ? "Enter = forget all" : "Enter = alle vergessen"; break; }
@@ -3586,14 +3613,28 @@ static void osd_change(int item, int dir)
         else if (st == BM_USBD_IN) bm_usbd_mount();
         return;
     }
-    case OI_BT_SCAN: { extern void bm_bt_scan(void); extern int bm_bt_scanning(void); if (!bm_bt_scanning()) bm_bt_scan(); return; }
+    case OI_BT_SCAN: case OI_BT_AUDIO_SCAN: {
+        extern void bm_bt_scan(void), bm_bt_scan_audio(void);
+        extern int bm_bt_scanning(void);
+        if (!bm_bt_scanning()) {
+            if (item == OI_BT_AUDIO_SCAN) bm_bt_scan_audio();
+            else bm_bt_scan();
+        }
+        return;
+    }
     case OI_BT_DEV0: case OI_BT_DEV1: case OI_BT_DEV2: case OI_BT_DEV3: {
         extern int bm_bt_found(void);
         extern void bm_bt_pair(int i);
         int i = item - OI_BT_DEV0;
-        if (i < bm_bt_found()) bm_bt_pair(i);
+        if (i < bm_bt_found()) {
+            if (bm_bt_found_audio(i)) bm_bt_pair_audio(i);
+            else bm_bt_pair(i);
+        }
         return;
     }
+    case OI_BT_AUDIO_LINK:
+        bm_bt_audio_toggle();
+        return;
     case OI_BT_PAIRED: {
         extern void bm_bt_forget(void);
         if (osd_bt_forget) { bm_bt_forget(); osd_bt_forget = 0; }

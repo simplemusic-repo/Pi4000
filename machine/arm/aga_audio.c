@@ -374,6 +374,10 @@ void aga_audio_stream(const int16_t *lr, int frames)
     {   /* BM-Amiga: the same mix on the headphone jack (aga_pwm.c) */
         extern void aga_pwm_feed(const int16_t *lr, int frames);
         aga_pwm_feed(lr, frames);
+        /* ABM-BT: and to a Bluetooth speaker (bm_bt.c); copies, nothing else */
+        extern void bm_bt_audio_feed(const int16_t *lr, int frames, uint32_t rate, int32_t gain16) __attribute__((weak));
+        extern int32_t aga_hdmi_gain16(void);
+        if (bm_bt_audio_feed) bm_bt_audio_feed(lr, frames, aga_audio_rate(), aga_hdmi_gain16());
     }
     if (!aga_hdmi_paula_bl()) aga_hdmi_feed(lr, frames);
     if (!lead_target) {
