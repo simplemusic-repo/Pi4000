@@ -202,7 +202,7 @@ def _draw_text_banner(draw, img):
         font_small = ImageFont.load_default()
 
     draw.text((8, H - 15), "Emu68 AGA · Amiga in your pocket", font=font_small, fill=(100, 160, 100))
-    draw.text((W - 100, H - 15), "Pi 3 / 4", font=font_small, fill=(100, 100, 160))
+    draw.text((W - 100, H - 15), "Pi 3 / 4 / 5", font=font_small, fill=(100, 100, 160))
 
 
 def quantize_to_palette(img, max_colors):
