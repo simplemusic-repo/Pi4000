@@ -4,7 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## Not released yet
 
-- **The start picture says "Pi 3 / 4 / 5"** instead of "Pi 3 / 4" (all models, as they share the picture). The rest of the picture looks the same. Made with `tools/mklogo_boing.py`.
+- **The start picture says "Pi 3 / 4 / 5"** instead of "Pi 3 / 4" (all models, as they share the picture). The rest of the picture looks the same. Made with `tools/mklogo_boing.py`. The picture in the README too.
 
 ## v2.08
 
