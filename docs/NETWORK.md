@@ -140,6 +140,28 @@ What the installer does:
 To undo: delete that block from `S:User-Startup` and
 `DEVS:NetInterfaces/uaenet`.
 
+## Without a TCP/IP stack: Compatibility on UAE
+
+With F11 → System → Compatibility on **UAE**, Pi4000 brings a
+`bsdsocket.library` of its own, as WinUAE and Amiberry do with
+`bsdsocket_emu=true`. Programs for the internet then work as they are: nothing
+to install, no Roadshow, AmiTCP or Miami, no `uaenet.device` and no interface
+to set up. They use the Pi's own connection, WLAN or cable, and its address in
+the home network.
+
+- A program that needs the network right after the start: `WaitNet` (below).
+- **A TCP/IP stack in `LIBS:`** (Roadshow, AmiTCP_NG): programs get Pi4000's
+  library while Compatibility is on UAE, and `AddNetInterface` in
+  `S:User-Startup` fails. Take that block out, or set Compatibility to Off to
+  use the stack. A stack that adds its library when it is started (AmiTCP)
+  comes before Pi4000's.
+- A server on the Amiga is reached at the Pi's address. Ports the Pi uses
+  itself (80 for the file page, 445 for the share) are taken.
+- `ping` works. It is a program of its own (Aminet, or from a TCP/IP stack).
+- Not there yet: `traceroute` and other raw sockets, names for addresses
+  (`gethostbyaddr`), multicast groups. Commands that belong to a stack
+  (`ShowNetStatus`, `AddNetInterface`) have nothing to talk to.
+
 ## Waiting for the WLAN at the start: WaitNet (v1.54)
 
 The Amiga is at the Workbench after a few seconds; the Pi's WLAN needs 5 to

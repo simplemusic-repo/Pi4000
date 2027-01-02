@@ -14,6 +14,7 @@ static uint8_t card[18][SECS * 512];
 void *tlsf; uintptr_t vid_base; uint32_t vid_memory; uint32_t frf_cpu_ips;
 void frf_speed_kick(void) { }
 void bm_anet_attach(volatile struct bmhd_net *n) { (void)n; }
+void bm_sock_attach(volatile struct bmhd_sock *n) { (void)n; }
 int bm_anet_ready(void) { return 1; }
 int bm_net_undecided(void) { return 0; } int bm_net_state(void) { return 0; } int bm_net_ip(char *o) { (void)o; return 0; }
 extern const char *bm_hd_unit_path(int u);

@@ -1252,6 +1252,7 @@ static APTR boot_board(struct Library *eb)
 void rtg_install(volatile struct bmhd_shared *m);
 void net_install(volatile struct bmhd_shared *m);
 void uahi_install(volatile struct bmhd_shared *m);
+void bsd_install(volatile struct bmhd_shared *m);
 
 static void hd_start(struct BMHDDev *d);
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
@@ -1286,6 +1287,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     rtg_install(d->mb);              /* uaegfx.card (rtg.c), before the drives */
     net_install(d->mb);              /* v1.43: uaenet.device (net.c) */
     uahi_install(d->mb);             /* uae.resource (ahi.c): sound for uae.audio */
+    bsd_install(d->mb);              /* bsdsocket.library (bsdsock.c): the internet without a stack */
     ULONG n = d->mb->units;
     dbg("[BMHD] page at "); dbg_hex(page); dbg(", units "); dbg_hex(n); dbg("\n");
     if (!n && !(d->mb->reserved[0] & BMHD_OPT_CD0) && !d->mb->usb.present) { d->mb->reserved[1] = 0x8000u; return d; }

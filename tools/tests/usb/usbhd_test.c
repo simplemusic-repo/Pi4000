@@ -13,6 +13,7 @@ void *tlsf;
 /* the rest of the machine */
 uintptr_t vid_base; uint32_t vid_memory, frf_card_lo, frf_card_size, frf_cpu_ips;
 void bm_anet_attach(volatile struct bmhd_net *n) { (void)n; }
+void bm_sock_attach(volatile struct bmhd_sock *n) { (void)n; }
 int bm_anet_ready(void) { return 1; } int bm_net_state(void) { return 0; } int bm_net_undecided(void) { return 0; }
 int bm_net_ip(char *o) { (void)o; return 0; } void frf_speed_kick(void) { }
 int ufat_create(const char *dir, const char *name, int is_dir, bm_file_t *out);

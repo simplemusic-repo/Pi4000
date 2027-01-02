@@ -115,12 +115,13 @@ for src in tests/*.c; do
         test_fakeid)                                                            # the real frf_fakeid.c
             sed '/^#include </d' machine/Emu68/src/boards/frf_fakeid.c > "$T/frf_fakeid_host.c"
             extra="-I$T" ;;
-        test_lan)                                                               # the real bm_net.c and lwIP
+        test_lan|test_bsdsock)                                                  # the real bm_net.c (bm_sock.c) and lwIP
             L=machine/arm/ext/lwip/src; mkdir -p "$T/lwip/arch"; cp machine/arm/ext/lwip/port/lwipopts.h "$T/lwip/"
             printf '#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#define LWIP_PLATFORM_DIAG(x) do { printf x; } while (0)\n#define LWIP_PLATFORM_ASSERT(x) do { puts(x); abort(); } while (0)\n#define LWIP_RAND() ((u32_t)rand())\n' > "$T/lwip/arch/cc.h"
             printf '#include <stdio.h>\n#include <stdlib.h>\n' > "$T/lwip/support.h"
             printf '#include <stdlib.h>\n#define tlsf 0\n#define tlsf_malloc(t,n) malloc(n)\n#define tlsf_free(t,p) free(p)\n' > "$T/lwip/tlsf.h"
-            extra="-DBM_NET_HOST_TEST -DBM_FAT_HOST_TEST -DBM_LAN_GENET -I$T/lwip -I$L/include -ffunction-sections -fdata-sections -Wl,--gc-sections machine/arm/bm_fat.c $(ls $L/core/*.c $L/core/ipv4/*.c $L/netif/ethernet.c $L/apps/mdns/*.c $L/apps/netbiosns/*.c $L/apps/sntp/*.c | tr '\n' ' ')" ;;
+            extra="-DBM_NET_HOST_TEST -DBM_FAT_HOST_TEST -DBM_LAN_GENET -I$T/lwip -I$L/include -ffunction-sections -fdata-sections -Wl,--gc-sections machine/arm/bm_fat.c $(ls $L/core/*.c $L/core/ipv4/*.c $L/netif/ethernet.c $L/apps/mdns/*.c $L/apps/netbiosns/*.c $L/apps/sntp/*.c | tr '\n' ' ')"
+            [ "$name" = test_bsdsock ] && extra="-DBM_SOCK_HOST_TEST -I$T/lwip -I$L/include $(ls $L/core/*.c $L/core/ipv4/*.c $L/netif/ethernet.c | tr '\n' ' ')" ;;
         test_um_board)                                                          # the real frf_usb_mass_board.c, as in the Pi 3 kernel
             sed '/^#include <\(boards\|tlsf\|mmu\|A64\|support\).h>/d; s/__asm__ volatile(/ASMSTUB(/' machine/Emu68/src/frf_usb/frf_usb_mass_board.c > "$T/frf_usb_mass_board_host.c"
             extra="-DFRF_USB_TINYUSB=1 -DASMSTUB(...)=((void)0) -I$T" ;;
