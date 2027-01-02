@@ -14,6 +14,7 @@
 #define BM_HD_H
 
 #include <stdint.h>
+#include "bm_sock.h"
 
 #define BMHD_MAGIC     0x424d4844u     /* "BMHD" */
 #define BMHD_VERSION   1u
@@ -230,6 +231,7 @@ struct bmhd_shared {
     struct bmhd_cd cd;                               /* v1.42: the CD drive */
     struct bmhd_net net;                             /* v1.43: uaenet.device */
     struct bmhd_unit unit_more[BMHD_UNITS - BMHD_UNITS_LOW];   /* the other hard disks */
+    struct bmhd_sock sock;                           /* bsdsocket.library (bm_sock.h) */
 };
 _Static_assert(__builtin_offsetof(struct bmhd_shared, card_lo) == 0x1f4 && __builtin_offsetof(struct bmhd_shared, data) == 0x200, "bmhd_shared");
 

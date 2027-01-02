@@ -12,7 +12,8 @@
 #define LWIP_ARP                    1
 #define LWIP_ETHERNET               1
 #define LWIP_ICMP                   1
-#define LWIP_RAW                    0
+#define LWIP_RAW                    1     /* ping on the Amiga (bm_sock.c) */
+#define MEMP_NUM_RAW_PCB            8
 #define LWIP_UDP                    1
 #define LWIP_TCP                    1
 #define LWIP_DHCP                   1
@@ -28,12 +29,12 @@
 #define LWIP_SINGLE_NETIF           1
 
 #define MEM_ALIGNMENT               8
-#define MEM_SIZE                    (256 * 1024)
+#define MEM_SIZE                    (512 * 1024)
 #define MEMP_NUM_PBUF               64
-#define MEMP_NUM_UDP_PCB            8
-#define MEMP_NUM_TCP_PCB            16
-#define MEMP_NUM_TCP_PCB_LISTEN     4
-#define MEMP_NUM_TCP_SEG            128
+#define MEMP_NUM_UDP_PCB            40
+#define MEMP_NUM_TCP_PCB            64
+#define MEMP_NUM_TCP_PCB_LISTEN     16
+#define MEMP_NUM_TCP_SEG            512
 #define MEMP_NUM_SYS_TIMEOUT        16
 #define PBUF_POOL_SIZE              96
 #define PBUF_POOL_BUFSIZE           1600
@@ -44,6 +45,12 @@
 #define TCP_SND_QUEUELEN            64
 #define TCP_QUEUE_OOSEQ             1
 #define LWIP_TCP_KEEPALIVE          1
+
+/* the sockets of the Amiga's programs (bm_sock.c) */
+#define SO_REUSE                    1
+#define LWIP_NETIF_LOOPBACK         1     /* to our own address, as from one Amiga program to another */
+#define LWIP_LOOPBACK_MAX_PBUFS     32
+#define DNS_TABLE_SIZE              8
 
 #define LWIP_MDNS_RESPONDER         1
 #define MDNS_MAX_SERVICES           4

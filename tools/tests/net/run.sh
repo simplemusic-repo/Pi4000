@@ -13,7 +13,7 @@ if [ ! -f "$m/musashi/m68kops.c" ]; then (cd "$m/musashi" && gcc -o m68kmake m68
 (cd "$top/tools/bmhd" && ./build.sh >/dev/null 2>&1)
 sed 's/^\(\s*\)\. = 0;/\1. = 0x100000;/' "$top/tools/bmhd/bmhd.ld" > "$w/bench.ld"
 b=$top/tools/bmhd/build
-m68k-linux-gnu-ld -q -T "$w/bench.ld" -o "$w/bmhd.elf" "$b/stubs.o" "$b/bmhd.o" "$b/rtg_stubs.o" "$b/rtg.o" "$b/net_stubs.o" "$b/net.o" "$b/ahi_stubs.o" "$b/ahi.o" "$b/odfs.o" 2>/dev/null
+m68k-linux-gnu-ld -q -T "$w/bench.ld" -o "$w/bmhd.elf" "$b/stubs.o" "$b/bmhd.o" "$b/rtg_stubs.o" "$b/rtg.o" "$b/net_stubs.o" "$b/net.o" "$b/ahi_stubs.o" "$b/ahi.o" "$b/bsdsock_stubs.o" "$b/bsdsock.o" "$b/odfs.o" 2>/dev/null
 m68k-linux-gnu-objcopy -O binary "$w/bmhd.elf" "$w/bmhd.bin"
 m68k-linux-gnu-nm "$w/bmhd.elf" > "$w/bmhd.sym"
 sed 's/__asm__ volatile(/ASMSTUB(/' "$top/machine/arm/bm_anet.c" > "$w/bm_anet_host.c"

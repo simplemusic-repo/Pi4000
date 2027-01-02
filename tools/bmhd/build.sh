@@ -15,5 +15,7 @@ $CC $FLAGS -c net_stubs.S -o build/net_stubs.o
 $CC $FLAGS -fno-tree-loop-distribute-patterns -c net.c -o build/net.o
 $CC $FLAGS -c ahi_stubs.S -o build/ahi_stubs.o
 $CC $FLAGS -O2 -fno-tree-loop-distribute-patterns -c ahi.c -o build/ahi.o
-m68k-linux-gnu-ld -q -T bmhd.ld -o build/bmhd.elf build/stubs.o build/bmhd.o build/rtg_stubs.o build/rtg.o build/net_stubs.o build/net.o build/ahi_stubs.o build/ahi.o build/odfs.o
+$CC $FLAGS -c bsdsock_stubs.S -o build/bsdsock_stubs.o
+$CC $FLAGS -fno-tree-loop-distribute-patterns -c bsdsock.c -o build/bsdsock.o
+m68k-linux-gnu-ld -q -T bmhd.ld -o build/bmhd.elf build/stubs.o build/bmhd.o build/rtg_stubs.o build/rtg.o build/net_stubs.o build/net.o build/ahi_stubs.o build/ahi.o build/bsdsock_stubs.o build/bsdsock.o build/odfs.o
 python3 elf2hunk.py build/bmhd.elf build/bmhd.device ../../machine/Emu68/src/boards/bmhd.device.h bmhd_device

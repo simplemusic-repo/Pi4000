@@ -89,6 +89,7 @@ const char *bm_hd_unit_path(int u) { (void)u; return 0; } const char *bm_flp_pat
 void bm_rtc_set_unix(uint64_t s) { (void)s; }
 static int n_anet; int bm_anet_from_wlan(const uint8_t *e, uint32_t n) { (void)e; (void)n; n_anet++; return 0; }
 void bm_anet_poll(void) { }
+void bm_sock_poll(void) { }
 void bm_netsvc_start(void) { } static int n_addr; void bm_netsvc_addr(void) { n_addr++; } void bm_netsvc_poll(void) { }
 int bm_upd_busy(void) { return 0; } int bm_cd_in_use(const char *p) { (void)p; return 0; }
 int bm_sys_dir(void) { return 0; } int bm_dat_dir(void) { return 0; }

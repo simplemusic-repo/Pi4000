@@ -19,6 +19,7 @@ uint32_t vid_memory;
 static volatile struct bmhd_shared *pg;
 /* v1.52: bm_hd.c asks bm_cfg.c for the CPU speed (C:CPUSpeed) */
 void bm_anet_attach(volatile struct bmhd_net *n) { (void)n; }   /* v1.43: no network in the test */
+void bm_sock_attach(volatile struct bmhd_sock *n) { (void)n; }
 int bm_anet_ready(void) { return 1; }
 /* v1.54: bm_hd.c asks bm_wlan.c / bm_net.c for C:WaitNet */
 static int t_wlan, t_und; static const char *t_ip;

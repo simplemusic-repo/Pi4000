@@ -679,6 +679,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_smb.c
             ${AGA_PISTORM}/arm/bm_crypto.c
             ${AGA_PISTORM}/arm/bm_anet.c
+            ${AGA_PISTORM}/arm/bm_sock.c
             ${PI4000_LWIP_SRC})
         # v2.05: CD images as .chd (bm_chd.c, libchdr - BSD)
         set(PI4000_CHD ${AGA_PISTORM}/arm/ext/libchdr)
@@ -707,6 +708,7 @@ if(AGA_PISTORM)
         set_source_files_properties(${AGA_PISTORM}/arm/bm_wlan.c ${AGA_PISTORM}/arm/bm_net.c
             ${AGA_PISTORM}/arm/bm_netsvc.c ${AGA_PISTORM}/arm/bm_smb.c ${AGA_PISTORM}/arm/bm_crypto.c
             ${AGA_PISTORM}/arm/bm_anet.c
+            ${AGA_PISTORM}/arm/bm_sock.c
             PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         set_source_files_properties(${PI4000_LWIP_SRC}
             PROPERTIES COMPILE_FLAGS "-Wno-error -w -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")

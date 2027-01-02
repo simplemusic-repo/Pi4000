@@ -245,6 +245,8 @@ The ones most people need:
   Game launchers made for UAE change its settings with `C:uae-configuration`. That works for the CPU's
   speed (`cpu_speed`, `cpu_multiplier`; `cpu_speed max` goes back to the one set in F11). Other settings
   are accepted without an effect.
+  Programs find a `bsdsocket.library` as in WinUAE and Amiberry (`bsdsocket_emu`): the internet without a
+  TCP/IP stack on the Amiga ([docs/NETWORK.md](NETWORK.md#without-a-tcpip-stack-compatibility-on-uae)).
 
 ### Plain hard disk images with PFS3 or SFS (Beta, v2.07)
 

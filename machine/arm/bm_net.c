@@ -955,11 +955,21 @@ int bm_net_undecided(void)
     return bm_osd_sd_ok() || !net_t0 || bm_wlan_ms() - net_t0 < NET_START_MS;     /* no card: no WLAN either */
 }
 
+void bm_net_lwip_start(void)               /* also from bm_sock.c: a socket before there is a network */
+{
+    if (lwip_up) return;
+    lwip_init();
+    bm_wlan_set_rx(wlan_in);
+    bm_lan_set_rx(lan_in);
+    lwip_up = 1;
+}
+
 void bm_net_service(void)
 {
     uint32_t t = bm_wlan_ms();
     { extern void bm_anet_poll(void); bm_anet_poll(); }   /* v1.43: the Amiga's frames - from the start,
                                                             so its DHCP is answered at once (no WLAN needed) */
+    { extern void bm_sock_poll(void); bm_sock_poll(); }   /* the sockets of its bsdsocket.library */
     if (!net_booted) {
         if (!net_t0) net_t0 = t ? t : 1;
         if (t - net_t0 < NET_START_MS || !bm_osd_sd_ok()) return;           /* after the start's own card work */
@@ -975,12 +985,7 @@ void bm_net_service(void)
     bm_wlan_service();
     bm_lan_service(bm_lan_on);
     if (bm_wlan_state() == BM_WLAN_OFF && bm_lan_state() != BM_LAN_UP && !lwip_up) return;
-    if (!lwip_up) {
-        lwip_init();
-        bm_wlan_set_rx(wlan_in);
-        bm_lan_set_rx(lan_in);
-        lwip_up = 1;
-    }
+    bm_net_lwip_start();
     int lr = link_req;
     static int wl_up;
     if (lr >= 0) { link_req = -1; wl_up = lr; }

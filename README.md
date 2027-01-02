@@ -174,6 +174,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   RAM speed too: `CPUSpeed A1200 CHIP=REAL` (by mcgurk). Game launchers
   made for UAE, such as AGS, can set the CPU speed as well, with Compatibility
   on UAE (by xinteksik)
+- **The internet without a TCP/IP stack**: with Compatibility on UAE, programs
+  find a `bsdsocket.library` as in WinUAE and Amiberry and use the Pi's
+  connection ([docs/NETWORK.md](docs/NETWORK.md#without-a-tcpip-stack-compatibility-on-uae))
 - **WaitNet** (v1.54): waits in `S:User-Startup` until the Pi's WLAN is
   connected, so an SMB share mounted at the start no longer comes too early.
   In `amiga/hdd/tools/waitnet`, copy it to `C:` once
