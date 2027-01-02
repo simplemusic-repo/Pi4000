@@ -19,6 +19,7 @@
 extern uint8_t reg_Load96;
 extern uint8_t reg_Save96;
 extern uint32_t val_FPIAR;
+extern uint8_t fpu_marked;
 
 uint64_t Load96bit(uintptr_t __ignore, uintptr_t base);
 uint64_t Store96bit(uintptr_t value, uintptr_t base);
@@ -2090,6 +2091,16 @@ uint32_t EMIT_FPU(struct TranslatorContext *ctx)
     uint32_t insn_consumed = 1;
     
     ctx->tc_M68kCodePtr++;
+
+    /* Pi4000: from here on the FPU is in use (FSAVE below); once is enough in a unit */
+    if (!fpu_marked && (opcode & 0xff80) != 0xf300)
+    {
+        EMIT(ctx,
+            mov_immed_u16(0, 1, 0),
+            mov_reg_to_simd(REG_FPU_USED, 0)
+        );
+        fpu_marked = 1;
+    }
 
     /* FMOVECR reg */
     if (opcode == 0xf200 && (opcode2 & 0xfc00) == 0x5c00)
@@ -5187,6 +5198,13 @@ uint32_t EMIT_FPU(struct TranslatorContext *ctx)
             RA_FreeARMRegister(ctx, tmp2);
         }
 
+        /* Pi4000: the frame says whether the FPU was in use: 0 in its first byte if not */
+        EMIT(ctx,
+            ubfx(0, tmp, 24, 8),
+            mov_reg_to_simd(REG_FPU_USED, 0)
+        );
+        fpu_marked = 0;
+
         // In case of NULL frame, reset FPU to vanilla state
         EMIT(ctx, tst_immed(tmp, 8, 8));
         tmp_ptr = ctx->tc_CodePtr++;
@@ -5232,7 +5250,49 @@ uint32_t EMIT_FPU(struct TranslatorContext *ctx)
         
         ext_count = 0;
 
-        EMIT(ctx, mov_immed_u16(tmp, 0x4100, 1));
+        /* Pi4000: like a 68040, a NULL frame as long as no FPU instruction has run since FRESTORE
+           of a NULL frame. AmigaOS then keeps 110 bytes less on a task's stack at every switch; the
+           ROM file system's own stacks of 1024 bytes need that. The registers are looked at too:
+           whatever happens to the mark, nothing gets lost */
+        if (!fpu_marked && val_FPIAR == 0xffffffff)
+        {
+            uint8_t used = RA_AllocARMRegister(ctx);
+            uint8_t val = RA_AllocARMRegister(ctx);
+
+            /* Read from where they are kept: that needs no further ARM registers */
+            RA_StoreFPCR(ctx);
+            RA_StoreFPSR(ctx);
+
+            EMIT(ctx,
+                mov_simd_to_reg(used, REG_FPU_USED),
+                mov_simd_to_reg(val, REG_FPIAR),
+                orr_reg(used, used, val, LSL, 0),
+                mov_simd_to_reg(val, REG_FPCR),
+                orr_reg(used, used, val, LSL, 0),
+                mov_simd_to_reg(val, REG_FPSR),
+                orr_reg(used, used, val, LSL, 0),
+                movn64_immed_u16(tmp, 0x8000, 3)
+            );
+
+            for (int fp = 8; fp < 16; fp++)
+                EMIT(ctx,
+                    mov_simd_to_reg(val, fp, TS_D, 0),
+                    eor64_reg(val, val, tmp, LSL, 0),
+                    orr64_reg(used, used, val, LSL, 0)
+                );
+
+            EMIT(ctx,
+                mov_immed_u16(tmp, 0, 0),
+                cbz_64(used, 2),
+                mov_immed_u16(tmp, 0x4100, 1)
+            );
+
+            RA_FreeARMRegister(ctx, val);
+            RA_FreeARMRegister(ctx, used);
+        }
+        else
+            EMIT(ctx, mov_immed_u16(tmp, 0x4100, 1));
+
         EMIT_StoreToEffectiveAddress(ctx, 4, &tmp, opcode & 0x3f, &ext_count, 0);
 
         RA_FreeARMRegister(ctx, tmp);

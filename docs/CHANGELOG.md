@@ -5,6 +5,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 ## v2.09
 
 - **The start picture says "Pi 3 / 4 / 5"** instead of "Pi 3 / 4" (all models, they share the picture), and the picture in the README too. The rest looks the same. Pull request [#115](https://github.com/simplemusic-repo/Pi4000/pull/115) by pawellenart, who tried it on a Pi 5 and a Pi 500. The Pi 5 stays Beta.
+- **FSAVE says when the FPU is unused** (all models). A real 68040 stores a NULL frame as long as its FPU is unused; Emu68 always stored an IDLE frame. So AmigaOS kept the FPU registers on the stack of every task at each task switch, about 110 bytes, also for programs that never use the FPU. Small stacks gain most. Test for the Amiga's Shell: `tools/tests/m68k/fpstate.c`.
 
 ## v2.08
 

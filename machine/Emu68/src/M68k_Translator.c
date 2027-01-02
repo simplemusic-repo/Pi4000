@@ -429,6 +429,7 @@ uint32_t debug_range_max = 0xffffffff;
 uint8_t reg_Load96;
 uint8_t reg_Save96;
 uint32_t val_FPIAR;
+uint8_t fpu_marked;        /* Pi4000: this unit has set REG_FPU_USED already */
 
 void EMIT_LocalExit(struct TranslatorContext *ctx, uint32_t insn_fixup)
 {
@@ -505,6 +506,7 @@ static inline uintptr_t M68K_Translate(uint16_t *M68kCodePtr, uint32_t *arm_star
     reg_Load96 = 0xff;
     reg_Save96 = 0xff;
     val_FPIAR = 0xffffffff;
+    fpu_marked = 0;
 
     int debug = 0;
     int disasm = 0;
