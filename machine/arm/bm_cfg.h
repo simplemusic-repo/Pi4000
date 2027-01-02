@@ -95,13 +95,15 @@ int         bm_flp_count(void);
 const char *bm_flp_name(int i);             /* file name or folder name      */
 int         bm_flp_is_dir(int i);
 int         bm_flp_is_usb(int i);           /* v2.05: the entry that opens the USB stick (is_dir too) */
+int         bm_flp_in_zip(void);
+int         bm_flp_reopen_zip(int drive); /* member index, -1 for normal browsing */
 int         bm_flp_on_usb(void);            /* the list shows a folder of the stick */
 int         bm_flp_is_vol(int i);           /* DH tabs: a folder of amiga/hdd */
 const char *bm_flp_dir(void);               /* "ADF/GAMES"                   */
 int         bm_flp_at_root(void);
 int         bm_flp_open(int i);             /* into folder i                 */
 int         bm_flp_up(void);                /* one folder up                 */
-int         bm_flp_insert(int i, int drive);/* 1 ok, -2 dirty, <0 error      */
+int         bm_flp_insert(int i, int drive);/* 1 inserted, 2 ZIP list, <0 error */
 void        bm_flp_eject(int drive);
 const char *bm_flp_drive_name(int drive);   /* "" = empty                    */
 void        bm_flp_root(int hdf);           /* browse amiga/adf (0) or amiga/hdf (1) */

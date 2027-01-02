@@ -1214,11 +1214,21 @@ static int    flp_hdf;                      /* browsing amiga/hdf (DH0/DH1) */
 static uint8_t *flp_buf;                    /* one image, 1.76 MB */
 static char   drv_path[4][PATH_N];             /* what is in DF0..DF3, for the .uae */
 
+static int is_ipf(const char *n)
+{
+    int l = (int)strlen(n);
+    return l > 4 && ieq(n + l - 4, ".ipf");
+}
+
 static int is_adf(const char *n)
 {
     int l = (int)strlen(n);
     return l > 4 && ieq(n + l - 4, ".adf");
 }
+
+#include "bm_floppy_zip.h"
+static char flp_zip[PATH_N];       /* parent directory remains in flp_dir */
+int bm_flp_in_zip(void) { return flp_zip[0] != 0; }
 
 static int flp_more(void)
 {
@@ -1253,7 +1263,8 @@ static int flp_cb(const bm_file_t *f, void *v)
     if (!f->is_dir && flp_hdf) {
         int l = (int)strlen(f->name);
         if (l < 5 || !ieq(f->name + l - 4, ".hdf") || f->size < 64u * 512u) return 0;
-    } else if (!f->is_dir && (!is_adf(f->name) || (f->size != 901120u && f->size != 1802240u))) return 0;
+    } else if (!f->is_dir && !is_zip(f->name) && (is_ipf(f->name) ? f->size > 1802240u :
+               (!is_adf(f->name) || (f->size != 901120u && f->size != 1802240u)))) return 0;
     scopy(flp[nflp].name, f->name, sizeof flp[0].name);
     flp[nflp].dir = f->is_dir;
     nflp++;
@@ -1283,6 +1294,7 @@ static void flp_sift(int i, int n)
 
 int bm_flp_list(void)
 {
+    flp_zip[0] = 0;
     if (!sd_ok || !flp) return -1;
     nflp = 0;
     if (bm_flp_on_usb() && !usb_there()) scopy(flp_dir, "amiga/adf", sizeof flp_dir);     /* the stick is gone */
@@ -1311,6 +1323,7 @@ int  bm_flp_is_vol(int i) { return i >= 0 && i < nflp && flp[i].dir == 2; }
 const char *bm_flp_dir(void)                /* without "amiga/"; "USB", "USB/Games" */
 {
     static char d[PATH_N];
+    if (bm_flp_in_zip()) return flp_zip;
     const char *u = any_usb(flp_dir);
     if (!u) return flp_dir + 6;
     if (ieqn(u, "amiga/adf", 9) && (!u[9] || u[9] == '/')) u += 9;
@@ -1318,7 +1331,7 @@ const char *bm_flp_dir(void)                /* without "amiga/"; "USB", "USB/Gam
     sappend(d, u, sizeof d);
     return d;
 }
-int  bm_flp_at_root(void) { return ieq(flp_dir, flp_hdf ? "amiga/hdf" : "amiga/adf"); }
+int  bm_flp_at_root(void) { return !bm_flp_in_zip() && ieq(flp_dir, flp_hdf ? "amiga/hdf" : "amiga/adf"); }
 void bm_flp_root(int hdf)
 {
     if (!!hdf == flp_hdf) return;
@@ -1738,6 +1751,7 @@ int  bm_flp_open(int i)
 }
 int  bm_flp_up(void)
 {
+    if (bm_flp_in_zip()) return bm_flp_list();
     if (bm_flp_at_root()) return 0;
     if (ieq(flp_dir, "usb:") || ieq(flp_dir, "usb:amiga/adf") || (bm_flp_on_usb() && !usb_there())) {   /* back to the card */
         scopy(flp_dir, "amiga/adf", sizeof flp_dir);
@@ -1750,21 +1764,77 @@ int  bm_flp_up(void)
     return bm_flp_list();
 }
 
-/* 1 in, -2 the disk in the drive is not saved or no ADF, -5 no memory, others: not read */
+/* Populate F12 without unpacking or changing the mounted image. */
+static int flp_zip_list(const char *archive, const fz_archive *z)
+{
+    if (!flp || z->count > flp_room) return FZ_MEMORY;
+    for (int i=0; i<z->count; ++i)
+        if (strlen(archive)+1+strlen(z->entries[i].name) >= PATH_N) return FZ_LIMIT;
+    scopy(flp_zip,archive,sizeof flp_zip);
+    nflp = z->count;
+    for (int i=0; i<nflp; ++i) {
+        scopy(flp[i].name,z->entries[i].name,sizeof flp[i].name);
+        flp[i].dir = 0;
+    }
+    return 2;
+}
+
+/* A single disk opens directly. For multiple disks, leave the current
+ * drive untouched and replace only the list displayed in F12. */
+static int flp_zip_read(const char *path, int shared, int *ipf, uint32_t *size)
+{
+    char archive[PATH_N];
+    const char *member = fz_member(path);
+    if (strlen(path) >= sizeof archive) return FZ_LIMIT;
+    scopy(archive,path,sizeof archive);
+    if (member) archive[member-path-1] = 0;
+    if (!is_zip(archive)) return FZ_INVALID;
+    fz_archive *z = bm_alloc(sizeof *z);
+    if (!z) return FZ_MEMORY;
+    int rc = fz_open(z,archive);
+    if (!rc && !member && z->count > 1) {
+        rc = shared ? flp_zip_list(archive,z) : FZ_INVALID;
+    } else if (!rc) {
+        int i = 0;
+        if (member) while (i<z->count && strcmp(z->entries[i].name,member)) ++i;
+        if (i==z->count) rc = FZ_EMPTY;
+        else {
+            const fz_entry *e = &z->entries[i];
+            rc = fz_unpack(z,e,flp_buf);
+            if (!rc) { *ipf = is_ipf(e->name); *size = e->size; }
+        }
+    }
+    bm_free(z);
+    return rc;
+}
+
 static int load_adf(const char *path, int drive, int shared)
 {
+    extern int aga_insert_ipf(int, const uint8_t *, uint32_t);
     extern int aga_disk_insert_image(int, const uint8_t *, uint32_t, int);
     extern int aga_boot_insert_adf(int, const uint8_t *, uint32_t, int);
-    bm_file_t f;
     if (!flp_buf) return -1;
-    const int usb = any_usb(path) != NULL;     /* v2.05: such a disk is write-protected - its stick may be gone when the Amiga writes */
-    int rc = any_find(path, &f);
-    if (rc == 0 && (f.is_dir || (f.size != 901120u && f.size != 1802240u))) rc = -2;
-    if (rc == 0 && any_file(usb, &f, flp_buf, (uint32_t)f.size) != (int)f.size) rc = -3;
-    if (rc) return rc;
-    rc = shared ? aga_disk_insert_image(drive, flp_buf, f.size, usb)
-                : (aga_boot_insert_adf(drive, flp_buf, f.size, usb) == 0 ? 1 : 0);   /* the card's: writable */
-    if (rc == 1) scopy(drv_path[drive], path, sizeof drv_path[0]);
+    const int usb = any_usb(path) != NULL;
+    const int zip = is_zip(path) || fz_member(path);
+    int ipf = is_ipf(path), rc;
+    uint32_t size = 0;
+    if (zip) {
+        rc = flp_zip_read(path,shared,&ipf,&size);
+        if (rc) return rc;
+    } else {
+        bm_file_t f;
+        rc = any_find(path,&f);
+        if (rc) return rc;
+        if (ipf && (f.is_dir || !f.size || f.size > 1802240u)) return -7;
+        if (!ipf && (f.is_dir || (f.size != 901120u && f.size != 1802240u))) return -2;
+        size = (uint32_t)f.size;
+        if (any_file(usb,&f,flp_buf,size) != (int)size) return -3;
+    }
+    rc = ipf ? aga_insert_ipf(drive,flp_buf,size)
+             : shared ? aga_disk_insert_image(drive,flp_buf,size,usb || zip)
+             : (aga_boot_insert_adf(drive,flp_buf,size,usb || zip) == 0 ? 1 : 0);
+    if (rc == -7) return rc;
+    if (rc == 1) scopy(drv_path[drive],path,sizeof drv_path[0]);
     return rc == 1 ? 1 : rc == -2 ? -2 : rc == -3 ? -5 : -4;
 }
 
@@ -1778,6 +1848,7 @@ int bm_adf_flush(int drive, int need_idle)
 {
     extern int aga_disk_writeback_take(int, int, uint8_t *, uint32_t, uint32_t *, uint8_t *);
     if (!sd_ok || drive < 0 || drive > 3 || !drv_path[drive][0] || any_usb(drv_path[drive])) return 0;
+    if (is_zip(drv_path[drive]) || fz_member(drv_path[drive])) return 0;
     if (!wb_buf) return 0;
     if (__atomic_exchange_n(&wb_busy, 1u, __ATOMIC_ACQUIRE)) return -1;
     uint8_t bits[22];
@@ -1826,7 +1897,7 @@ static void block_sum(uint8_t *b, int at)        /* the long at 'at' makes the b
 }
 int bm_flp_new_blank(void)
 {
-    if (!sd_ok || !flp_buf || flp_hdf || bm_flp_on_usb()) return -1;
+    if (!sd_ok || !flp_buf || flp_hdf || bm_flp_in_zip() || bm_flp_on_usb()) return -1;
     uint8_t *d = flp_buf;
     memset(d, 0, 901120u);
     d[0] = 'D'; d[1] = 'O'; d[2] = 'S'; d[3] = 0;          /* bootblock: OFS, not bootable */
@@ -1985,12 +2056,13 @@ int bm_flp_insert(int i, int drive)
 {
     if (drive < 0 || drive > 3 || drive == real_flp_boot || i < 0 || i >= nflp || flp[i].dir) return -1;
     char p[PATH_N + 100];
-    scopy(p, flp_dir, sizeof p);
-    if (p[strlen(p) - 1] != ':') sappend(p, "/", sizeof p);
+    scopy(p, bm_flp_in_zip() ? flp_zip : flp_dir, sizeof p);
+    if (bm_flp_in_zip()) sappend(p, "|", sizeof p);
+    else if (p[strlen(p) - 1] != ':') sappend(p, "/", sizeof p);
     sappend(p, flp[i].name, sizeof p);
     bm_adf_flush(drive, 0);                     /* what was written to the old one first */
     int rc = load_adf(p, drive, 1);
-    flp_remember(drive);
+    if (rc == 1) flp_remember(drive);
     return rc;
 }
 
@@ -2012,13 +2084,50 @@ const char *bm_flp_path(int drive)
     return drv_path[drive];
 }
 
+/* Restore the inserted member by its full name, even after a restart
+ * or a change of drive. An empty drive can pick another disk from the
+ * archive on screen. Re-read the directory in case the media changed. */
+int bm_flp_reopen_zip(int drive)
+{
+    if (!sd_ok || flp_hdf || drive < 0 || drive > 3 || drive == real_flp_boot) return -1;
+    const char *path = bm_flp_path(drive);
+    const char *member = fz_member(path);
+    char archive[PATH_N];
+    if (member) {
+        scopy(archive,path,sizeof archive);
+        archive[member-path-1] = 0;
+    } else if (!*path && bm_flp_in_zip()) {
+        scopy(archive,flp_zip,sizeof archive);
+    } else return -1;
+
+    /* Backspace must return to this archive's parent, including USB roots. */
+    char *end = archive + strlen(archive);
+    while (end > archive && end[-1] != '/' && end[-1] != ':') --end;
+    if (end == archive || !is_zip(archive)) return -1;
+    if (end[-1] == '/') --end;
+    if (!any_usb(archive) && !ieqn(archive,"amiga/adf/",10)) return -1;
+    scopy(flp_dir,archive,sizeof flp_dir);
+    flp_dir[end-archive] = 0;
+
+    fz_archive *z = bm_alloc(sizeof *z);
+    if (!z) return -1;
+    int index = -1;
+    if (!fz_open(z,archive)) {
+        int i = 0;
+        if (member) while (i < z->count && strcmp(z->entries[i].name,member)) ++i;
+        if (i < z->count && flp_zip_list(archive,z) == 2) index = i;
+    }
+    bm_free(z);
+    return index;
+}
+
 const char *bm_flp_drive_name(int drive)
 {
     extern int aga_disk_drive_present(int drive);
     if (drive >= 0 && drive == real_flp_boot) return aga_disk_drive_present(drive) ? (lang_en ? "(real disk)" : "(echte Diskette)") : (lang_en ? "(real drive, empty)" : "(echtes Laufwerk, leer)");
     if (drive < 0 || drive > 3 || !aga_disk_drive_present(drive)) return "";
     const char *p = drv_path[drive], *b = p;
-    for (; *p; p++) if (*p == '/' || *p == ':') b = p + 1;
+    for (; *p; p++) if (*p == '/' || *p == ':' || *p == '|') b = p + 1;
     return b;
 }
 
@@ -2028,7 +2137,7 @@ static void boot_floppy(int d, const char *v)
 {
     char p[PATH_N + 100];
     if (!v[0]) return;
-    if (any_usb(v)) {
+    if (any_usb(v) || fz_member(v) || (is_zip(v) && ieqn(v, "amiga/adf/", 10))) {
         if (load_adf(v, d, 0) != 1) kprintf("[BM-CFG] floppy%d: %s not found\n", d, v);
         return;
     }
@@ -2480,6 +2589,7 @@ void bm_osd_turbo_set(int on)
     extern int aga_disk_turbo;
     floppy_turbo = !!on;
     aga_disk_turbo = floppy_turbo ? 64 : 1;
+    kprintf("[IPF] Floppy turbo: DMA x%d\n", aga_disk_turbo);
 }
 /* Pi4000: the Pi's ARM clock, 100 90 80 70 60 % of the most the firmware
    allows (never below its minimum). Set at once by core 2, kept by Save. */

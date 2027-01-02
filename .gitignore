@@ -5,6 +5,7 @@ out/
 *.img.gz
 *.rom
 *.adf
+*.[iI][pP][fF]
 *.hdf
 *.iso
 *.zip

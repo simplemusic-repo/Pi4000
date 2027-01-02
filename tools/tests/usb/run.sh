@@ -40,7 +40,7 @@ truncate -s 16M "$T/empty.img"
 # v2.05: hard disks, CDs and floppies on the stick, with the real menu code
 sed 's/__asm__ volatile(/ASMSTUB(/g' "$A/bm_cfg.c" > "$T/bm_cfg_host.c"
 gcc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB\(...\)='((void)0)' \
-    -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$top/tools/tests/stub" -I"$A" -I"$T" -o "$T/h" "$here/usbhd_test.c" \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$top/tools/tests/stub" -I"$A" -I"$T" -o "$T/h" "$here/usbhd_test.c" "$A/bm_inflate.c" \
     "$top/tools/tests/sd_file.c" "$A/bm_fat.c" "$A/bm_fat_usb.c" "$T/bm_hd_host.c" "$T/bm_cd_host.c" "$top/tools/tests/stub/no_chd.c" $EXTRA
 mmd -i "$T/c.img" ::amiga/config ::amiga/hdf ::amiga/hdd ::amiga/hdd/Folder ::amiga/adf
 python3 - "$T" <<'P'

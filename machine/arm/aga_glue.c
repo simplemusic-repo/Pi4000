@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "aga/chipset.h"
+#include "aga/ipf.h"
 #include "aga_glue.h"
 #ifdef FRF_SNAP_DEV_CAPTURE
 #include "frf_snap_dispatch.h"
@@ -4234,6 +4235,28 @@ int aga_disk_slot_insert(int drive,int slot)
             drive,slot+1,dsk_slot_size[slot]>>10);
     return 1;
 }
+/* Keep the decoded tracks in the floppy pool. Never consume the kernel
+ * heap for a large image or hold the chipset lock during decoding. */
+int aga_insert_ipf(int drive, const uint8_t *buf, uint32_t size)
+{
+    if (!aga || drive < 0 || drive >= AGA_MAX_DRIVES || drive == real_drive) return 0;
+    aga_ipf_t *disk = dm_pool ? tlsf_malloc(dm_pool,sizeof *disk) : NULL;
+    if (!disk) return -3;
+    if (!ipf_decode(disk,buf,size)) {
+        free(disk);
+        kprintf("[IPF] unsupported or damaged image, DF%d unchanged\n",drive);
+        return -7;
+    }
+    lock();
+    int rc = aga_disk_mount_ipf(aga,drive,disk);
+    unlock();
+    if (rc) { free(disk); return rc == -4 ? -2 : 0; }
+    __atomic_store_n(&frf_disk_present[drive],1u,__ATOMIC_RELEASE);
+    extern int aga_disk_turbo;
+    kprintf("[IPF] DF%d: %u bytes, read only, DMA x%d\n",drive,size,aga_disk_turbo);
+    return 1;
+}
+
 /* BM-Amiga F12: insert an image read from amiga/adf (the core copies it).
  * 1 ok, -2 the image in the drive was written to, -3 no memory, 0 failed.
  * If it fails, the drive is as it was before (aga_disk_swap). */

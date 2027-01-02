@@ -1,6 +1,9 @@
 /* #77: ADF, HDF and CD images with long names, with the real lists of
  * bm_cfg.c and a card made up here. SPDX-License-Identifier: MIT */
 #include "bm_cfg_host.c"
+#ifdef TEST_ZIP_FIXTURE
+#include "flp_menu_host.h"
+#endif
 #include <assert.h>
 #include <stdio.h>
 static struct { const char *dir, *name; uint32_t size; int isdir; } c[40]; static int nc, many;
@@ -28,8 +31,25 @@ int bm_fat_find(const char *p, bm_file_t *f)
 int bm_fat_read(const bm_file_t *f, void *b, uint32_t n) { (void)f; (void)b; return (int)n; }
 int bm_fat_write_at(bm_file_t *f, uint64_t o, const void *d, uint32_t n) { (void)f; (void)o; (void)d; (void)n; return 0; }
 int bm_fat_rewrite(bm_file_t *f, const void *d, uint32_t n) { (void)f; (void)d; (void)n; return 0; }
-int aga_disk_insert_image(int d, const uint8_t *b, uint32_t n, int wp) { (void)d; (void)b; (void)n; (void)wp; return 1; }
-int aga_boot_insert_adf(int d, const uint8_t *b, uint32_t n, int r) { (void)d; (void)b; (void)n; (void)r; return 0; }
+#ifndef TEST_CUSTOM_FLOPPY
+int bm_fat_read_at(const bm_file_t *f, uint64_t off, void *b, uint32_t n)
+{
+    FILE *fp = fopen(f->name, "rb");
+    if (!fp) return -1;
+    assert(off + n <= f->size && fseek(fp, (long)off, SEEK_SET) == 0);
+    int got = (int)fread(b, 1, n, fp);
+    fclose(fp);
+    return got;
+}
+int aga_insert_ipf(int d, const uint8_t *b, uint32_t n) { (void)d; (void)b; (void)n; return -7; }
+static int zip_check;
+int aga_disk_insert_image(int d, const uint8_t *b, uint32_t n, int wp) {
+    (void)d;
+    if (zip_check) assert(wp && n == 901120 && b[0] == zip_check && b[n-1] == zip_check);
+    return 1;
+}
+int aga_boot_insert_adf(int d, const uint8_t *b, uint32_t n, int r) { return aga_disk_insert_image(d,b,n,r)-1; }
+#endif
 int aga_disk_drive_present(int d) { (void)d; return 1; }
 int aga_disk_writeback_take(int a, int b, uint8_t *p, uint32_t n, uint32_t *s, uint8_t *x) { (void)a; (void)b; (void)p; (void)n; (void)s; (void)x; return 0; }
 void bm_cd_insert(const char *p) { snprintf(cd_now, sizeof cd_now, "%s", p); }
@@ -83,6 +103,56 @@ int main(void)
         for (int i = 1; i < n; i++) assert(flp_less(&flp[i - 1], &flp[i]));
     }
     many = 0; assert(bm_flp_list() == 7);
+#ifdef TEST_ZIP_FIXTURE
+    nc = 0;
+    for (int i=0; i<3; ++i) {
+        const char *name = i==0 ? "a.zip" : i==1 ? "b.ZIP" : "c.zip";
+        FILE *fp = fopen(name,"rb");
+        assert(fp && fseek(fp,0,SEEK_END)==0);
+        put("amiga/adf",name,(uint32_t)ftell(fp),0);
+        fclose(fp);
+    }
+    assert(bm_flp_list()==3);
+    zip_check = 'A';
+    assert(bm_flp_insert(0,0)==1 && !strcmp(bm_flp_drive_name(0),"a.zip"));
+    assert(bm_flp_insert(1,0)==2 && bm_flp_in_zip() && bm_flp_count()==2);
+    assert(!strcmp(bm_flp_drive_name(0),"a.zip"));
+    zip_check = 'B';
+    assert(bm_flp_insert(1,0)==1 && !strcmp(bm_flp_drive_name(0),"B.adf"));
+    char saved[PATH_N];
+    kv_get(cfgtext,"floppy0",saved,sizeof saved);
+    assert(!strcmp(saved,"amiga/adf/b.ZIP|disks/B.adf"));
+    drv_path[0][0]=0;
+    boot_floppy(0,saved);
+    assert(!strcmp(drv_path[0],saved));
+    /* Reopen through the actual F12 menu. A subfolder is part of the
+     * member name, even though the drive label only shows the basename. */
+    assert(bm_flp_list()==3 && !bm_flp_in_zip());
+    flp_drive=0;
+    flp_open();
+    assert(bm_flp_in_zip() && flp_entry(flp_row)==1 && !strcmp(flp_in(),"B.adf"));
+    flp_drive=3;
+    flp_open();
+    assert(bm_flp_in_zip() && flp_entry(flp_row)==0);
+    zip_check='A';
+    assert(bm_flp_insert(0,3)==1);
+    flp_open();
+    assert(flp_entry(flp_row)==0 && !strcmp(flp_in(),"A.adf"));
+    flp_drive=0;
+    flp_open();
+    assert(flp_entry(flp_row)==1 && !strcmp(flp_in(),"B.adf"));
+    flp_drive=FT_RESET;
+    flp_open();
+    assert(flp_drive==0 && flp_entry(flp_row)==1);
+    assert(bm_flp_up()==3 && !bm_flp_in_zip());
+    /* Archive removed since insertion: return to the parent safely. */
+    c[1].name="missing.zip";
+    flp_open();
+    assert(!bm_flp_in_zip() && !strcmp(drv_path[0],saved));
+    c[1].name="b.ZIP";
+    assert(bm_flp_list()==3);
+    assert(bm_flp_insert(2,0)==FZ_INVALID && !strcmp(drv_path[0],saved));
+#endif
     puts("ok");
     return 0;
 }

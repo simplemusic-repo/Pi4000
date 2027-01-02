@@ -125,7 +125,21 @@ Copy `.adf` files into `amiga/adf`, also in subfolders. A normal disk is exactly
 Shift + Up/Down turns a page. Left/Right chooses the drive (DF0 to DF3), Up/Down the disk, Enter
 inserts it. `< new blank disk >` makes an empty one.
 
-Whatever the Amiga writes goes into the `.adf` file a few seconds later. Keep
+Pi4000 also reads `.ipf` and `.zip` files in the same folder.
+Select a ZIP in F12 and press Enter. A single disk goes straight into the
+drive. For several disks, select one from the list. Press F12 again to
+return to the inserted disk inside the ZIP. Switch to an empty drive to
+pick a second disk from the same archive. Backspace returns to the
+containing folder. The selected member is remembered in the profile
+as `archive.zip|member`. Eject it before reverting to older firmware.
+
+ZIP disks and IPFs are read-only. For a writable ADF, extract it first.
+ZIP supports Store and Deflate, up to 64 disks and 2048 entries, with
+member paths up to 95 bytes. Encrypted and ZIP64 archives are unsupported.
+IPF support is limited to ordered CAPS encoder 1 images with 84 cylinders,
+two sides, fixed density and no weak bits, up to 1802240 bytes.
+
+Whatever the Amiga writes goes into the standalone `.adf` file a few seconds later. Keep
 a copy of disks that matter to you.
 
 For games over several disks, insert disk 2 in DF1, or change the disk in DF0

@@ -48,6 +48,7 @@ int bm_usb_boot_wait(void) { waits++; if (late) plug(late); return bm_usb.state 
 
 /* ---- the floppy drives ----------------------------------------------------- */
 static struct { int in, wp; uint8_t first; } df[4];
+int aga_insert_ipf(int d, const uint8_t *b, uint32_t n) { (void)d; (void)b; (void)n; return -7; }
 int aga_disk_insert_image(int d, const uint8_t *b, uint32_t n, int wp) { (void)n; df[d].in = 1; df[d].wp = wp; df[d].first = b[5000]; return 1; }
 int aga_boot_insert_adf(int d, const uint8_t *b, uint32_t n, int wp) { (void)n; df[d].in = 1; df[d].wp = wp; df[d].first = b[5000]; return 0; }
 int aga_disk_drive_present(int d) { return df[d].in; }

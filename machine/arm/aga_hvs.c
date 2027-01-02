@@ -3948,6 +3948,7 @@ static int toast_on(void)
    Floppies come from amiga/adf and go in at once; a hard disk image from
    amiga/hdf is written into the .uae and the Pi restarts with it. */
 static int flp_drive, flp_row, flp_msg, flp_rows = 10;
+static int flp_last_drive;
 enum { FLP_NEW = -4, FLP_EJECT = -3, FLP_UP = -2 };
 /* tabs: DF0 .. DFn-1 (the drives connected this start), then RESET */
 #define FT_RESET (bm_osd_nfloppy_boot())
@@ -3956,19 +3957,19 @@ enum { FLP_NEW = -4, FLP_EJECT = -3, FLP_UP = -2 };
 static int flp_is_dh(void) { return 0; }      /* hard drives: F11 -> LAUFWERKE */
 static const char *flp_in(void)               /* what is in the selected drive */
 {
-    if (flp_drive < 2) return bm_flp_drive_name(flp_drive);
+    if (flp_drive < FT_RESET) return bm_flp_drive_name(flp_drive);
     if (flp_is_dh()) return bm_hdf_drive_name(flp_drive - FT_DH0);
     return "";
 }
 static int flp_n(void)
 {
     if (flp_drive == FT_RESET) return 1;
-    return 2 + (bm_flp_at_root() || bm_flp_on_usb() ? 0 : 1) + bm_flp_count();     /* no blank disk onto the stick */
+    return 2 + (bm_flp_at_root() || bm_flp_in_zip() || bm_flp_on_usb() ? 0 : 1) + bm_flp_count();     /* no blank disk onto the stick */
 }
 static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list index */
 {
     if (r == 0) return FLP_EJECT;
-    if (bm_flp_on_usb()) return r == 1 ? FLP_UP : r - 2;
+    if (bm_flp_in_zip() || bm_flp_on_usb()) return r == 1 ? FLP_UP : r - 2;
     if (r == 1) return FLP_NEW;
     r -= 2;
     if (!bm_flp_at_root()) { if (r == 0) return FLP_UP; r--; }
@@ -3976,8 +3977,17 @@ static int flp_entry(int r)                      /* FLP_EJECT, FLP_UP or list in
 }
 static void flp_open(void)
 {
+    /* RESET is an action, not a drive to reopen on the next F12. */
+    if (flp_drive == FT_RESET) flp_drive = flp_last_drive < FT_RESET ? flp_last_drive : 0;
+    flp_last_drive = flp_drive;
     flp_row = 0;
     bm_flp_root(flp_is_dh());
+    int member = bm_flp_reopen_zip(flp_drive);
+    if (member >= 0) {
+        flp_row = member + 2;  /* eject, parent, then ZIP members */
+        flp_msg = 0;
+        return;
+    }
     flp_msg = bm_flp_list() < 0 ? -20 : 0;
     /* like BMCA: start on the disk that is in the drive */
     const char *in = flp_in();
@@ -4023,12 +4033,14 @@ static void flp_enter(void)
     }
     if (bm_flp_is_dir(e)) { flp_msg = bm_flp_open(e) < 0 ? -20 : 0; flp_row = 0; return; }
     int rc = bm_flp_insert(e, flp_drive);
+    if (rc == 2) { flp_row = 2; flp_msg = 0; return; }
+    if (rc <= -8 && rc >= -10) { flp_msg = rc; return; }
     if (rc == 1) {                               /* inserted: menu closes, the Amiga goes on */
         osd_set_open(0);
         toast(df[flp_drive], bm_flp_drive_name(flp_drive));
         return;
     }
-    flp_msg = rc == -2 ? -2 : rc == -20 ? -20 : rc == -5 ? -5 : -1;
+    flp_msg = rc == -7 ? -7 : rc == -2 ? -2 : rc == -20 ? -20 : rc == -5 ? -5 : -1;
 }
 /* a long list (#84): a page on (Shift and an arrow); a letter or a digit goes to the next name with it */
 static void flp_page(int d)
@@ -5063,7 +5075,7 @@ static void flp_draw(const struct osd_fb *f)
                 const char *v = bm_flp_is_usb(e) ? bm_lang_tr(en ? "USB stick" : "USB-Stick") : bm_flp_name(e);
                 int dir = bm_flp_is_dir(e), vol = bm_flp_is_vol(e);
                 int l = osd_rawlen(v);
-                if (!dir && !vol && l > 4) l -= 4;                  /* no ".adf" */
+                if (!dir && !vol && l > 4 && (v[l-3] == 'a' || v[l-3] == 'A')) l -= 4;                  /* no ".adf" */
                 if (dir || vol) t[m++] = '[';
                 for (int i = 0; i < l && m < cols - 1 && m < 78; i++) t[m++] = v[i] == '_' ? ' ' : v[i];
                 if (dir || vol) t[m++] = ']';
@@ -5083,6 +5095,10 @@ static void flp_draw(const struct osd_fb *f)
         flp_msg == -2 ? (en ? "Disk was written - it stays in" : "Diskette beschrieben - bleibt drin") :
         flp_msg == -20? (en ? "SD card busy - press F12 again" : "SD-Karte belegt - F12 nochmal") :
         flp_msg == -1 ? (en ? "Could not read the image" : "Image konnte nicht gelesen werden") :
+        flp_msg == -10 ? (en ? "ZIP list or name too long" : "ZIP-Liste oder Name zu lang") :
+        flp_msg == -9 ? (en ? "No matching ADF or IPF in ZIP" : "Keine passende ADF oder IPF im ZIP") :
+        flp_msg == -8 ? (en ? "Unsupported or damaged ZIP" : "ZIP nicht unterstuetzt oder defekt") :
+        flp_msg == -7 ? (en ? "Unsupported or damaged IPF" : "IPF nicht unterstuetzt oder defekt") :
         flp_msg == -6 ? (en ? "A real drive: change the disk by hand" : "Echtes Laufwerk: Diskette von Hand wechseln") :
         flp_msg == -5 ? (en ? "Not enough memory - eject a disk" : "Speicher reicht nicht - Disk auswerfen") :
         flp_msg == -3 ? (en ? "Could not save" : "Konnte nicht speichern") :

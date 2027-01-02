@@ -40,7 +40,7 @@ for src in tests/*.c; do
         test_pi4_r147_paula_irq) extra=$CORE_NO_CUSTOM ;;      # it includes custom.c itself
         test_pi4_r148_beam|test_pi4_r151a_core_state|test_pi4_r151d_roundtrip|\
         test_pi4_r152a_live_roundtrip|test_pi4_r152b_chip_guard) extra=$CORE ;;
-        test_rc11_floppy_swap) extra=machine/core/src/disk.c ;;
+        test_ipf|test_rc11_floppy_swap) extra=machine/core/src/disk.c ;;
         test_lang) extra="-DROOT=\"$PWD\"" ;;                                    # it reads image/lang/fr.txt
         test_gw|test_db) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
         test_swap_memory)                                                       # with Emu68's real allocator
@@ -133,6 +133,24 @@ for src in tests/*.c; do
         test_rc13_drive_id) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
     esac
     case "$name" in test_chd|test_configs|test_long_names|test_many_drives) extra="$extra tools/tests/stub/no_usb.c" ;; esac   # v2.05
+    if [[ "$name" == test_long_names ]]; then
+        extra="$extra -DTEST_ZIP_FIXTURE machine/arm/bm_inflate.c"
+        sed -n '/^static int flp_drive,/,/^static void flp_enter(void)/p' machine/arm/aga_hvs.c | sed '$d' > "$T/flp_menu_host.h"
+        python3 - "$T" <<'PYZIP'
+from pathlib import Path
+import sys, zipfile
+root = Path(sys.argv[1])
+with zipfile.ZipFile(root / "a.zip", "w") as z:
+    z.writestr("__MACOSX/._A.adf", b"metadata")
+    z.writestr("A.adf", b"A" * 901120)
+with zipfile.ZipFile(root / "b.ZIP", "w", zipfile.ZIP_DEFLATED) as z:
+    for name in ("A", "B"):
+        z.writestr("disks/" + name + ".adf", name.encode() * 901120)
+bad = bytearray((root / "a.zip").read_bytes())
+bad[1024] ^= 1
+(root / "c.zip").write_bytes(bad)
+PYZIP
+    fi
     # shellcheck disable=SC2086
     if gcc -std=gnu11 -O1 -w $INC "$src" $extra -o "$T/t" -lm > "$T/out" 2>&1; then
         (cd "$T" && timeout 60 ./t > out 2>&1 < /dev/null); result "$name" $? "$T/out"
